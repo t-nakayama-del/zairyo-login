@@ -1,0 +1,352 @@
+/* ============================================================
+ * ログイン雛形（GAS側）
+ *
+ *  画面（index.html）から fetch で POST されたリクエストを受け取り、
+ *   1) GoogleのIDトークンを検証（本物か・期限内か・このアプリ宛てか・会社ドメインか）
+ *   2) ユーザーマスタで登録・有効を確認（任意）
+ *   3) 許可リスト（API）にある関数だけを実行して結果を返す
+ *
+ *  ★ アプリごとに触るのは「AUTH_CONFIG」と「API」の2か所だけ
+ * ========================================================== */
+
+/* ============================================================
+ * 設定
+ * ========================================================== */
+var AUTH_CONFIG = {
+  // OAuthクライアントID。index.html の CONFIG.CLIENT_ID と同じ値にする
+  // （トークンの宛先 aud がこれと一致しないものは、他アプリ用のトークンとみなして拒否する）
+  CLIENT_ID: '824468000236-f8m8ove7h69btvtaho1ufrin4pni2kmk.apps.googleusercontent.com',
+
+  // ログインを許可するドメイン
+  ALLOWED_DOMAIN: 'nishikaru.co.jp',
+
+  // true：Google Workspace の組織アカウント（トークンに hd が入る）だけ許可する
+  // 会社メールを個人Googleアカウントに登録して使っている人がいる場合は false にする
+  REQUIRE_HD: true,
+
+  // ユーザーマスタのシート名。'' にするとマスタ確認をせず、ドメインが合えば誰でも入れる
+  USER_SHEET_NAME: 'ユーザーマスタ',
+
+  // アクセスログのシート名。'' にするとログを残さない（ISOの記録として残すなら使う）
+  LOG_SHEET_NAME: 'アクセスログ',
+
+  // 対象スプレッドシートのID。'' ならこのスクリプトが紐付いているスプレッドシートを使う
+  SPREADSHEET_ID: '',
+
+  // トークン検証結果をキャッシュする秒数（毎回Googleに問い合わせると遅いため）
+  TOKEN_CACHE_SECONDS: 600,
+
+  // ユーザーマスタの読み込み結果をキャッシュする秒数（マスタ更新後すぐ反映したいときは clearUserCache() を実行）
+  USER_CACHE_SECONDS: 300
+};
+
+/* ============================================================
+ * ★ 画面から呼べる関数の一覧（許可リスト）
+ *   ・ここに書いた関数だけが callGas('名前', [...]) で呼べる
+ *   ・第1引数 user には「サーバーで確認済みのユーザー情報」が自動で入る
+ *     { email, name, role, picture }
+ *     → 「誰が操作したか」は必ずこの user を使う（画面から送られた名前やメールは信用しない）
+ *   ・第2引数以降は、画面の callGas の args がそのまま入る
+ * ========================================================== */
+var API = {
+
+  // ログイン直後に1回呼ばれる。ユーザー情報＋アプリの初期データを返す
+  getBootstrap: function (user) {
+    return {
+      user: user
+      // 例）outItems: getOutItemsFor_(user.email),
+    };
+  },
+
+  // 疎通テスト用（雛形のデモボタンから呼ばれる）
+  ping: function (user) {
+    return {
+      message: user.name + 'さん、接続OKです',
+      serverTime: Utilities.formatDate(new Date(), 'Asia/Tokyo', 'yyyy/MM/dd HH:mm:ss')
+    };
+  }
+
+  // 書き込み系の例：同時に押されてもデータが壊れないよう withLock_ で囲む
+  // , saveSomething: function (user, id, value) {
+  //     return withLock_(function () {
+  //       // ...シートに書き込む処理...
+  //       return { saved: true };
+  //     });
+  //   }
+
+  // 管理者だけ使える関数の例
+  // , adminOnly: function (user) {
+  //     requireRole_(user, '管理者');
+  //     return { ok: true };
+  //   }
+};
+
+/* ============================================================
+ * 入口：画面からのPOST
+ * ========================================================== */
+function doPost(e) {
+  var req = null, user = null, fnName = '';
+
+  // --- リクエストの読み取り ---
+  try {
+    req = JSON.parse(e.postData.contents);
+    fnName = String(req.fn || '');
+  } catch (err) {
+    return jsonOut_({ ok: false, code: 'BAD_REQUEST', error: 'リクエストの形式が正しくありません。' });
+  }
+
+  // --- 認証（トークン検証＋ユーザーマスタ確認） ---
+  try {
+    user = authenticate_(req.token);
+  } catch (err) {
+    writeAccessLog_(null, fnName, '拒否：' + err.message);
+    return jsonOut_({ ok: false, code: err.code || 'AUTH', error: err.message });
+  }
+
+  // --- 許可リストにある関数かどうか ---
+  // hasOwnProperty で確認し、toString 等の組み込みプロパティを呼ばれないようにする
+  if (!Object.prototype.hasOwnProperty.call(API, fnName) || typeof API[fnName] !== 'function') {
+    writeAccessLog_(user, fnName, '拒否：未登録の関数');
+    return jsonOut_({ ok: false, code: 'NOT_FOUND', error: 'この操作は利用できません（' + fnName + '）。' });
+  }
+
+  // --- 実行 ---
+  try {
+    var args = Array.isArray(req.args) ? req.args : [];
+    var result = API[fnName].apply(null, [user].concat(args));
+    writeAccessLog_(user, fnName, 'OK');
+    return jsonOut_({ ok: true, result: result });
+  } catch (err) {
+    console.error('[' + fnName + '] ' + user.email + ' : ' + (err && err.stack || err)); // Cloud Logging で確認できる
+    writeAccessLog_(user, fnName, 'エラー：' + err.message);
+    return jsonOut_({ ok: false, code: err.code || 'ERROR', error: err.message || '処理中にエラーが発生しました。' });
+  }
+}
+
+// ブラウザでURLを直接開いたとき用。デプロイが生きているかの確認に使える
+function doGet() {
+  return ContentService.createTextOutput('このURLはAPI用です（POSTで利用します）。');
+}
+
+/* ============================================================
+ * 認証
+ * ========================================================== */
+// トークン検証 → ユーザーマスタ確認 → 確認済みユーザー情報を返す
+function authenticate_(idToken) {
+  var claims = verifyIdToken_(idToken);
+
+  // ユーザーマスタを使わない設定なら、トークンの情報だけで通す
+  if (!AUTH_CONFIG.USER_SHEET_NAME) {
+    return { email: claims.email, name: claims.name || claims.email, role: '', picture: claims.picture };
+  }
+
+  var u = getUserMap_()[claims.email];
+  if (!u) {
+    // AUTH ではなく FORBIDDEN を返す（画面側がトークン更新→再試行を無駄に繰り返さないように）
+    throw appError_('FORBIDDEN', 'このアカウント（' + claims.email + '）は利用者として登録されていません。管理者に連絡してください。');
+  }
+  if (!u.active) {
+    throw appError_('FORBIDDEN', 'このアカウントは現在利用停止中です。管理者に連絡してください。');
+  }
+  return { email: claims.email, name: u.name || claims.name || claims.email, role: u.role, picture: claims.picture };
+}
+
+// GoogleのIDトークンを検証する
+// ※エラーメッセージに「トークン無効」を含めているのは、既存アプリ（使い切りアプリ等）の再試行判定と互換にするため
+function verifyIdToken_(idToken) {
+  if (!idToken || typeof idToken !== 'string') {
+    throw appError_('AUTH', 'トークン無効：ログイン情報がありません。');
+  }
+
+  // --- キャッシュ確認（同じトークンなら一定時間は再検証しない） ---
+  var cache = CacheService.getScriptCache();
+  var cacheKey = 'idt_' + sha256Hex_(idToken); // トークンそのものはキーにしない（長すぎる＆生で残さない）
+  var cached = cache.get(cacheKey);
+  if (cached) {
+    var c = JSON.parse(cached);
+    if (c.exp * 1000 > Date.now()) return c;
+  }
+
+  // --- Googleに問い合わせて検証（署名の正しさはGoogle側で確認される） ---
+  var res = UrlFetchApp.fetch(
+    'https://oauth2.googleapis.com/tokeninfo?id_token=' + encodeURIComponent(idToken),
+    { muteHttpExceptions: true }
+  );
+  if (res.getResponseCode() !== 200) {
+    throw appError_('AUTH', 'トークン無効：期限切れか、正しくないログイン情報です。');
+  }
+  var p = JSON.parse(res.getContentText());
+  var nowSec = Math.floor(Date.now() / 1000);
+
+  // このアプリ宛てのトークンか（他サービス用のトークンの流用を防ぐ）
+  if (p.aud !== AUTH_CONFIG.CLIENT_ID) {
+    throw appError_('AUTH', 'トークン無効：このアプリ用のログイン情報ではありません。');
+  }
+  // 発行元がGoogleか
+  if (p.iss !== 'accounts.google.com' && p.iss !== 'https://accounts.google.com') {
+    throw appError_('AUTH', 'トークン無効：発行元が正しくありません。');
+  }
+  // 期限内か
+  if (!(Number(p.exp) > nowSec)) {
+    throw appError_('AUTH', 'トークン無効：有効期限が切れています。');
+  }
+  // メールアドレスがGoogleで確認済みか（tokeninfo は文字列 "true" で返す）
+  if (String(p.email_verified) !== 'true') {
+    throw appError_('FORBIDDEN', 'メールアドレスが確認されていないアカウントは利用できません。');
+  }
+
+  // 会社ドメインか（メールの末尾＋組織アカウントの hd の両方で確認）
+  var email = String(p.email || '').toLowerCase();
+  var domain = AUTH_CONFIG.ALLOWED_DOMAIN.toLowerCase();
+  if (!email.endsWith('@' + domain)) {
+    throw appError_('FORBIDDEN', '会社のGoogleアカウント（@' + domain + '）でログインしてください。');
+  }
+  if (AUTH_CONFIG.REQUIRE_HD && String(p.hd || '').toLowerCase() !== domain) {
+    throw appError_('FORBIDDEN', '会社の組織アカウントでログインしてください（個人のGoogleアカウントは利用できません）。');
+  }
+
+  var claims = {
+    email: email,
+    name: p.name || '',
+    picture: p.picture || '',
+    exp: Number(p.exp)
+  };
+
+  // --- キャッシュ保存（トークンの残り時間を超えない範囲で） ---
+  var ttl = Math.min(AUTH_CONFIG.TOKEN_CACHE_SECONDS, claims.exp - nowSec);
+  if (ttl > 0) cache.put(cacheKey, JSON.stringify(claims), ttl);
+
+  return claims;
+}
+
+/* ============================================================
+ * ユーザーマスタ
+ *   列構成：A メールアドレス / B 氏名 / C 権限 / D 有効（TRUE/FALSE、空欄は有効扱い）
+ *   1行目は見出し。setupSheets() を実行すると自動で作られる
+ * ========================================================== */
+function getUserMap_() {
+  var cache = CacheService.getScriptCache();
+  var cached = cache.get('user_map');
+  if (cached) return JSON.parse(cached);
+
+  var sh = getSs_().getSheetByName(AUTH_CONFIG.USER_SHEET_NAME);
+  if (!sh) throw appError_('ERROR', 'ユーザーマスタ（' + AUTH_CONFIG.USER_SHEET_NAME + '）シートが見つかりません。');
+
+  var map = {};
+  var last = sh.getLastRow();
+  if (last >= 2) {
+    sh.getRange(2, 1, last - 1, 4).getValues().forEach(function (r) {
+      var email = String(r[0] || '').trim().toLowerCase();
+      if (!email) return; // 空行は飛ばす
+      var activeCell = r[3];
+      map[email] = {
+        name: String(r[1] || '').trim(),
+        role: String(r[2] || '').trim(),
+        // 空欄は「有効」。FALSE／'無効'／'停止' のときだけ止める
+        active: !(activeCell === false || /^(false|無効|停止)$/i.test(String(activeCell).trim()))
+      };
+    });
+  }
+
+  // CacheService は1件100KBまで。超える場合はキャッシュせずに返す（数千人規模でなければ問題なし）
+  try { cache.put('user_map', JSON.stringify(map), AUTH_CONFIG.USER_CACHE_SECONDS); } catch (e) {}
+  return map;
+}
+
+// ユーザーマスタを更新した直後に反映させたいときに、エディタから手動で実行する
+function clearUserCache() {
+  CacheService.getScriptCache().remove('user_map');
+}
+
+// 権限チェック（例：requireRole_(user, '管理者')）。複数可：requireRole_(user, ['管理者', '品質'])
+function requireRole_(user, roles) {
+  var list = Array.isArray(roles) ? roles : [roles];
+  if (list.indexOf(user.role) === -1) {
+    throw appError_('FORBIDDEN', 'この操作を行う権限がありません。');
+  }
+}
+
+/* ============================================================
+ * アクセスログ（誰が・いつ・何をしたか）
+ *   列構成：A 日時 / B メールアドレス / C 氏名 / D 操作（関数名） / E 結果
+ * ========================================================== */
+function writeAccessLog_(user, fnName, result) {
+  if (!AUTH_CONFIG.LOG_SHEET_NAME) return;
+  try {
+    var sh = getSs_().getSheetByName(AUTH_CONFIG.LOG_SHEET_NAME);
+    if (!sh) return;
+    sh.appendRow([
+      new Date(),
+      user ? user.email : '（未認証）',
+      user ? user.name : '',
+      fnName,
+      result
+    ]);
+  } catch (e) {
+    // ログの書き込みに失敗しても、本来の処理は止めない
+    console.warn('アクセスログ書き込み失敗：' + e);
+  }
+}
+
+/* ============================================================
+ * 初期設定：エディタから1回だけ実行する
+ *   ユーザーマスタ・アクセスログのシートを見出し付きで作る（既にあれば何もしない）
+ * ========================================================== */
+function setupSheets() {
+  var ss = getSs_();
+  if (AUTH_CONFIG.USER_SHEET_NAME && !ss.getSheetByName(AUTH_CONFIG.USER_SHEET_NAME)) {
+    var u = ss.insertSheet(AUTH_CONFIG.USER_SHEET_NAME);
+    u.getRange(1, 1, 1, 4).setValues([['メールアドレス', '氏名', '権限', '有効']]).setFontWeight('bold');
+    u.setFrozenRows(1);
+    // 実行した本人を最初の利用者として登録しておく（ロックアウト防止）
+    var me = Session.getActiveUser().getEmail();
+    if (me) u.appendRow([me, '', '管理者', true]);
+  }
+  if (AUTH_CONFIG.LOG_SHEET_NAME && !ss.getSheetByName(AUTH_CONFIG.LOG_SHEET_NAME)) {
+    var l = ss.insertSheet(AUTH_CONFIG.LOG_SHEET_NAME);
+    l.getRange(1, 1, 1, 5).setValues([['日時', 'メールアドレス', '氏名', '操作', '結果']]).setFontWeight('bold');
+    l.setFrozenRows(1);
+  }
+}
+
+/* ============================================================
+ * 共通部品
+ * ========================================================== */
+function getSs_() {
+  return AUTH_CONFIG.SPREADSHEET_ID
+    ? SpreadsheetApp.openById(AUTH_CONFIG.SPREADSHEET_ID)
+    : SpreadsheetApp.getActiveSpreadsheet();
+}
+
+// 書き込み処理を排他制御する（2人が同時に押しても行がずれたり二重登録されたりしない）
+function withLock_(fn) {
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(30000)) {
+    throw appError_('BUSY', 'ただいま混み合っています。少し待ってからもう一度お試しください。');
+  }
+  try {
+    return fn();
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+// code 付きのエラーを作る（画面側は code を見て処理を分ける：AUTH=トークン更新して再試行、それ以外=表示のみ）
+function appError_(code, message) {
+  var e = new Error(message);
+  e.code = code;
+  return e;
+}
+
+function jsonOut_(obj) {
+  return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON);
+}
+
+// 文字列のSHA-256（16進）。GASのバイト列は -128〜127 なので補正してから16進にする
+function sha256Hex_(s) {
+  var bytes = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, s, Utilities.Charset.UTF_8);
+  return bytes.map(function (b) {
+    var v = (b < 0 ? b + 256 : b).toString(16);
+    return v.length === 1 ? '0' + v : v;
+  }).join('');
+}
