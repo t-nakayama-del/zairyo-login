@@ -384,43 +384,89 @@ function getZairyoSheet_(name) {
   return sh;
 }
 
-// 本人が現在出庫中の材料（在庫マスタ：ステータス「済」かつ最終出庫者＝本人）
+// 本人が現在出庫中の材料
+//   ① 在庫マスタ：ステータス「済」かつ最終出庫者＝本人
+//   ② 持ち出しログ：本人の出庫で、まだ返却も使い切りもされていないもの（過去分すべて）
+//   の両方を合わせ、同じIDは1件にまとめる
 function getOutItemsFor_(name) {
-  var data = getZairyoSheet_('在庫マスタ').getDataRange().getValues();
-  return data.slice(1)
-    .filter(function (row) {
-      return String(row[0]) !== '' && String(row[10]) === '済' && String(row[11] || '').trim() === name;
-    })
-    .map(function (row) {
-      return {
-        id: String(row[0]),
-        jobNum: String(row[9] || '').trim() || '（フリー出庫）',
-        spec: buildSpecLine_(row[1], row[2], row[4], row[3], row[5], row[7]),
-        lot: String(row[7] || '')
-      };
+  var master = getZairyoSheet_('在庫マスタ').getDataRange().getValues();
+  var items = [], seen = {};
+
+  master.slice(1).forEach(function (row) {
+    var id = String(row[0] || '');
+    if (!id || String(row[10]) !== '済' || String(row[11] || '').trim() !== name) return;
+    seen[id] = true;
+    items.push({
+      id: id,
+      jobNum: String(row[9] || '').trim() || '（フリー出庫）',
+      spec: buildSpecLine_(row[1], row[2], row[4], row[3], row[5], row[7]),
+      lot: String(row[7] || '')
     });
+  });
+
+  buildCheckoutHistory_().forEach(function (h) {
+    if (h.name !== name || h.returnDate || seen[h.id]) return;
+    seen[h.id] = true;
+    items.push({ id: h.id, jobNum: h.jobNum, spec: h.spec, lot: h.lot });
+  });
+
+  return items;
 }
 
-// 本人の持ち出しログ（新しい順）
+// 本人の持ち出しログ（新しい順）。返却の行は、元の出庫の行の「返却日時」としてまとめる
 function getCheckoutLogsFor_(name) {
-  var data = getZairyoSheet_('持ち出しログ').getDataRange().getValues();
-  return data.slice(1)
-    .filter(function (row) { return String(row[10] || '').trim() === name; })
-    .map(function (row) {
-      var outDate = fmtDate_(row[11]);
-      var returnDate = fmtDate_(row[12]);
-      var year = parseInt((outDate || returnDate).substring(0, 4), 10) || new Date().getFullYear();
+  return buildCheckoutHistory_()
+    .filter(function (h) { return h.name === name; })
+    .map(function (h) {
       return {
-        year: year,
+        year: parseInt(h.outDate.substring(0, 4), 10) || new Date().getFullYear(),
+        spec: h.spec,
+        jobNum: h.jobNum,
+        outDate: h.outDate,
+        returnDate: h.returnDate
+      };
+    })
+    .sort(function (a, b) { return b.outDate.localeCompare(a.outDate); });
+}
+
+/*
+ * 持ち出しログを「出庫1回＝1件」の履歴にまとめる（全員分・古い順）
+ *   持ち出しログの書き方（gas/Main.gs）：
+ *   ・出庫      → 出庫の行を追加（L列＝出庫日、M列＝空）
+ *   ・使い切り  → その出庫の行のM列に「使い切り」を書く
+ *   ・返却      → 出庫の行はそのままで、返却の行を別に追加（L列＝空、M列＝返却日）
+ *   そのため、返却の行は「同じIDで、まだ返却されていない一番新しい出庫の行」に結び付ける。
+ *   結び付け先がない返却の行（返却時に新しく出来た端材など）は、出庫履歴ではないので含めない。
+ */
+function buildCheckoutHistory_() {
+  var data = getZairyoSheet_('持ち出しログ').getDataRange().getValues();
+  var history = [], openById = {};
+
+  data.slice(1).forEach(function (row) {
+    var id = String(row[0] || '').trim();
+    if (!id) return;
+    var outDate = fmtDate_(row[11]);
+    var returnDate = fmtDate_(row[12]);
+
+    if (outDate) {
+      var h = {
+        id: id,
+        name: String(row[10] || '').trim(),
         spec: buildSpecLine_(row[1], row[2], row[4], row[3], row[5], row[7]),
         jobNum: String(row[9] || '').trim() || '（フリー出庫）',
+        lot: String(row[7] || ''),
         outDate: outDate,
         returnDate: returnDate
       };
-    })
-    .sort(function (a, b) {
-      return (b.outDate || b.returnDate).localeCompare(a.outDate || a.returnDate);
-    });
+      history.push(h);
+      if (!returnDate) openById[id] = h; else delete openById[id];
+    } else if (returnDate && openById[id]) {
+      openById[id].returnDate = returnDate;
+      delete openById[id];
+    }
+  });
+
+  return history;
 }
 
 // 使い切り：在庫マスタから行を削除し、中断保管の記録を消し、持ち出しログの返却日時に「使い切り」を記録する
@@ -436,30 +482,36 @@ function consumeStockItem_(name, stockId) {
   for (var i = 1; i < data.length; i++) {
     if (String(data[i][0]) === id) { rowIndex = i; break; }
   }
-  if (rowIndex === -1) {
-    throw appError_('ERROR', '対象の材料が見つかりません。既に返却・使い切り済みの可能性があります。');
-  }
-  var row = data[rowIndex];
-  if (String(row[10]) !== '済' || String(row[11] || '').trim() !== name) {
-    throw appError_('FORBIDDEN', 'この材料はご本人が出庫中のものではないため、使い切り処理できません。');
+  var row = rowIndex === -1 ? null : data[rowIndex];
+  var isMasterOut = row && String(row[10]) === '済' && String(row[11] || '').trim() === name;
+
+  if (!isMasterOut) {
+    // 在庫マスタで本人の出庫中になっていない場合は、持ち出しログで本人の未返却の出庫があるときだけ許可する
+    var pending = buildCheckoutHistory_().filter(function (h) {
+      return h.id === id && h.name === name && !h.returnDate;
+    });
+    if (pending.length === 0) {
+      throw appError_('FORBIDDEN', 'この材料はご本人が出庫中のものではないため、使い切り処理できません。');
+    }
+    if (row) {
+      // 在庫マスタに在庫として戻っている行は、削除すると実在庫が消えるため止める
+      throw appError_('ERROR', 'この材料は在庫マスタでは出庫中になっていません（持ち出しログと食い違いがあります）。管理者に確認してください。');
+    }
+    // 在庫マスタに行が無い（既に削除済み）：持ち出しログに「使い切り」を記録するだけにする
   }
 
-  sheet.deleteRow(rowIndex + 1);
+  if (row) sheet.deleteRow(rowIndex + 1);
   removeSuspendEntry_(id);
 
   var logData = logSheet.getDataRange().getValues();
   for (var j = logData.length - 1; j >= 1; j--) {
-    if (String(logData[j][0]) === id && !logData[j][12]) {
+    if (String(logData[j][0]) === id && logData[j][11] && !logData[j][12]) { // 出庫の行（L列あり）で未返却のもの
       logSheet.getRange(j + 1, 13).setValue('使い切り'); // M列：返却日時
       break;
     }
   }
 
-  return {
-    success: true,
-    material: String(row[1] || ''),
-    diameter: String(row[2] || '').replace('φ', '')
-  };
+  return { success: true };
 }
 
 // 中断保管シートから、この在庫IDの記録を消す（お知らせ欄に「中断中」が残らないように）
