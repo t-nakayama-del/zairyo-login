@@ -1,0 +1,415 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#14161f">
+<title>社内アプリ（ログイン雛形）</title>
+<!-- Google Identity Services（Googleログインのライブラリ）。読み込み完了時に window.onGoogleLibraryLoad が呼ばれる -->
+<script src="https://accounts.google.com/gsi/client" async defer></script>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; font-family: "Noto Sans JP", system-ui, sans-serif;
+    background: #14161f; color: #e8e4d8; min-height: 100vh;
+    padding-top: env(safe-area-inset-top, 0px); padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+  .screen { max-width: 480px; margin: 0 auto; min-height: 100vh; display: flex; flex-direction: column; position: relative; }
+  [hidden] { display: none !important; }
+
+  /* ===== ログイン画面 ===== */
+  #login-screen { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 100vh; padding: 32px; gap: 10px; text-align: center; }
+  .logo { width: 72px; height: 72px; border-radius: 20px; background: linear-gradient(135deg,#d9b76a,#c9a96e); display: flex; align-items: center; justify-content: center; font-size: 30px; font-weight: bold; color: #1a1a16; margin-bottom: 8px; }
+  #login-screen h1 { font-size: 19px; margin: 0; }
+  #login-screen p { font-size: 12.5px; color: #8a92a8; line-height: 1.6; margin: 0; }
+  #gsi-button { margin-top: 18px; min-height: 44px; }
+  #login-loading { font-size: 12.5px; color: #8a92a8; margin-top: 16px; }
+  #login-error { color: #e8766d; font-size: 12.5px; margin-top: 14px; line-height: 1.6; white-space: pre-line; }
+
+  /* ===== アプリ本体の枠 ===== */
+  #app-shell { display: flex; flex-direction: column; min-height: 100vh; }
+  #app-header { display: flex; align-items: center; justify-content: space-between; padding: 16px 18px; border-bottom: 1px solid rgba(201,169,110,0.2); flex-shrink: 0; }
+  #app-header .who { display: flex; align-items: center; gap: 10px; }
+  #app-avatar { width: 34px; height: 34px; border-radius: 50%; background: #4a7fa3; display: flex; align-items: center; justify-content: center; font-size: 13px; font-weight: bold; }
+  #app-name { font-size: 13px; font-weight: bold; }
+  #app-role { font-size: 10.5px; color: #8a92a8; margin-top: 1px; }
+  #logout-link { font-size: 11px; color: #8a92a8; cursor: pointer; background: none; border: none; font-family: inherit; padding: 6px; }
+  #app-main { flex: 1; overflow-y: auto; padding: 16px 18px 24px; }
+
+  /* ===== 雛形のデモ表示用（アプリ本体を作るときは消してOK） ===== */
+  .card { padding: 14px; background: rgba(255,255,255,0.04); border: 1px solid rgba(201,169,110,0.2); border-radius: 10px; margin-bottom: 12px; font-size: 13px; line-height: 1.7; }
+  .card .ttl { font-weight: bold; color: #c9a96e; margin-bottom: 6px; font-size: 12px; }
+  .btn { width: 100%; padding: 12px; background: rgba(74,169,122,0.15); border: 1px solid rgba(76,169,122,0.5); border-radius: 8px; color: #8fd4ac; font-weight: bold; font-size: 13px; cursor: pointer; font-family: inherit; }
+  .btn:disabled { opacity: 0.5; }
+
+  /* ===== 再ログイン（トークン期限切れ時）：中央モーダル ===== */
+  #relogin-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.6); display: flex; align-items: center; justify-content: center; padding: 0 24px; z-index: 60; }
+  #relogin-card { background: #1f222e; border: 1px solid rgba(201,169,110,0.4); border-radius: 14px; padding: 22px 20px; width: 100%; max-width: 420px; text-align: center; }
+  #relogin-card .ttl { font-size: 16px; font-weight: bold; margin-bottom: 8px; }
+  #relogin-card p { font-size: 12.5px; color: #aab0c0; line-height: 1.6; margin: 0 0 14px; }
+  #gsi-button-relogin { display: flex; justify-content: center; min-height: 44px; }
+
+  #toast { position: fixed; left: 18px; right: 18px; bottom: 18px; max-width: 440px; margin: 0 auto; background: #2a3a2f; border: 1px solid rgba(76,169,122,0.5); color: #a9e0bd; padding: 12px 14px; border-radius: 8px; font-size: 13px; text-align: center; z-index: 70; }
+  #toast.error { background: #3c181a; border-color: rgba(217,83,79,0.5); color: #f3b5b0; }
+</style>
+</head>
+<body>
+
+<div class="screen">
+
+  <!-- ログイン画面 -->
+  <div id="login-screen">
+    <div class="logo" id="login-logo"></div>
+    <h1 id="login-title"></h1>
+    <p id="login-desc"></p>
+    <!-- Googleログインボタン（JSで描画する。クライアントIDはCONFIGの1か所だけで管理） -->
+    <div id="gsi-button"></div>
+    <div id="login-loading" hidden>読み込み中…</div>
+    <div id="login-error" hidden></div>
+  </div>
+
+  <!-- アプリ本体（ログイン後に表示） -->
+  <div id="app-shell" hidden>
+    <div id="app-header">
+      <div class="who">
+        <div id="app-avatar"></div>
+        <div>
+          <div id="app-name"></div>
+          <div id="app-role"></div>
+        </div>
+      </div>
+      <button type="button" id="logout-link" onclick="doLogout()">ログアウト</button>
+    </div>
+
+    <!-- ★ ここにアプリごとの画面を作る（onAppReady() の中で中身を描画する） -->
+    <main id="app-main"></main>
+  </div>
+
+</div>
+
+<!-- 再ログイン用モーダル：トークンの自動更新に失敗したときだけ出す。画面の状態は保ったまま再ログインできる -->
+<div id="relogin-overlay" hidden>
+  <div id="relogin-card">
+    <div class="ttl">ログインの有効期限が切れました</div>
+    <p>続けるには、もう一度ログインしてください。<br>入力中の内容はそのまま残ります。</p>
+    <div id="gsi-button-relogin"></div>
+  </div>
+</div>
+
+<div id="toast" hidden></div>
+
+<script>
+/* ============================================================
+ * 設定：アプリごとに書き換えるのはここだけ
+ * ========================================================== */
+var CONFIG = {
+  APP_TITLE: '社内アプリ（ログイン雛形）',             // 画面タイトル
+  APP_DESC: '会社のGoogleアカウントでログインしてください', // ログイン画面の説明文
+  APP_LOGO_TEXT: '西',                                 // ロゴに出す1文字
+  // GASのWebアプリURL（…/exec）。デプロイし直してもURLが変わらないよう「デプロイを管理→新バージョン」で更新する
+  GAS_URL: '（ここにGASのWebアプリURL：…/exec を入れる）',
+  // OAuthクライアントID（…apps.googleusercontent.com）。GAS側の AUTH_CONFIG.CLIENT_ID と同じ値にする
+  CLIENT_ID: '（ここにこのアプリ専用のOAuthクライアントIDを入れる）',
+  // ログインを許可するドメイン。Googleのアカウント選択画面でもこのドメインが優先表示される
+  ALLOWED_DOMAIN: 'nishikaru.co.jp',
+  // ログイン直後に呼ぶGAS関数名（ユーザー情報と初期データを返す関数）
+  BOOTSTRAP_FN: 'getBootstrap',
+  // GAS呼び出しのタイムアウト（ミリ秒）。GASは初回起動が遅いことがあるので長めにしている
+  TIMEOUT_MS: 60000,
+  // トークンの残り時間がこれを切ったら、裏で新しいトークンを取り直す（ミリ秒）
+  REFRESH_BEFORE_MS: 10 * 60 * 1000
+};
+
+/* ============================================================
+ * ★ アプリごとの処理はここに書く（ログイン成功後に1回呼ばれる）
+ *   data … GASの BOOTSTRAP_FN が返した値（data.user にログイン中のユーザー情報が入る）
+ *   GASを呼ぶときは callGas('関数名', [引数...]) を使う（トークンの付与・更新は自動）
+ * ========================================================== */
+function onAppReady(data) {
+  var main = document.getElementById('app-main');
+
+  // ---- ここから下は雛形のデモ表示。実際のアプリでは書き換える ----
+  main.innerHTML =
+      '<div class="card"><div class="ttl">ログイン中のユーザー</div>'
+    +   '氏名：' + escapeHtml(data.user.name) + '<br>'
+    +   'メール：' + escapeHtml(data.user.email) + '<br>'
+    +   '権限：' + escapeHtml(data.user.role || '（なし）')
+    + '</div>'
+    + '<div class="card"><div class="ttl">サーバー疎通テスト</div>'
+    +   '<div id="ping-result" style="margin-bottom:10px;color:#9aa0b4;">ボタンを押すとGASに接続します</div>'
+    +   '<button type="button" class="btn" id="ping-btn" onclick="demoPing()">GASに接続してみる</button>'
+    + '</div>';
+}
+
+// デモ用：GASの ping 関数を呼ぶ（callGas の使い方の見本）
+function demoPing() {
+  var btn = document.getElementById('ping-btn');
+  btn.disabled = true;
+  callGas('ping', []).then(function (r) {
+    document.getElementById('ping-result').textContent = r.message + '（サーバー時刻 ' + r.serverTime + '）';
+    showToast('接続できました', false);
+  }).catch(function (err) {
+    showToast(err.message, true);
+  }).finally(function () {
+    btn.disabled = false;
+  });
+}
+
+/* ============================================================
+ * ここから下は共通部品（基本的に触らなくてOK）
+ * ========================================================== */
+
+/* ---------- ログイン状態 ---------- */
+var Auth = {
+  token: null,     // IDトークン（約1時間有効）。メモリにだけ保持し、localStorage等には保存しない
+  expMs: 0,        // トークンの有効期限（ミリ秒）
+  user: null,      // GASが返したユーザー情報（サーバーで確認済みのもの）
+  started: false,  // 起動処理を1回だけにするためのフラグ
+  gsiReady: false  // Googleライブラリの初期化済みフラグ
+};
+
+// 画面の文言をCONFIGから反映
+document.getElementById('login-logo').textContent = CONFIG.APP_LOGO_TEXT;
+document.getElementById('login-title').textContent = CONFIG.APP_TITLE;
+document.getElementById('login-desc').textContent = CONFIG.APP_DESC;
+document.title = CONFIG.APP_TITLE;
+
+/* ---------- Googleログインの初期化 ---------- */
+// ライブラリ読み込み完了時に呼ばれる（GIS公式のフック）
+window.onGoogleLibraryLoad = initGsi;
+// すでに読み込み済みだった場合に備えて、こちらからも呼んでおく（二重初期化はフラグで防止）
+if (window.google && google.accounts && google.accounts.id) initGsi();
+
+function initGsi() {
+  if (Auth.gsiReady) return;
+  Auth.gsiReady = true;
+
+  google.accounts.id.initialize({
+    client_id: CONFIG.CLIENT_ID,
+    callback: handleCredential,
+    auto_select: true,              // 前回ログインしたアカウントで自動ログイン
+    cancel_on_tap_outside: false,
+    hd: CONFIG.ALLOWED_DOMAIN,      // アカウント選択を会社ドメインに絞る（※表示上の絞り込み。本当のチェックはGAS側）
+    use_fedcm_for_prompt: true,     // Chrome等の新しいログイン方式（FedCM）に対応
+    itp_support: true               // Safari（iPhone）での自動ログイン対策
+  });
+
+  var btnOpt = { type: 'standard', size: 'large', theme: 'filled_black', shape: 'pill', text: 'signin_with', locale: 'ja' };
+  google.accounts.id.renderButton(document.getElementById('gsi-button'), btnOpt);
+  google.accounts.id.renderButton(document.getElementById('gsi-button-relogin'), btnOpt);
+
+  // 自動ログイン（One Tap）を試す。出なければボタンを押してもらう
+  google.accounts.id.prompt();
+}
+
+/* ---------- ログイン成功時（トークン更新時もここに来る） ---------- */
+function handleCredential(res) {
+  var payload = parseJwt(res.credential);
+  if (!payload) {
+    showLoginError('ログイン情報を読み取れませんでした。もう一度お試しください。');
+    return;
+  }
+
+  // 画面側の簡易チェック（使い勝手のため）。本当の判定はGAS側でトークンを検証して行う
+  var email = String(payload.email || '').toLowerCase();
+  var domainOk = !CONFIG.ALLOWED_DOMAIN || email.endsWith('@' + CONFIG.ALLOWED_DOMAIN);
+  if (!domainOk) {
+    showLoginError('会社のGoogleアカウント（@' + CONFIG.ALLOWED_DOMAIN + '）でログインしてください。');
+    try { google.accounts.id.disableAutoSelect(); } catch (e) {}
+    finishRefresh(false);
+    return;
+  }
+
+  // 再ログインで別のアカウントに切り替わった場合は、表示中のデータが混ざらないよう最初から読み込み直す
+  if (Auth.user && Auth.user.email !== email) {
+    location.reload();
+    return;
+  }
+
+  Auth.token = res.credential;
+  Auth.expMs = (payload.exp || 0) * 1000;
+  document.getElementById('relogin-overlay').hidden = true;
+  finishRefresh(true);
+
+  if (!Auth.started) {
+    Auth.started = true;
+    startApp();
+  }
+}
+
+/* ---------- 起動 ---------- */
+function startApp() {
+  document.getElementById('login-loading').hidden = false;
+  document.getElementById('login-error').hidden = true;
+
+  callGas(CONFIG.BOOTSTRAP_FN, []).then(function (data) {
+    Auth.user = data.user; // サーバーで確認済みのユーザー情報を正とする
+    document.getElementById('login-loading').hidden = true;
+    document.getElementById('login-screen').hidden = true;
+    document.getElementById('app-shell').hidden = false;
+
+    document.getElementById('app-name').textContent = data.user.name + 'さん';
+    document.getElementById('app-avatar').textContent = (data.user.name || '?').charAt(0);
+    document.getElementById('app-role').textContent = data.user.role || '';
+
+    onAppReady(data);
+  }).catch(function (err) {
+    document.getElementById('login-loading').hidden = true;
+    showLoginError(err.message + '\n（うまくいかない場合は、画面を再読み込みしてください）');
+    Auth.started = false; // もう一度ログインをやり直せるようにする
+    Auth.token = null;
+  });
+}
+
+/* ---------- ログアウト ---------- */
+function doLogout() {
+  Auth.token = null; Auth.expMs = 0; Auth.user = null; Auth.started = false;
+  try { google.accounts.id.disableAutoSelect(); } catch (e) {} // 次回は自動ログインしない
+  // 画面の中身を消してから戻る（前の人のデータが残らないように）
+  document.getElementById('app-main').innerHTML = '';
+  document.getElementById('app-shell').hidden = true;
+  document.getElementById('login-screen').hidden = false;
+}
+
+/* ============================================================
+ * トークンの更新
+ *  - IDトークンは約1時間で切れる
+ *  - 期限が近づいたら google.accounts.id.prompt() で裏から取り直す
+ *  - 取り直せなかったら（ブラウザが自動表示を止めた等）、再ログイン用モーダルを出す
+ * ========================================================== */
+var refreshWaiters = [], refreshTimer = null;
+
+// 期限まで余裕があればそのまま、近ければ更新してから進む
+function ensureFreshToken() {
+  if (Auth.token && Auth.expMs - Date.now() > CONFIG.REFRESH_BEFORE_MS) return Promise.resolve(true);
+  return refreshToken();
+}
+
+// 同時に何回呼ばれても、Googleへの問い合わせは1回にまとめる
+function refreshToken() {
+  return new Promise(function (resolve) {
+    refreshWaiters.push(resolve);
+    if (refreshWaiters.length > 1) return; // すでに更新中なら結果を待つだけ
+    refreshTimer = setTimeout(function () { finishRefresh(false); }, 10000); // 10秒で諦める
+    try { google.accounts.id.prompt(); } catch (e) { finishRefresh(false); }
+  });
+}
+
+// 更新の結果を待っている全員に知らせる
+function finishRefresh(ok) {
+  clearTimeout(refreshTimer);
+  var waiters = refreshWaiters;
+  refreshWaiters = [];
+  waiters.forEach(function (fn) { fn(ok); });
+}
+
+// 1分ごと＋画面に戻ってきたとき（スマホのスリープ復帰など）に期限をチェックして先回り更新
+function backgroundRefreshCheck() {
+  if (!Auth.started || !Auth.token) return;
+  if (Auth.expMs - Date.now() < CONFIG.REFRESH_BEFORE_MS) refreshToken();
+}
+setInterval(backgroundRefreshCheck, 60 * 1000);
+document.addEventListener('visibilitychange', function () {
+  if (document.visibilityState === 'visible') backgroundRefreshCheck();
+});
+
+function showRelogin() {
+  // ログイン後の画面でだけ出す（ログイン前ならログイン画面のボタンで足りる）
+  if (Auth.user) document.getElementById('relogin-overlay').hidden = false;
+}
+
+/* ============================================================
+ * GAS呼び出し
+ *   callGas('関数名', [引数...]) → Promise（成功時はGAS関数の戻り値）
+ *   ・トークンは自動で付ける／期限が近ければ先に更新する
+ *   ・GASが「トークン無効（code: AUTH）」を返したら、1回だけ更新してやり直す
+ * ========================================================== */
+function callGas(fn, args) {
+  return ensureFreshToken().then(function (ok) {
+    if (!ok && !Auth.token) throw sessionExpiredError();
+    return postToGas(fn, args);
+  }).then(function (json) {
+    if (json.ok) return json.result;
+    if (json.code === 'AUTH') {
+      return refreshToken().then(function (ok) {
+        if (!ok) throw sessionExpiredError();
+        return postToGas(fn, args).then(function (json2) {
+          if (json2.ok) return json2.result;
+          if (json2.code === 'AUTH') throw sessionExpiredError();
+          throw new Error(json2.error || '不明なエラーが発生しました。');
+        });
+      });
+    }
+    throw new Error(json.error || '不明なエラーが発生しました。');
+  });
+}
+
+function postToGas(fn, args) {
+  var controller = new AbortController();
+  var timer = setTimeout(function () { controller.abort(); }, CONFIG.TIMEOUT_MS);
+  return fetch(CONFIG.GAS_URL, {
+    method: 'POST',
+    // application/json だとブラウザの事前確認（CORSプリフライト）が起きてGASでは失敗するため text/plain で送る
+    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+    body: JSON.stringify({ fn: fn, args: args || [], token: Auth.token }),
+    signal: controller.signal
+  }).then(function (res) {
+    return res.json();
+  }).catch(function (err) {
+    if (err && err.name === 'AbortError') throw new Error('サーバーの応答がありません（時間切れ）。電波の良い場所でもう一度お試しください。');
+    throw new Error('サーバーに接続できませんでした。通信状態を確認してください。');
+  }).finally(function () {
+    clearTimeout(timer);
+  });
+}
+
+function sessionExpiredError() {
+  showRelogin();
+  return new Error('ログインの有効期限が切れました。もう一度ログインしてください。');
+}
+
+/* ============================================================
+ * 共通部品
+ * ========================================================== */
+// JWT（IDトークン）の中身を読む。日本語の名前が文字化けしないよう UTF-8 として読む
+function parseJwt(token) {
+  try {
+    var b = token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
+    while (b.length % 4) b += '=';
+    var bin = atob(b), bytes = new Uint8Array(bin.length);
+    for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    return JSON.parse(new TextDecoder('utf-8').decode(bytes));
+  } catch (e) {
+    return null;
+  }
+}
+
+function showLoginError(msg) {
+  var el = document.getElementById('login-error');
+  el.textContent = msg;
+  el.hidden = false;
+}
+
+var toastTimer = null;
+function showToast(msg, isError) {
+  var el = document.getElementById('toast');
+  el.textContent = msg;
+  el.classList.toggle('error', !!isError);
+  el.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(function () { el.hidden = true; }, 3000);
+}
+
+// 画面にデータを出すときは必ずこれを通す（HTMLとして解釈されて画面が壊れる・悪用されるのを防ぐ）
+function escapeHtml(s) {
+  return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+    return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+  });
+}
+</script>
+</body>
+</html>
