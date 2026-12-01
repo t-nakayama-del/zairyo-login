@@ -1,0 +1,327 @@
+/**
+ * 半角カタカナ（濁点・半濁点を含む）を全角カタカナへ変換する。
+ * 例:「ﾋﾟｰﾘﾝｸﾞ」→「ピーリング」、「ﾊｲｻﾙﾌｧｰ」→「ハイサルファー」
+ * ※濁点(ﾞ)・半濁点(ﾟ)は直前の半角カタカナと組み合わせて1文字の全角カタカナにする。
+ */
+const HALFWIDTH_DAKUTEN_MAP = {
+  'ｶ':'ガ','ｷ':'ギ','ｸ':'グ','ｹ':'ゲ','ｺ':'ゴ',
+  'ｻ':'ザ','ｼ':'ジ','ｽ':'ズ','ｾ':'ゼ','ｿ':'ゾ',
+  'ﾀ':'ダ','ﾁ':'ヂ','ﾂ':'ヅ','ﾃ':'デ','ﾄ':'ド',
+  'ﾊ':'バ','ﾋ':'ビ','ﾌ':'ブ','ﾍ':'ベ','ﾎ':'ボ',
+  'ｳ':'ヴ'
+};
+const HALFWIDTH_HANDAKUTEN_MAP = {
+  'ﾊ':'パ','ﾋ':'ピ','ﾌ':'プ','ﾍ':'ペ','ﾎ':'ポ'
+};
+const HALFWIDTH_KATAKANA_MAP = {
+  '｡':'。','｢':'「','｣':'」','､':'、','･':'・',
+  'ｦ':'ヲ','ｧ':'ァ','ｨ':'ィ','ｩ':'ゥ','ｪ':'ェ','ｫ':'ォ','ｬ':'ャ','ｭ':'ュ','ｮ':'ョ','ｯ':'ッ','ｰ':'ー',
+  'ｱ':'ア','ｲ':'イ','ｳ':'ウ','ｴ':'エ','ｵ':'オ',
+  'ｶ':'カ','ｷ':'キ','ｸ':'ク','ｹ':'ケ','ｺ':'コ',
+  'ｻ':'サ','ｼ':'シ','ｽ':'ス','ｾ':'セ','ｿ':'ソ',
+  'ﾀ':'タ','ﾁ':'チ','ﾂ':'ツ','ﾃ':'テ','ﾄ':'ト',
+  'ﾅ':'ナ','ﾆ':'ニ','ﾇ':'ヌ','ﾈ':'ネ','ﾉ':'ノ',
+  'ﾊ':'ハ','ﾋ':'ヒ','ﾌ':'フ','ﾍ':'ヘ','ﾎ':'ホ',
+  'ﾏ':'マ','ﾐ':'ミ','ﾑ':'ム','ﾒ':'メ','ﾓ':'モ',
+  'ﾔ':'ヤ','ﾕ':'ユ','ﾖ':'ヨ',
+  'ﾗ':'ラ','ﾘ':'リ','ﾙ':'ル','ﾚ':'レ','ﾛ':'ロ',
+  'ﾜ':'ワ','ﾝ':'ン','ﾞ':'゛','ﾟ':'゜'
+};
+
+function toFullWidthKatakana(str) {
+  let s = String(str || "");
+  // 濁点付き（ｶﾞ→ガ 等）→ 半濁点付き（ﾊﾟ→パ 等）→ 残りの単独半角カタカナ・記号 の順で変換する
+  s = s.replace(/[ｶ-ｺｻ-ｿﾀ-ﾄﾊ-ﾎｳ]ﾞ/g, m => HALFWIDTH_DAKUTEN_MAP[m[0]] || m);
+  s = s.replace(/[ﾊ-ﾎ]ﾟ/g, m => HALFWIDTH_HANDAKUTEN_MAP[m[0]] || m);
+  s = s.replace(/[｡-ﾟ]/g, c => HALFWIDTH_KATAKANA_MAP[c] || c);
+  return s;
+}
+
+/**
+ * 材質などの入力値：全角英数字・全角括弧を半角に変換する。
+ * それ以外の文字（漢字・かな・記号など）はそのまま残す＝入力自体は全ての文字を許可する。
+ *
+ * ハイフン類（－ー―−‐‑‒–—、および半角"-"自体も含む、見た目がハイフンに似た文字全般）は
+ * 文脈で判断し、既存データの状態に関わらず毎回正しい形に矯正する：
+ *   ・半角/全角の英数字に隣接している場合は「区切りのハイフン」とみなして半角"-"にする
+ *     例:「TB340−G」「SUS304ーDG」→ ハイフンを半角化
+ *   ・カタカナに挟まれている等、英数字に隣接しない場合は「長音符（伸ばし棒）」とみなして"ー"にする
+ *     例:「ハイサルファー」はそのまま／「ハイサルファ-」のように誤って半角ハイフンになっていても「ー」に戻す
+ *
+ * ★以前は「既に半角"-"ならそれ以上は触らない」実装だったため、過去の一括変換で
+ *   長音符が半角ハイフンに壊れてしまったデータ（例:「ピ-リング」「センタ-レス」）を
+ *   再度この関数に通しても直せなかった。半角"-"も判定対象に含めることで、
+ *   今のデータ状態によらず常に同じ結果に収束する（冪等）ようにした。
+ *
+ * js_inbound.html の normalizeMaterialInput() と同じルールをサーバー側でも適用するための保険。
+ */
+// ハイフン・長音符に見える文字の一覧（半角ハイフン本体＋全角ハイフン/長音符/水平線/
+// 数学マイナス/各種ダッシュ類）。新規入力の変換・過去データの復元どちらでも同じ集合を使う。
+const HYPHEN_LIKE_CHARS = '－ー―−‐‑‒–—';
+const ALL_HYPHEN_LIKE_CHARS = '-' + HYPHEN_LIKE_CHARS;
+
+/**
+ * ハイフン類の文字を、前後の文字が英数字かどうかで半角"-"／全角"ー"に振り分ける。
+ * 半角"-"も判定対象に含めるため、既に（誤って）半角化されているデータも正しく戻せる。
+ */
+function normalizeHyphensByContext(str) {
+  const isAlnum = c => !!c && /[A-Za-z0-9]/.test(c);
+  const re = new RegExp(`[${ALL_HYPHEN_LIKE_CHARS}]`, 'g');
+  return String(str || "").replace(re, (match, offset, full) => {
+    const before = full[offset - 1];
+    const after  = full[offset + 1];
+    return (isAlnum(before) || isAlnum(after)) ? '-' : 'ー';
+  });
+}
+
+function toHalfWidthAlnum(str) {
+  let result = String(str || "");
+  result = result.replace(/[Ａ-Ｚａ-ｚ０-９]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0));
+  result = normalizeHyphensByContext(result);
+  result = result.replace(/（/g, '(').replace(/）/g, ')');
+  return result;
+}
+
+/**
+ * 1. 受入画面用：プルダウンデータの取得（径・業者のみ）
+ *
+ * 【修正履歴】
+ *   - 前回修正：業者リストを業者マスタの登録順で返すよう変更
+ *               旧: [...new Set(...)].sort() → 新: [...new Set(...)]（sortを削除）
+ *               材質・径はソートを維持
+ *   - 今回修正：材質は「選択した業者ごと」に取得する方式に変更したため、
+ *               ここでは扱わない（getMaterialsByVendor() を参照）。
+ */
+function getInboundSelectors() {
+  const mSheet = getTargetSheet("在庫マスタ");
+  const vSheet = getTargetSheet("業者マスタ");
+  let diameters = [], vendors = [];
+
+  if (mSheet) {
+    const mValues = mSheet.getDataRange().getValues();
+    if (mValues.length > 1) {
+      mValues.shift();
+      // 径はアルファベット順・数値昇順でソート（変更なし、在庫マスタC列基準のまま）
+      diameters = [...new Set(mValues.map(row => String(row[2] || "").replace("φ", "").trim()).filter(v => v !== ""))].sort();
+    }
+  }
+
+  if (vSheet) {
+    const vValues = vSheet.getDataRange().getValues();
+    if (vValues.length > 1) {
+      vValues.shift();
+      // ★業者マスタの登録順をそのまま使用（.sort() を削除）
+      vendors = [...new Set(vValues.map(row => String(row[0] || "").trim()).filter(v => v !== ""))];
+    }
+  }
+
+  return { diameters: diameters, vendors: vendors };
+}
+
+/**
+ * 材質候補の取得：選択された業者（＝会社別材料マスタのシート名）のD列・E列を対象にする。
+ * 受入業者を選び直すたびにこの関数を呼び出し、その会社シートの材質だけを候補として表示する。
+ * 諸経費行（送料・梱包費・立替運賃等）や月計行はisMiscCostRow()・「月計」判定で除外する。
+ *
+ * 【修正履歴】
+ *   - 前回修正：材質を選んだ時に径も自動サジェストできるよう、材質(D列)→径(E列)の
+ *               対応表（materialDiameterMap）も合わせて返すようにした（この時点では材質1件につき径1件のみ）
+ *   - 今回修正：径が「候補として選べるプルダウンの選択肢自体に反映されない」問題を修正するため、
+ *               材質1件につき径を配列（重複除去・数値昇順ソート）で返すよう変更。
+ *               これにより受入画面側で「この業者×この材質で過去に使われた径」だけを
+ *               径プルダウンの選択肢として絞り込み表示できるようになる。
+ */
+function getMaterialsByVendor(vendorName) {
+  const sheet = getTargetSheet(vendorName);
+  if (!sheet) return { materials: [], materialDiameterMap: {} };
+  const lastRow = sheet.getLastRow();
+  // ★1行目=ヘッダー、2行目=ジャンプ用チェックボックス行のため、データ行は3行目から
+  if (lastRow < 3) return { materials: [], materialDiameterMap: {} };
+  const values = sheet.getRange(3, 4, lastRow - 2, 2).getValues(); // D列:E列（材質・径）
+  const materialSet = new Set();
+  const materialDiameterSets = {}; // material -> Set(diameter)
+  values.forEach(row => {
+    const mat = String(row[0] || "").trim();
+    const dia = String(row[1] || "").replace("φ", "").trim();
+    if (mat && !isMiscCostRow(mat) && mat.indexOf('月計') === -1) {
+      materialSet.add(mat);
+      if (dia) {
+        if (!materialDiameterSets[mat]) materialDiameterSets[mat] = new Set();
+        materialDiameterSets[mat].add(dia);
+      }
+    }
+  });
+  const materialDiameterMap = {};
+  Object.keys(materialDiameterSets).forEach(mat => {
+    materialDiameterMap[mat] = [...materialDiameterSets[mat]].sort((a, b) => Number(a) - Number(b));
+  });
+  return { materials: [...materialSet].sort(), materialDiameterMap: materialDiameterMap };
+}
+
+/**
+ * 3. 次回ロットNoプレビュー
+ *
+ * 【修正履歴】
+ *   - 前回修正：材料マスタL列（col 12）を参照するよう変更
+ *   - 前回修正：L列の値が数値型で格納されている場合に
+ *               String() で "260300.0" 等になりフィルターで弾かれる問題を修正
+ *               parseInt() で整数化してから6桁文字列に変換することで対応
+ *   - 今回修正：ロットNoの発行元を材料マスタから在庫マスタに変更。
+ *               在庫マスタは行を削除せずステータスで管理する方針のため、
+ *               材料マスタより安全にロットNo履歴を追える（材料マスタは今後ロットNoを持たない）。
+ *               参照列：在庫マスタ H列（col 8）＝ロットNo
+ */
+function getNextLotPreview(dateStr) {
+  const sSheet = getTargetSheet("在庫マスタ");
+  if (!sSheet) return "ERROR";
+  const dateObj = dateStr ? new Date(dateStr) : new Date();
+  const yearPart = Utilities.formatDate(dateObj, "JST", "yy");
+  const lastRow = sSheet.getLastRow();
+
+  // ★デバッグログ
+  Logger.log("yearPart=" + yearPart + " / lastRow=" + lastRow);
+
+  if (lastRow <= 1) return yearPart + "0001";
+
+  const lots = sSheet.getRange(2, 8, lastRow - 1, 1).getValues().flat();
+
+  // ★デバッグログ
+  Logger.log("H列(ロットNo)生データ: " + JSON.stringify(lots));
+
+  const currentYearLots = lots
+    .map(l => String(parseInt(l) || ""))
+    .filter(l => l.startsWith(yearPart) && l.length === 6)
+    .map(l => Number(l.slice(2)))
+    .filter(n => !isNaN(n));
+
+  // ★デバッグログ
+  Logger.log("フィルター後: " + JSON.stringify(currentYearLots));
+
+  if (currentYearLots.length === 0) return yearPart + "0001";
+  const nextNum = Math.max(...currentYearLots) + 1;
+  return yearPart + String(nextNum).padStart(4, '0');
+}
+
+/**
+ * 会社名に対応する材料マスタシート（会社別シート）を取得する。
+ * まだ無い場合は、業者マスタに登録済みの既存の会社シートをテンプレートとしてコピーし、
+ * ヘッダー行(1行目)・ジャンプ用チェックボックス行(2行目)は残したまま
+ * データ行（3行目以降）だけクリアして新規作成する。
+ */
+function getOrCreateVendorMaterialSheet(vendorName) {
+  const ss = SpreadsheetApp.openById(SPREADSHEET_ID);
+  let sheet = ss.getSheetByName(vendorName);
+  if (sheet) return sheet;
+
+  const vendorSheet = ss.getSheetByName("業者マスタ");
+  if (!vendorSheet) throw new Error("業者マスタシートが見つかりません。");
+  const vendors = vendorSheet.getRange(2, 1, vendorSheet.getLastRow() - 1, 1)
+    .getValues().flat().map(v => String(v).trim()).filter(v => v !== "");
+
+  const templateName = vendors.find(v => v !== vendorName && ss.getSheetByName(v));
+  if (!templateName) throw new Error("シート作成用のテンプレート（既存の会社シート）が見つかりません。");
+
+  const template = ss.getSheetByName(templateName);
+  sheet = template.copyTo(ss).setName(vendorName);
+
+  const lastRow = sheet.getLastRow();
+  if (lastRow > 2) {
+    sheet.getRange(3, 1, lastRow - 2, sheet.getLastColumn()).clearContent();
+  }
+  return sheet;
+}
+
+/**
+ * 4. 受入実行
+ *
+ * 【修正履歴】
+ *   - 今回修正：材料マスタを会社別シート化。formData.vendorに対応するシートへ登録する
+ *               （無ければ自動作成）。列構成も旧ファイル準拠の新構成に全面対応。
+ *
+ * 【材料マスタ（会社別シート）列構成】
+ *   A=ID, B=受入業者, C=入庫日, D=材質, E=径, F=長さ, G=公差, H=厚さ,
+ *   I=受入数, J=重量(kg), K=単価, L=本単価, M=金額(生), N=総額(最終),
+ *   O=(空欄), P=本×単価チェック, Q=備考, R=ミルシート番号, S=完了フラグ
+ *
+ * 【在庫マスタ列構成】（長さ・公差入替、厚さ列追加、M=元ID・N=受入名称 追加後）
+ *   A=ID, B=材質, C=径, D=長さ, E=公差（統合）, F=厚さ, G=在庫数,
+ *   H=ロットNo, I=端材フラグ, J=手配番号, K=ステータス, L=最終出庫者,
+ *   M=元ID（端材分割時のみ設定）, N=受入名称（受入時にB列へ登録した元の材質名。
+ *   B列が材料通称名で統一名に置き換わっても、元の名称をここで参照できる）
+ *
+ * @param {Object} formData - js_inbound.html の runInbound() から渡されるフォームデータ
+ *   formData.tolerance: 公差統合文字列（例: "0-0.04", "-0.03-0.05"）
+ *                       ※ js_inbound.html 側で MIN/MAX を結合して渡す
+ */
+function execInbound(formData) {
+  try {
+    const mSheet = getOrCreateVendorMaterialSheet(formData.vendor);
+    const sSheet = getTargetSheet("在庫マスタ");
+    if (!mSheet || !sSheet) throw new Error("シートが見つかりません。");
+
+    const newId    = generateRandomID();
+    // ★入庫日が常に実行時刻(今)になってしまっていた問題を修正。
+    //   フォームで選択された日付(formData.date)を「日付のみ」の文字列として保存する
+    //   （Dateオブジェクトで保存すると、JSTのシート上でUTC基準のズレにより
+    //    時刻が付加されて表示されてしまうため、文字列のまま書き込む）
+    const inboundDate = (formData.date || Utilities.formatDate(new Date(), "JST", "yyyy-MM-dd")).replace(/-/g, '/');
+    const finalLot = getNextLotPreview(formData.date);
+    const cleanDia = String(formData.diameter || "").replace("φ", "").trim();
+    // ★材質は入力欄側で全角英数字を半角に変換・空白除去しているが、
+    //   貼り付け等で変換をすり抜けた場合の保険としてサーバー側でも同様に処理する
+    //   （途中の空白は半角・全角問わず削除してから登録する）
+    const cleanMat = toHalfWidthAlnum(formData.material).replace(/[\s　]/g, '');
+
+    // js_inbound.html の runInbound() で MIN/MAX を結合済み
+    // 例: tolMin="0", tolMax="-0.04" → tolerance="0-0.04"
+    // 例: tolMin="-0.03", tolMax="-0.05" → tolerance="-0.03-0.05"
+    const tolerance = formData.tolerance || "";
+
+    // ── 材料マスタ（会社別シート）への登録 ──────────────────────
+    mSheet.appendRow([
+      newId,                     // A: ID
+      formData.vendor,           // B: 受入業者
+      inboundDate,               // C: 入庫日
+      cleanMat,                  // D: 材質
+      cleanDia,                  // E: 径
+      formData.length,           // F: 長さ
+      tolerance,                 // G: 公差（統合 例:"0-0.04"）
+      formData.thickness || "",  // H: 厚さ（チェックOFF時は空欄）
+      formData.count,            // I: 受入数
+      "",                        // J: 重量(kg)（金額登録時に記載）
+      "",                        // K: 単価（金額登録時に記載）
+      "",                        // L: 本単価（金額登録時に記載）
+      "",                        // M: 金額(生)（金額登録時に記載）
+      "",                        // N: 総額(最終)（金額登録時に記載）
+      "",                        // O: (空欄)
+      "",                        // P: 本×単価チェック（金額登録時に記載）
+      "",                        // Q: 備考
+      formData.millSheet || "",  // R: ミルシート番号
+      "受入"                     // S: 完了フラグ
+    ]);
+
+    // ── 在庫マスタへの登録 ──────────────────────────────────
+    // ★N列「受入名称」：B列（材質）は将来的に材料通称名シートの統一名へ置き換わる場合があるため、
+    //   受入時にそのまま登録した元の名称（cleanMat）をN列に残しておく（B列とは別に保持）。
+    sSheet.appendRow([
+      newId,                    // A列 : ID
+      cleanMat,                 // B列 : 材質
+      cleanDia,                 // C列 : 径
+      formData.length,          // D列 : 長さ
+      tolerance,                 // E列 : 公差（統合 例:"0-0.04"）
+      formData.thickness || "", // F列 : 厚さ（新設。チェックOFF時は空欄）
+      formData.count,           // G列 : 在庫数
+      finalLot,                 // H列 : ロットNo（材料マスタのfinalLotをコピー）
+      "",                       // I列 : 端材フラグ（受入時は空欄）
+      formData.jobNum || "",    // J列 : 手配番号
+      "未",                     // K列 : ステータス
+      "",                       // L列 : 最終出庫者（出庫時に記載）
+      "",                       // M列 : 元ID（端材分割時のみ設定）
+      cleanMat                  // N列 : 受入名称
+    ]);
+
+    return { success: true, msg: "受入登録完了\nロット: " + finalLot };
+  } catch (e) {
+    return { success: false, msg: "サーバーエラー: " + e.toString() };
+  }
+}

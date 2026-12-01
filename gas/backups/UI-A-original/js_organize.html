@@ -1,0 +1,150 @@
+<script>
+// js_organize ─ 材料整理（使い切りや客先送付済の確認・削除）
+// ─────────────────────────────────────────────────────────────────
+
+let _organizeLatestLot = "";
+
+/**
+ * タブ表示時の読み込み：最新ロットNoと客先送付済の一覧を取得
+ */
+function loadOrganizeList() {
+  const container = document.getElementById('organize-list');
+  if (!container) return;
+  container.innerHTML = '読み込み中...';
+
+  google.script.run
+    .withSuccessHandler(latestLot => {
+      _organizeLatestLot = latestLot || "";
+      google.script.run
+        .withSuccessHandler(renderOrganizeTable)
+        .withFailureHandler(err => { container.innerHTML = 'エラー: ' + err; })
+        .getExhaustedStockList();
+    })
+    .withFailureHandler(() => {
+      _organizeLatestLot = "";
+      google.script.run
+        .withSuccessHandler(renderOrganizeTable)
+        .withFailureHandler(err => { container.innerHTML = 'エラー: ' + err; })
+        .getExhaustedStockList();
+    })
+    .getLatestLotNo();
+}
+
+/**
+ * 一覧描画
+ */
+function renderOrganizeTable(data) {
+  const container = document.getElementById('organize-list');
+  if (!data || data.length === 0) {
+    container.innerHTML = '<p class="no-data">整理対象の材料はありません。</p>';
+    toggleOrganizeDeleteButton();
+    return;
+  }
+
+  let html = '<table><thead><tr>' +
+    '<th>選択</th><th>材質</th><th>径</th><th>長さ</th><th>公差</th><th>厚さ</th>' +
+    '<th>ロット</th><th>種別</th><th>手配番号</th><th>持出状況</th><th>出庫日</th><th>注意</th>' +
+    '</tr></thead><tbody>';
+
+  data.forEach(item => {
+    const isOffcut = String(item.isOffcut) === '1';
+    const isLatest = !!(item.lot && item.lot === _organizeLatestLot);
+    const warnHtml = isLatest
+      ? '<span class="organize-warn" style="color:#d9534f; font-weight:bold; font-size:12px;">⚠ 最新ロット</span>'
+      : '';
+
+    const tolRaw = item.tolerance || "";
+    const tolM   = tolRaw.match(/^(.*?)(-[\d.]+)$/);
+    const tol    = tolM ? `${tolM[1] || "0"} ／ ${tolM[2]}` : tolRaw;
+
+    // ステータスに応じて色分け表示（手配経由で使い切ったのか、客先送付したのかを一目で判断できるように）
+    const status = item.status || "";
+    let statusColor = '#666';
+    if (status === '客先送付済') statusColor = '#fd7e14';
+    else if (status === '済')     statusColor = '#007bff';
+
+    html += `<tr${isLatest ? ' style="background:#fff5f5;"' : ''}>
+      <td style="text-align:center;">
+        <input type="checkbox" class="organize-chk" value="${item.id}" data-latest="${isLatest}" onchange="toggleOrganizeDeleteButton()">
+      </td>
+      <td>${item.material || ""}</td>
+      <td>${item.diameter || ""}</td>
+      <td>${item.length || ""}</td>
+      <td>${tol}</td>
+      <td>${item.thickness || ""}</td>
+      <td>${item.lot || ""}</td>
+      <td>${isOffcut ? '端材' : '定尺'}</td>
+      <td>${item.jobNum || ""}</td>
+      <td style="color:${statusColor}; font-weight:bold;">${status}</td>
+      <td>${item.checkoutDate || ""}</td>
+      <td>${warnHtml}</td>
+    </tr>`;
+  });
+
+  html += '</tbody></table>';
+  container.innerHTML = html;
+  toggleOrganizeDeleteButton();
+}
+
+/**
+ * 一覧内の全チェックボックスを一括選択⇔一括解除する
+ * （1件でも未選択があれば全選択、全て選択済みなら全解除にする）
+ */
+function toggleSelectAllOrganize() {
+  const checks = document.querySelectorAll('.organize-chk');
+  if (checks.length === 0) return;
+  const anyUnchecked = Array.from(checks).some(cb => !cb.checked);
+  checks.forEach(cb => { cb.checked = anyUnchecked; });
+  toggleOrganizeDeleteButton();
+}
+
+/**
+ * 削除ボタンの活性化判定
+ */
+function toggleOrganizeDeleteButton() {
+  const checked = document.querySelectorAll('.organize-chk:checked');
+  const btn = document.getElementById('btn-organize-delete');
+  if (!btn) return;
+
+  if (checked.length > 0) {
+    btn.disabled = false;
+    btn.style.cssText = 'padding:8px 16px; background:#dc3545; color:white; border:none; border-radius:6px; cursor:pointer; font-weight:bold;';
+  } else {
+    btn.disabled = true;
+    btn.style.cssText = 'padding:8px 16px; background:#ced4da; color:#adb5bd; border:none; border-radius:6px; cursor:not-allowed; font-weight:bold;';
+  }
+}
+
+/**
+ * 選択行の削除実行
+ */
+function execOrganizeDelete() {
+  const checked = Array.from(document.querySelectorAll('.organize-chk:checked'));
+  if (checked.length === 0) return;
+
+  const hasLatestWarning = checked.some(cb => cb.dataset.latest === 'true');
+
+  let confirmMsg = `${checked.length}件を削除します。よろしいですか？`;
+  if (hasLatestWarning) {
+    confirmMsg = '⚠ 選択中に最新ロットの材料が含まれています。削除すると次回のロットNo採番に影響する可能性があります。\n\n' + confirmMsg;
+  }
+  if (!confirm(confirmMsg)) return;
+
+  const ids = checked.map(cb => cb.value);
+  const btn = document.getElementById('btn-organize-delete');
+  btn.disabled = true;
+  btn.textContent = '削除中...';
+
+  google.script.run
+    .withSuccessHandler(res => {
+      alert(res.msg);
+      loadOrganizeList();
+    })
+    .withFailureHandler(err => {
+      alert('エラー: ' + err);
+      btn.disabled = false;
+      btn.textContent = '選択した行を削除';
+    })
+    .execDeleteExhaustedStock(ids);
+}
+</script>

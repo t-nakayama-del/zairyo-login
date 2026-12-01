@@ -1,0 +1,898 @@
+<script>
+/**
+ * 受入ページ（タブ）が選択された時に呼ばれる初期化関数
+ *
+ * ★タブを離れて別タブから戻ってきた時に前回入力した内容が残らないよう、
+ *   呼ばれるたびに全項目をデフォルト状態へリセットする
+ *   （resetInboundInputs()は「登録成功後、同じ業者で連続入力しやすいように業者選択を維持する」
+ *     用途のため業者は残すが、こちらはタブ遷移時の完全リセットなので業者選択も含めて全てクリアする）
+ */
+function loadInboundPage() {
+  console.log("--- Initializing Inbound Page ---");
+
+  const dateInput = document.getElementById('in-date');
+  if (dateInput) {
+    dateInput.value = new Date().toISOString().split('T')[0]; // 常に今日の日付に戻す
+    dateInput.removeEventListener('change', updateLotPreview);
+    dateInput.addEventListener('change', updateLotPreview);
+  }
+
+  const venSel = document.getElementById('in-vendor');
+  if (venSel) venSel.value = "";
+
+  const jobNum = document.getElementById('in-jobNum');
+  if (jobNum) jobNum.value = "";
+  const lengthInput = document.getElementById('in-length');
+  if (lengthInput) lengthInput.value = "";
+  const countInput = document.getElementById('in-count');
+  if (countInput) countInput.value = "1";
+
+  const matInput = document.getElementById('in-material');
+  if (matInput) {
+    matInput.value = "";
+    matInput.placeholder = '先に受入業者を選択してください';
+  }
+  const matList = document.getElementById('material-options-list');
+  if (matList) matList.style.display = 'none';
+  allMaterialOptions = [];
+  materialDiameterMap = {};
+
+  const mill = document.getElementById('in-millsheet');
+  if (mill) mill.value = "";
+
+  const tolMin = document.getElementById('in-tol-min');
+  const tolMax = document.getElementById('in-tol-max');
+  if (tolMin) tolMin.value = "";
+  if (tolMax) tolMax.value = "";
+  hideToleranceCandidates();
+
+  const thicknessCheck = document.getElementById('in-thickness-check');
+  if (thicknessCheck) thicknessCheck.checked = false;
+  toggleThicknessInput();
+  hideThicknessCandidates();
+
+  resetSigns();
+  resetToggleInputs();
+
+  refreshInboundSelectors();
+  updateLotPreview();
+  validateForm();
+}
+
+// 材質の絞り込み候補（業者マスタの各会社シートD列から収集したもの）
+let allMaterialOptions = [];
+// 材質→径（配列）の対応表：業者×材質で過去に使われた径だけを径プルダウンに絞り込むため
+let materialDiameterMap = {};
+// 在庫マスタ由来の全径リスト（材質未選択時・材質に紐づく径が無い場合のフォールバック用）
+let allDiameterOptions = [];
+
+/**
+ * 径プルダウンの選択肢を指定リストで作り直す（可能であれば直前の選択値を維持する）
+ */
+function renderDiameterOptions(list) {
+  const diaSel = document.getElementById('in-diameter');
+  if (!diaSel) return;
+  const prevValue = diaSel.value;
+  diaSel.innerHTML = '<option value="">選択</option>' +
+                     list.map(d => `<option value="${d}">${d}</option>`).join('');
+  if (list.length === 1) {
+    diaSel.value = list[0];
+  } else if (prevValue && list.indexOf(prevValue) !== -1) {
+    diaSel.value = prevValue;
+  }
+}
+
+/**
+ * プルダウン（径・業者）を最新の状態に更新する
+ * ※材質は業者選択に連動して取得するため、ここでは扱わない（onVendorChange参照）
+ *
+ * 【径】  在庫マスタC列から収集・数値昇順ソート（HTML側で実施）。
+ *         材質選択後は、その業者×材質に紐づく径だけに絞り込まれる（selectMaterialOption参照）
+ * 【業者】業者マスタA列から収集
+ * ★業者は業者マスタの登録順で表示する（.sort()を削除）
+ *   Acceptance.gs の getInboundSelectors() 側で .sort() を削除済み
+ */
+function refreshInboundSelectors() {
+  const diaSel = document.getElementById('in-diameter');
+  const venSel = document.getElementById('in-vendor');
+  const btn = document.getElementById('btn-inbound');
+
+  // ★venSel.innerHTMLを作り直すと選択状態が失われるため、事前に退避して後で復元する
+  const prevVendor = venSel ? venSel.value : "";
+
+  if (diaSel) diaSel.innerHTML = '<option value="">読込中...</option>';
+  if (venSel) venSel.innerHTML = '<option value="">読込中...</option>';
+  if (btn) btn.disabled = true;
+
+  google.script.run.withSuccessHandler(res => {
+    if (res.diameters && diaSel) {
+      // 径は数値昇順でソート
+      allDiameterOptions = res.diameters.sort((a, b) => Number(a) - Number(b));
+      renderDiameterOptions(allDiameterOptions);
+    }
+    if (res.vendors && venSel) {
+      // ★修正：業者マスタの登録順をそのまま使用（ソートなし）
+      venSel.innerHTML = '<option value="">業者を選択してください</option>' +
+                         res.vendors.map(v => `<option value="${v}">${v}</option>`).join('');
+      if (prevVendor && res.vendors.indexOf(prevVendor) !== -1) venSel.value = prevVendor;
+    }
+    validateForm();
+  }).getInboundSelectors();
+}
+
+/**
+ * 受入業者が選択（変更）された時：その会社シートの材質だけを候補として取得し直す
+ * 業者未選択（空欄）の場合は候補をクリアする
+ */
+function onVendorChange(vendor) {
+  const matInput = document.getElementById('in-material');
+
+  // 業者切替時は材質入力欄・候補リストをクリアする（前業者の材質が残らないように）
+  if (matInput) matInput.value = "";
+  const matList = document.getElementById('material-options-list');
+  if (matList) matList.style.display = 'none';
+  // 材質が変わるので径の絞り込みも全径リストへ戻しておく
+  renderDiameterOptions(allDiameterOptions);
+  resetToleranceInputs();
+  hideThicknessCandidates();
+
+  // ★業者を変更したら、材質・径・公差以外の項目もすべてデフォルトに戻す
+  //   （前の業者向けに入力した手配番号・長さ・数量・厚さ・ミルシート番号が残らないように）
+  const jobNum = document.getElementById('in-jobNum');
+  if (jobNum) jobNum.value = "";
+  const lengthInput = document.getElementById('in-length');
+  if (lengthInput) lengthInput.value = "";
+  const countInput = document.getElementById('in-count');
+  if (countInput) countInput.value = "1";
+  const mill = document.getElementById('in-millsheet');
+  if (mill) mill.value = "";
+  const thicknessCheck = document.getElementById('in-thickness-check');
+  if (thicknessCheck) thicknessCheck.checked = false;
+  toggleThicknessInput();
+  // 材質・径が「新規」入力モードのままなら、プルダウン表示に戻す
+  resetToggleInputs();
+
+  if (!vendor) {
+    allMaterialOptions = [];
+    materialDiameterMap = {};
+    if (matInput) matInput.placeholder = '先に受入業者を選択してください';
+    validateForm();
+    return;
+  }
+
+  if (matInput) matInput.placeholder = '読込中...';
+
+  google.script.run.withSuccessHandler(res => {
+    allMaterialOptions = (res && res.materials) || [];
+    materialDiameterMap = (res && res.materialDiameterMap) || {};
+    if (matInput) matInput.placeholder = '材質を入力して絞り込み（例: S と入力するとSで始まる材質を表示）';
+    validateForm();
+  }).getMaterialsByVendor(vendor);
+
+  validateForm();
+}
+
+/**
+ * 材質入力：先頭一致（前方一致）優先で、部分一致（含む）の候補も合わせて表示する
+ * 例: 「S」と入力         → SUS316, SCM435, S45C など「S」で始まる材質を優先表示
+ * 例: 「ピー」と入力       → 先頭一致は無くても「SUS303 ピーリング」のように
+ *                            材質名の途中に「ピー」を含むものを部分一致として表示する
+ */
+function filterMaterialOptions(event) {
+  // ★この関数はinput.valueを書き換えないため、IME変換中（isComposing）でも
+  //   途中経過の文字列で安全にリアルタイム絞り込みできる。
+  //   （normalizeMaterialInput()のようにel.valueを書き換える処理でisComposing判定が
+  //     必要なのは変換中に値をいじると変換候補が壊れるためで、ここでは該当しない）
+
+  const input = document.getElementById('in-material');
+  const listDiv = document.getElementById('material-options-list');
+  if (!input || !listDiv) return;
+
+  const query = input.value.trim().toUpperCase();
+  // ★以前は候補を50件までに制限していたが、材質数が50件を超える会社で
+  //   一部の材質が候補に出てこない不具合の原因だったため上限を撤廃した
+  //   （候補欄はスクロール可能なので表示件数が増えても問題ない）
+  let matches;
+  if (!query) {
+    matches = allMaterialOptions;
+  } else {
+    // 先頭一致を優先し、その後ろに部分一致（先頭一致に含まれないもの）を続ける
+    const startsWith = allMaterialOptions.filter(m => m.toUpperCase().startsWith(query));
+    const contains = allMaterialOptions.filter(m =>
+      !m.toUpperCase().startsWith(query) && m.toUpperCase().indexOf(query) !== -1);
+    matches = startsWith.concat(contains);
+  }
+
+  if (matches.length === 0) {
+    listDiv.style.display = 'none';
+    return;
+  }
+
+  listDiv.innerHTML = matches.map(m =>
+    `<div class="material-option" style="padding:8px 12px; cursor:pointer;"
+          onmouseover="this.style.background='#f1f3f5'" onmouseout="this.style.background=''"
+          onmousedown="selectMaterialOption('${m.replace(/'/g, "\\'")}')">${m}</div>`
+  ).join('');
+  listDiv.style.display = 'block';
+}
+
+/**
+ * 候補クリックで材質を確定する
+ */
+function selectMaterialOption(value) {
+  const input = document.getElementById('in-material');
+  const listDiv = document.getElementById('material-options-list');
+  if (input) input.value = value;
+  if (listDiv) listDiv.style.display = 'none';
+  checkPipeMaterial(value);
+  applyMaterialDiameterFilter(value);
+  validateForm();
+}
+
+/**
+ * 材質選択に連動して径プルダウンの選択肢を絞り込む
+ * （その業者シートでその材質に紐づく径だけを選択肢にする。1件のみなら自動選択、
+ *   複数あれば選択肢として一覧表示、紐づく径データが無ければ全径リストへ戻す）
+ * 径が「新規」入力モードの場合は何もしない
+ */
+function applyMaterialDiameterFilter(material) {
+  // ★材質が変わった時点で、別の材質・径向けの公差・厚さが残らないよう入力欄をリセットする
+  //   （径が「新規」入力モードで以降の処理をスキップする場合でも、ここは必ず実行する）
+  resetToleranceInputs();
+  resetThicknessValue();
+
+  const diaSel = document.getElementById('in-diameter');
+  if (!diaSel || diaSel.style.display === 'none') return; // 新規入力モード中は変更しない
+  const list = materialDiameterMap[material];
+  renderDiameterOptions((list && list.length > 0) ? list : allDiameterOptions);
+  validateForm();
+  // ★径が1件のみで自動選択された場合はonchangeが発火しないため、ここでも明示的に呼び出す
+  updateInboundCandidates();
+}
+
+/**
+ * 公差候補・厚さ候補の取得：業者×材質×径が確定した時点で、この3条件を紐づけて
+ * 公差候補と厚さ候補をまとめて1回のサーバー呼び出しで取得し、それぞれのプルダウンに反映する。
+ * 径が「新規」入力モードの場合や、材質・径のいずれかが未選択の場合は両方とも未検索状態に戻す。
+ */
+function updateInboundCandidates() {
+  const vendor = document.getElementById('in-vendor').value;
+  const diaSel = document.getElementById('in-diameter');
+  const matInput = document.getElementById('in-material');
+
+  if (!vendor || !diaSel || diaSel.style.display === 'none' || !matInput) {
+    hideToleranceCandidates();
+    hideThicknessCandidates();
+    return;
+  }
+  const material = matInput.value;
+  const diameter = diaSel.value;
+  if (!material || !diameter) {
+    hideToleranceCandidates();
+    hideThicknessCandidates();
+    return;
+  }
+
+  google.script.run.withSuccessHandler(res => {
+    renderToleranceCandidates((res && res.tolerances) || []);
+    renderThicknessCandidates((res && res.thicknesses) || []);
+  }).withFailureHandler(() => {
+    hideToleranceCandidates();
+    hideThicknessCandidates();
+  }).getInboundCandidates(vendor, material, diameter);
+}
+
+/**
+ * 厚さ候補プルダウンを未検索の初期状態に戻す（プルダウン自体は常に表示したまま）
+ */
+function hideThicknessCandidates() {
+  const sel = document.getElementById('in-thickness-candidates');
+  if (sel) sel.innerHTML = '<option value="">候補</option>';
+}
+
+/**
+ * 厚さ候補プルダウンの選択肢を描画する。候補が1件も無ければ「候補なし」を選択肢に出す。
+ */
+function renderThicknessCandidates(list) {
+  const sel = document.getElementById('in-thickness-candidates');
+  if (!sel) return;
+
+  if (!list || list.length === 0) {
+    sel.innerHTML = '<option value="">候補</option><option value="" disabled>候補なし</option>';
+    return;
+  }
+
+  const options = list.map(item => `<option value="${item.thickness}">${item.thickness}</option>`).join('');
+  sel.innerHTML = '<option value="">候補</option>' + options;
+}
+
+/**
+ * 厚さ候補プルダウンで候補を選んだ時：「あり」チェックボックスをONにして入力欄を有効化し、
+ * 値を反映する（未チェックの場合のみ自動でチェックする。反映後も自由に編集可能）。
+ */
+function onThicknessCandidateChange(value) {
+  if (!value) return;
+  const checkbox = document.getElementById('in-thickness-check');
+  if (checkbox && !checkbox.checked) {
+    checkbox.checked = true;
+    toggleThicknessInput();
+  }
+  const input = document.getElementById('in-thickness');
+  if (input) input.value = value;
+  validateForm();
+}
+
+/**
+ * 公差候補プルダウンを未検索の初期状態に戻す（プルダウン自体は常に表示したまま）
+ */
+function hideToleranceCandidates() {
+  const sel = document.getElementById('in-tol-candidates');
+  if (sel) sel.innerHTML = '<option value="">登録済みの公差候補から選択</option>';
+}
+
+/**
+ * 公差(MIN/MAX)の入力欄・符号ボタン・候補プルダウンをまとめてデフォルト状態へ戻す。
+ * 材質・径のどちらかが変わった時に呼び出し、別の組み合わせ向けの値が残らないようにする。
+ */
+function resetToleranceInputs() {
+  const tolMin = document.getElementById('in-tol-min');
+  const tolMax = document.getElementById('in-tol-max');
+  if (tolMin) tolMin.value = '';
+  if (tolMax) tolMax.value = '';
+  resetSigns();
+  hideToleranceCandidates();
+  validateForm();
+}
+
+/**
+ * 公差候補プルダウンの選択肢を描画する。プルダウンは常に表示し、
+ * 候補が1件も無ければ「候補なし」を選択肢に出す。
+ * 選択肢のラベルは「MIN ／ MAX」形式（見た目用のパースのみ。値は元の統合文字列をそのまま保持）。
+ */
+function renderToleranceCandidates(list) {
+  const sel = document.getElementById('in-tol-candidates');
+  if (!sel) return;
+
+  if (!list || list.length === 0) {
+    sel.innerHTML = '<option value="">登録済みの公差候補から選択</option>' +
+      '<option value="" disabled>候補なし</option>';
+    return;
+  }
+
+  const options = list.map(item => {
+    const parsed = splitToleranceString(item.tolerance);
+    const label = `${parsed.minStr} ／ ${parsed.maxStr}`;
+    return `<option value="${item.tolerance}">${label}</option>`;
+  }).join('');
+
+  sel.innerHTML = '<option value="">登録済みの公差候補から選択</option>' + options;
+}
+
+/**
+ * 統合公差文字列（例: "0-0.04", "-0.03-0.05", "+0.03-0.03"）を
+ * MIN/MAX それぞれの符号付き文字列に分割する。
+ * ルール：末尾の "-数値" をMAX、残りをMINとする（在庫マスタ側のparseTolerance()と同じ規則）。
+ */
+function splitToleranceString(tolStr) {
+  const s = String(tolStr || "").trim();
+  if (!s) return { minStr: "0", maxStr: "0" };
+  const m = s.match(/^(.*?)(-[\d.]+)$/);
+  if (!m) return { minStr: s, maxStr: "0" };
+  return { minStr: m[1] || "0", maxStr: m[2] };
+}
+
+/**
+ * 符号付き文字列（例: "0", "-0.03", "+0.03"）を、符号ボタン＋magnitude入力欄に反映する
+ */
+function applyToleranceSignedValue(prefix, signedStr) {
+  const btn = document.getElementById('btn-sign-' + prefix);
+  const input = document.getElementById('in-tol-' + prefix);
+  if (!btn || !input) return;
+
+  let sign = '-';
+  let magnitude = signedStr;
+  if (signedStr.startsWith('+')) { sign = '+'; magnitude = signedStr.slice(1); }
+  else if (signedStr.startsWith('-')) { sign = '-'; magnitude = signedStr.slice(1); }
+
+  if (sign === '+') {
+    btn.innerText = '＋';
+    btn.style.color = '#d9534f';
+    btn.style.backgroundColor = '#fff3f3';
+    btn.style.borderColor = '#d9534f';
+  } else {
+    btn.innerText = 'ー';
+    btn.style.color = '#333';
+    btn.style.backgroundColor = '#e9ecef';
+    btn.style.borderColor = '#ccc';
+  }
+  input.value = magnitude;
+}
+
+/**
+ * 公差候補プルダウンで候補を選んだ時：MIN/MAX入力欄・符号ボタンへ反映する。
+ * 反映後も入力欄は通常通り編集可能（候補はあくまで下書きとして使う）。
+ */
+function onToleranceCandidateChange(value) {
+  if (!value) return;
+  const parsed = splitToleranceString(value);
+  applyToleranceSignedValue('min', parsed.minStr);
+  applyToleranceSignedValue('max', parsed.maxStr);
+  validateForm();
+}
+
+/**
+ * 候補リストを閉じる（クリック選択はmousedownで先に処理されるため、
+ * blurより少し遅延させて安全にする）
+ */
+function hideMaterialOptionsDelayed() {
+  setTimeout(() => {
+    const listDiv = document.getElementById('material-options-list');
+    if (listDiv) listDiv.style.display = 'none';
+  }, 150);
+}
+
+/**
+ * 全入力リセット
+ * 【修正】公差MIN/MAXの入力欄を明示的にクリアするよう追加
+ */
+function resetInboundInputs() {
+  document.getElementById('in-jobNum').value = "";
+  document.getElementById('in-length').value = "";
+  document.getElementById('in-count').value = "1";
+
+  // 材質入力欄の値だけクリア（候補リストは業者が選択済みなら維持したいので
+  // onVendorChange()で再取得する。業者選択欄自体はここではクリアしない＝
+  // 同じ業者で連続入力するケースを想定）
+  const matInput = document.getElementById('in-material');
+  if (matInput) matInput.value = "";
+  const matList = document.getElementById('material-options-list');
+  if (matList) matList.style.display = 'none';
+
+  const mill = document.getElementById('in-millsheet');
+  if (mill) mill.value = "";
+
+  // 公差入力欄を明示的にクリア
+  // ★空欄のまま送信した場合は runInbound() 内で "0" として扱う
+  const tolMin = document.getElementById('in-tol-min');
+  const tolMax = document.getElementById('in-tol-max');
+  if (tolMin) tolMin.value = "";
+  if (tolMax) tolMax.value = "";
+  hideToleranceCandidates();
+
+  // 厚さ入力欄・チェックボックスを初期状態（未チェック）に戻す
+  const thicknessCheck = document.getElementById('in-thickness-check');
+  if (thicknessCheck) thicknessCheck.checked = false;
+  toggleThicknessInput();
+  hideThicknessCandidates();
+
+  resetSigns();
+  resetToggleInputs();
+  refreshInboundSelectors();
+
+  // 業者が選択済みのままなら、その業者の材質候補を再取得しておく
+  const venSel = document.getElementById('in-vendor');
+  if (venSel && venSel.value) onVendorChange(venSel.value);
+
+  updateLotPreview();
+}
+
+/**
+ * 厚さ入力欄の有効/無効を切り替える（チェックボックス連動）
+ */
+function toggleThicknessInput() {
+  const checkbox = document.getElementById('in-thickness-check');
+  const checked = checkbox ? checkbox.checked : false;
+  const input = document.getElementById('in-thickness');
+  if (input) {
+    input.disabled = !checked;
+    input.style.opacity = checked ? '1' : '0.5';
+    input.style.backgroundColor = checked ? '' : '#f0f0f0';
+    if (!checked) input.value = '';
+  }
+  validateForm();
+}
+
+/**
+ * 厚さ入力：全角→半角変換のうえ、半角数字とドットのみ許可
+ */
+function onThicknessInput(el) {
+  el.value = el.value
+    .replace(/[０-９]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0))
+    .replace(/[．]/g, '.')
+    .replace(/[^0-9.]/g, '');
+  validateForm();
+}
+
+/**
+ * 公差(MIN/MAX)入力：全角数字・全角ドットを半角に変換したうえで、
+ * 半角数字とドット（.）以外の文字（アルファベットも含む）を除去する
+ */
+function handleToleranceInput(el) {
+  el.value = el.value
+    .replace(/[０-９]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0))
+    .replace(/[．]/g, '.')
+    .replace(/[^0-9.]/g, '');
+  validateForm();
+}
+
+/**
+ * 長さ入力：全角数字・全角ドットを半角に変換したうえで、
+ * 半角数字とドット（.）以外の文字（アルファベットも含む）を除去する
+ */
+function handleLengthInput(el) {
+  el.value = el.value
+    .replace(/[０-９]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0))
+    .replace(/[．]/g, '.')
+    .replace(/[^0-9.]/g, '');
+  validateForm();
+}
+
+/**
+ * 径「新規」入力：全角数字・全角ドットを半角に変換したうえで、
+ * 半角数字とドット（.）以外の文字（アルファベットも含む）を除去する
+ */
+function handleDiameterInput(el) {
+  el.value = el.value
+    .replace(/[０-９]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0))
+    .replace(/[．]/g, '.')
+    .replace(/[^0-9.]/g, '');
+  resetToleranceInputs();
+  resetThicknessValue();
+  hideThicknessCandidates();
+}
+
+/**
+ * ミルシート番号入力：全角英数字を半角に変換したうえで、半角英数字以外の文字を除去する
+ * （ミルシート登録タブの入力欄と同じルール）
+ */
+function handleMillSheetNumberInput(el) {
+  el.value = el.value
+    .replace(/[０-９Ａ-Ｚａ-ｚ]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0))
+    .replace(/[^0-9A-Za-z]/g, '');
+  validateForm();
+}
+
+/**
+ * 材質名に「TP」を含む場合は厚さチェックボックスを自動でONにし、含まない場合はOFFに戻す
+ * （材質を選び直すたびに、新しい材質に応じてチェック状態を再判定する。
+ *   OFFに戻した際はtoggleThicknessInput()により入力欄の値も自動でクリアされる）
+ * ★大文字・小文字を区別せず判定する（全角→半角変換後も小文字のまま残るケースを考慮）
+ */
+function checkPipeMaterial(materialValue) {
+  const checkbox = document.getElementById('in-thickness-check');
+  if (!checkbox) return;
+  const isPipe = !!(materialValue && materialValue.toUpperCase().indexOf('TP') !== -1);
+  if (checkbox.checked !== isPipe) {
+    checkbox.checked = isPipe;
+    toggleThicknessInput();
+  }
+}
+
+/**
+ * 厚さ入力欄の値だけをクリアする（径を選び直した際、別の径向けの厚さ値が残らないようにする）
+ */
+function resetThicknessValue() {
+  const input = document.getElementById('in-thickness');
+  if (input) input.value = '';
+  validateForm();
+}
+
+/**
+ * 符号ボタンを初期状態（ー：マイナス）に戻す
+ */
+function resetSigns() {
+  ['btn-sign-min', 'btn-sign-max'].forEach(id => {
+    const btn = document.getElementById(id);
+    if (btn) {
+      btn.innerText = 'ー';
+      btn.style.color = '#333';
+      btn.style.backgroundColor = '#e9ecef';
+      btn.style.borderColor = '#ccc';
+    }
+  });
+}
+
+/**
+ * 新規入力欄をプルダウン表示に戻す
+ */
+function resetToggleInputs() {
+  ['material', 'diameter'].forEach(type => {
+    const inp = document.getElementById('in-' + type + '-new');
+    const sel = document.getElementById('in-' + type);
+    const btn = document.getElementById('btn-' + (type === 'material' ? 'mat' : 'dia') + '-toggle');
+    if (inp && inp.style.display !== 'none') {
+      inp.style.display = 'none';
+      if (sel) sel.style.display = 'block';
+      if (btn) btn.innerText = '新規';
+      inp.value = '';
+    }
+  });
+}
+
+/**
+ * バリデーション（重複チェックなしのシンプル版）
+ *
+ * 手配番号は "月.日-枚目" 形式（例: 4.21-1）のみ許可
+ * 全項目が入力済みかつ形式が正しい場合のみ受入ボタンを活性化する
+ *
+ * ★修正：公差MIN/MAXは任意入力に変更（空欄の場合は "0" として扱う）
+ *         そのため in-tol-min / in-tol-max の必須チェックを削除
+ */
+function validateForm() {
+  const getVal = (id) => {
+    const el = document.getElementById(id);
+    return el ? el.value.trim() : "";
+  };
+  const isVisible = (id) => {
+    const el = document.getElementById(id);
+    return el && el.style.display !== 'none';
+  };
+
+  const jobNum = getVal('in-jobNum');
+  // 手配番号形式チェック（月.日-枚目）
+  const isJobNumOk = /^(\d{1,2})\.(\d{1,2})-(\d+)$/.test(jobNum);
+
+  // 厚さ：チェックボックスがONの場合のみ入力必須
+  const thicknessCheck = document.getElementById('in-thickness-check');
+  const isThicknessOk = !thicknessCheck || !thicknessCheck.checked || getVal('in-thickness') !== "";
+
+  const isValid =
+    getVal('in-date')   !== "" &&
+    getVal('in-vendor') !== "" &&
+    isJobNumOk &&  // 形式が合っていればOK
+    (isVisible('in-material-new') ? getVal('in-material-new') : getVal('in-material')) !== "" &&
+    (isVisible('in-diameter-new') ? getVal('in-diameter-new') : getVal('in-diameter')) !== "" &&
+    // ★修正：公差MIN/MAXは任意入力のため必須チェックを削除
+    //         空欄の場合は runInbound() 内で "0" として自動補完される
+    getVal('in-length') !== "" &&
+    parseInt(getVal('in-count')) > 0 &&
+    isThicknessOk;
+
+  const btn = document.getElementById('btn-inbound');
+  if (btn) {
+    btn.disabled = !isValid;
+    btn.style.backgroundColor = isValid ? "#28a745" : "#6c757d";
+    btn.style.cursor = isValid ? "pointer" : "not-allowed";
+  }
+}
+
+/**
+ * 符号切り替え（ー／＋ トグル）
+ * ー = マイナス（デフォルト）、＋ = プラス
+ */
+function cycleSign(targetId) {
+  const btnId = targetId === 'in-tol-min' ? 'btn-sign-min' : 'btn-sign-max';
+  const btnEl = document.getElementById(btnId);
+  if (!btnEl) return;
+
+  if (btnEl.innerText === 'ー') {
+    btnEl.innerText = '＋';
+    btnEl.style.color = '#d9534f';
+    btnEl.style.backgroundColor = '#fff3f3';
+    btnEl.style.borderColor = '#d9534f';
+  } else {
+    btnEl.innerText = 'ー';
+    btnEl.style.color = '#333';
+    btnEl.style.backgroundColor = '#e9ecef';
+    btnEl.style.borderColor = '#ccc';
+  }
+  validateForm();
+}
+
+/**
+ * ロットNoプレビュー
+ * 入庫日を元に次回ロットNoを Acceptance.gs の getNextLotPreview() から取得して表示する
+ */
+function updateLotPreview() {
+  const dateInput = document.getElementById('in-date');
+  const display = document.getElementById('next-lot-display');
+  if (!dateInput || !dateInput.value || !display) return;
+  
+  google.script.run.withSuccessHandler(lot => {
+    display.innerText = lot;
+  }).getNextLotPreview(dateInput.value);
+}
+
+// ハイフン・長音符に見える文字の一覧（半角ハイフン本体＋全角ハイフン/長音符/水平線/
+// 数学マイナス/各種ダッシュ類）。Acceptance.gs の ALL_HYPHEN_LIKE_CHARS と同じ集合。
+const ALL_HYPHEN_LIKE_CHARS = '-－ー―−‐‑‒–—';
+
+/**
+ * ハイフン類の文字を、前後の文字が英数字かどうかで半角"-"／全角"ー"に振り分ける。
+ * 半角"-"も判定対象に含めるため、既に（誤って）半角化されている文字列も正しく戻せる。
+ * Acceptance.gs の normalizeHyphensByContext() と同じロジック。
+ */
+function normalizeHyphensByContext(str) {
+  const isAlnum = c => !!c && /[A-Za-z0-9]/.test(c);
+  const re = new RegExp(`[${ALL_HYPHEN_LIKE_CHARS}]`, 'g');
+  return String(str || "").replace(re, (match, offset, full) => {
+    const before = full[offset - 1];
+    const after  = full[offset + 1];
+    return (isAlnum(before) || isAlnum(after)) ? '-' : 'ー';
+  });
+}
+
+/**
+ * 材質（新規入力）：全角英数字・記号を半角に正規化し、途中の空白は削除する
+ * 例: "ＳＵＳ３０４" → "SUS304"
+ * 例: "SUS440C　ﾋﾟ-ﾘﾝｸﾞ"（間に全角/半角スペース） → "SUS440Cﾋﾟ-ﾘﾝｸﾞ"
+ *
+ * ハイフン類（－ー―−‐‑‒–—、半角"-"自体も含む）は文脈で判断する
+ * （Acceptance.gs の toHalfWidthAlnum() と同じルール）：
+ *   ・英数字に隣接する場合は「区切りのハイフン」とみなして半角"-"にする
+ *     例:「TB340−G」→「TB340-G」
+ *   ・カタカナに挟まれる等、英数字に隣接しない場合は「長音符」とみなして"ー"にする
+ *     例:「ハイサルファー」はそのまま／「ハイサルファ-」でも「ー」に矯正
+ */
+function normalizeMaterialInput(el, event) {
+  // IME（日本語入力）で変換中に値を書き換えると、変換候補が壊れてしまう
+  // （例: 「PA」→「ぱ」に変換される途中で「Pあ」のように分割されてしまう）ため、
+  // 変換確定前（isComposing）は何もせず、確定後にまとめて処理する。
+  if (event && event.isComposing) return;
+
+  el.value = normalizeHyphensByContext(
+    el.value.replace(/[Ａ-Ｚａ-ｚ０-９]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0))
+  )
+    .replace(/（/g, '(')
+    .replace(/）/g, ')')
+    .replace(/[\s　]/g, ''); // 半角・全角スペースは削除（材質名の途中に入っても登録されないように）
+  checkPipeMaterial(el.value);
+  validateForm();
+}
+
+/**
+ * 入力切替（新規/選択）
+ * 材質・径それぞれについてプルダウン ↔ テキスト入力を切り替える
+ */
+function toggleInboundInput(type) {
+  const sel = document.getElementById('in-' + type);
+  const inp = document.getElementById('in-' + type + '-new');
+  const btn = document.getElementById('btn-' + (type === 'material' ? 'mat' : 'dia') + '-toggle');
+  if (!sel || !inp || !btn) return;
+
+  if (inp.style.display === 'none') {
+    inp.style.display = 'block'; sel.style.display = 'none'; btn.innerText = '戻す';
+    inp.focus();
+  } else {
+    inp.style.display = 'none'; sel.style.display = 'block'; btn.innerText = '新規';
+    inp.value = '';
+  }
+
+  // 材質の候補リストが開いたままにならないよう閉じる
+  if (type === 'material') {
+    const matList = document.getElementById('material-options-list');
+    if (matList) matList.style.display = 'none';
+  }
+
+  validateForm();
+}
+
+/**
+ * 受入実行
+ *
+ * 【修正履歴】
+ *   - 前回修正：公差MIN/MAXを別々に送信していたものを、
+ *               1つの統合文字列（tolerance）に結合してから送信するよう変更
+ *               Acceptance.gs の execInbound() 側も同様に修正済み
+ *   - 今回修正：公差MIN/MAXが空欄の場合に "0" を自動補完するよう明示化
+ *               validateForm() の必須チェック削除と合わせて対応
+ *
+ * 【公差結合ルール】
+ *   MIN/MAXともに空欄の場合       → "00"（＝公差なし扱い）
+ *   MINのみ空欄 or "0" の場合     → 符号なし "0" として結合（"-0" を防ぐ）
+ *   それ以外は 符号 + 数値 の文字列を結合する
+ *   例: MIN=空欄,  MAX="-", "0.04" → "0-0.04"
+ *   例: MIN="-", "0",    MAX="-", "0.04" → "0-0.04"
+ *   例: MIN="-", "0.03", MAX="-", "0.05" → "-0.03-0.05"
+ *   例: MIN="+", "0.03", MAX="-", "0.03" → "+0.03-0.03"
+ */
+function runInbound() {
+  const btn = document.getElementById('btn-inbound');
+  if (btn.disabled) return;
+
+  // 材質・径は新規入力 or プルダウンのどちらかを使用
+  const mat = document.getElementById('in-material').style.display !== 'none' ?
+              document.getElementById('in-material').value :
+              document.getElementById('in-material-new').value;
+  const dia = document.getElementById('in-diameter').style.display !== 'none' ?
+              document.getElementById('in-diameter').value :
+              document.getElementById('in-diameter-new').value;
+
+  // 符号ボタンの状態から符号文字を取得（ー=マイナス、＋=プラス）
+  const signMin = document.getElementById('btn-sign-min').innerText === 'ー' ? '-' : '+';
+  const signMax = document.getElementById('btn-sign-max').innerText === 'ー' ? '-' : '+';
+
+  // 入力値から符号を除去して数値部分のみ取り出す
+  // ★修正：空欄の場合は "0" をデフォルト値として使用
+  const rawMin = (document.getElementById('in-tol-min').value || "0").replace(/[+-]/g, '') || "0";
+  const rawMax = (document.getElementById('in-tol-max').value || "0").replace(/[+-]/g, '') || "0";
+
+  // MINが "0" の場合は符号なし "0"（"-0" になるのを防ぐ）
+  // それ以外は 符号 + 数値 で文字列化
+  const tolMin = (rawMin === "0") ? "0" : signMin + rawMin;
+  const tolMax = (rawMax === "0") ? "0" : signMax + rawMax;
+
+  // 統合公差文字列を生成
+  // 例: "0"    + "-0.04"  = "0-0.04"
+  // 例: "-0.03" + "-0.05" = "-0.03-0.05"
+  // 例: "0"    + "0"      = "00"（公差なし）
+  const tolerance = tolMin + tolMax;
+
+  // 厚さ：チェックボックスON時のみ値を送信、OFFの場合は空文字
+  const thicknessCheck = document.getElementById('in-thickness-check');
+  const thickness = (thicknessCheck && thicknessCheck.checked) ?
+                     document.getElementById('in-thickness').value : "";
+
+  const data = {
+    date:      document.getElementById('in-date').value,
+    material:  mat,
+    diameter:  dia,
+    tolerance: tolerance,  // ★統合公差文字列（空欄時は "0" で自動補完済み）
+    length:    document.getElementById('in-length').value,
+    thickness: thickness,  // ※現状の材料マスタには厚さ列が無いため、execInbound側では未使用
+    vendor:    document.getElementById('in-vendor').value,
+    count:     document.getElementById('in-count').value,
+    millSheet: document.getElementById('in-millsheet') ?
+               document.getElementById('in-millsheet').value : "",
+    jobNum:    document.getElementById('in-jobNum').value
+  };
+
+  if (!confirm("受入登録を確定しますか？")) return;
+
+  btn.disabled = true;
+  btn.innerText = "処理中...";
+
+  google.script.run
+    .withSuccessHandler(res => {
+      alert(res.msg);
+      if (res.success) {
+        // ★成功時、ボタンの文字が「処理中...」のまま戻らない不具合を修正。
+        //   resetInboundInputs()はvalidateForm()でdisabled/色は更新するが、
+        //   innerTextまでは戻さないため、ここで明示的に戻す必要がある。
+        btn.innerText = "受入を確定する";
+        resetInboundInputs();
+        // 在庫マスタタブが開いていれば再描画
+        if (typeof loadMasterList === 'function') loadMasterList();
+      } else {
+        btn.disabled = false;
+        btn.innerText = "受入を確定する";
+      }
+    })
+    .withFailureHandler(err => {
+      alert("エラーが発生しました: " + err);
+      btn.disabled = false;
+      btn.innerText = "受入を確定する";
+    })
+    .execInbound(data);
+}
+
+/**
+ * 数量の ＋ / － ボタン操作
+ */
+function changeInCount(step) {
+  const el = document.getElementById('in-count');
+  if (!el) return;
+  el.value = Math.max(1, (parseInt(el.value, 10) || 1) + step);
+  validateForm();
+}
+
+/**
+ * 受入用の手配番号入力バリデーション
+ * 全角→半角変換・不要文字除去を行い、入力のたびにフォームバリデーションを実行する
+ */
+function onInboundJobNumInput(el) {
+  // 全角→半角変換と不要文字除去
+  let v = el.value
+    .replace(/[０-９]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0))
+    .replace(/[．]/g, '.')
+    .replace(/[－ー―]/g, '-');
+  v = v.replace(/[^0-9.\-]/g, '');
+  el.value = v;
+
+  // 形式チェック（月.日-枚目）のみ実行
+  const isFormatOk = /^(\d{1,2})\.(\d{1,2})-(\d+)$/.test(v);
+
+  // 形式チェックの結果に基づいてボタンの状態を更新するのみ
+  validateForm();
+}
+</script>

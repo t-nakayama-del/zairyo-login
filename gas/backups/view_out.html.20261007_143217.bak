@@ -1,0 +1,54 @@
+<div class="guide-container" style="display: flex; align-items: center; justify-content: flex-start; gap: 20px; padding: 12px 15px; background: rgba(255,255,255,0.05); border-radius: 8px; border: 1px solid rgba(201,169,110,0.25); margin-bottom: 20px;">
+  <div class="step" style="display: flex; align-items: center; font-size: 14px; font-weight: bold; color: #e8e4d8;">
+    <span style="display: inline-block; width: 22px; height: 22px; line-height: 22px; text-align: center; background: #c9a96e; color: #1a1a16; border-radius: 50%; margin-right: 8px; font-size: 12px;">1</span>
+    手配番号を選択
+  </div>
+
+  <div class="step-arrow" style="color: #8a92a8; font-weight: bold;">&gt;</div>
+
+  <div class="step" style="display: flex; align-items: center; font-size: 14px; font-weight: bold; color: #e8e4d8;">
+    <span style="display: inline-block; width: 22px; height: 22px; line-height: 22px; text-align: center; background: #c9a96e; color: #1a1a16; border-radius: 50%; margin-right: 8px; font-size: 12px;">2</span>
+    担当者を選択
+  </div>
+
+  <div class="step-arrow" style="color: #8a92a8; font-weight: bold;">&gt;</div>
+
+  <div class="step" style="display: flex; align-items: center; font-size: 14px; font-weight: bold; color: #e8e4d8;">
+    <span style="display: inline-block; width: 22px; height: 22px; line-height: 22px; text-align: center; background: #c9a96e; color: #1a1a16; border-radius: 50%; margin-right: 8px; font-size: 12px;">3</span>
+    材料にチェックし出庫
+  </div>
+</div>
+
+<div class="controls">
+  <div>
+    <label>手配番号:</label>
+    <select id="job-select" onchange="onJobChange()">
+      <option value="">選択してください</option>
+    </select>
+  </div>
+  <div>
+    <label>担当者:</label>
+    <select id="name-select" onchange="toggleCheckoutButton(); showPersonCheckoutInfo();">
+      <option value="">選択してください</option>
+    </select>
+  </div>
+  <div>
+    <button type="button" onclick="loadInitialData(true)"
+            title="手配番号・担当者一覧を今すぐ最新の状態に更新します"
+            style="padding:8px 16px; border:1px solid rgba(201,169,110,0.6); background:rgba(0,0,0,0.3); color:#d9b76a; border-radius:6px; cursor:pointer; font-weight:bold;">再読み込み</button>
+  </div>
+</div>
+
+<div id="person-checkout-info" style="display:none; padding:8px 14px; background:rgba(74,127,163,0.2); color:#aed4ea; border-radius:6px; font-size:0.9em; margin-top:8px;"></div>
+
+<div id="out-tables-area">
+  <h4>【専用在庫】手配番号に紐づく材料（チェックを入れないと処理されません）</h4>
+  <div id="allocated-list" class="table-container">手配番号を選んでください</div>
+
+  <h4>【フリー在庫】材質・径・公差が同じ材料（チェックを入れないと処理されません）</h4>
+  <div id="free-list" class="table-container">手配番号を選んでください</div>
+</div>
+
+<div class="action-area">
+  <button id="btn-exec-checkout" class="btn-main" disabled onclick="runCheckOut()">出庫を実行する</button>
+</div>

@@ -1,0 +1,191 @@
+<script>
+/**
+ * ログデータのフィルタリング
+ * INDEX.htmlの新しいID (log-search-mat, log-search-name等) に対応
+ */
+function logFilterLogs() {
+  try {
+    const fMat      = document.getElementById('log-search-mat')?.value  || "";
+    const fName     = document.getElementById('log-search-name')?.value || "";
+    const fDateFrom = document.getElementById('search-log-from')?.value || "";
+    const fDateTo   = document.getElementById('search-log-to')?.value   || "";
+
+    const rows = document.querySelectorAll('#log-table-body tr');
+    rows.forEach(row => {
+      if (row.classList.contains('log-group-sep')) return;
+      const textMat     = row.cells[1].textContent;  // 0:区分 1:材質
+      const textName    = row.cells[8].textContent;  // 8:担当者
+      const textOutDate = row.cells[9].textContent;  // 9:出庫日
+      const rowDate     = textOutDate.split(' ')[0].replace(/\//g, '-');
+
+      let show = true;
+      if (fMat      && textMat  !== fMat)  show = false;
+      if (fName     && textName !== fName) show = false;
+      if (fDateFrom && rowDate  <  fDateFrom) show = false;
+      if (fDateTo   && rowDate  >  fDateTo)   show = false;
+      row.style.display = show ? "" : "none";
+    });
+  } catch (e) {
+    console.error("Filter Error:", e);
+  }
+}
+
+/**
+ * ログ読み込み実行（全件）
+ */
+function loadCheckoutLogs() {
+  const container = document.getElementById('log-list');
+  container.innerHTML = '<p class="loading">ログを読み込み中...</p>';
+
+  google.script.run
+    .withSuccessHandler(renderLogTable)
+    .withFailureHandler(err => {
+      container.innerHTML = '<p class="error">読み込み失敗: ' + err + '</p>';
+    })
+    .loadCheckoutLogs();
+}
+
+/**
+ * ログ読み込み実行（期間指定）
+ * 金額登録画面の fetchPriceDataByRange() と同様、出庫日（K列）で絞り込む
+ */
+function fetchCheckoutLogsByRange() {
+  const start = document.getElementById('log-search-start')?.value || "";
+  const end   = document.getElementById('log-search-end')?.value || "";
+  const container = document.getElementById('log-list');
+
+  if (!start || !end) {
+    alert("開始日と終了日の両方を選択してください。");
+    return;
+  }
+
+  container.innerHTML = '<p class="loading">期間データを読み込み中...</p>';
+
+  google.script.run
+    .withSuccessHandler(renderLogTable)
+    .withFailureHandler(err => {
+      container.innerHTML = '<p class="error">読み込み失敗: ' + err + '</p>';
+    })
+    .loadCheckoutLogs(start, end);
+}
+
+/**
+ * ログテーブルの描画
+ */
+function getLogTypeInfo(row) {
+  const outDate  = String(row[10] || "").trim();
+  const retDate  = String(row[11] || "").trim();
+  const isOffcut = String(row[7]) === "1";
+  const jobNum   = String(row[8] || "").trim();
+
+  if (retDate === "使い切り")   return { label: "使い切り",     bg: "#ffebee", color: "#c62828" };
+  if (outDate && !retDate) {
+    if (!jobNum)                return { label: "出庫（直接）", bg: "#e3f2fd", color: "#1565c0" };
+    if (isOffcut)               return { label: "出庫（端材）", bg: "#e3f2fd", color: "#1565c0" };
+                                return { label: "出庫",         bg: "#e3f2fd", color: "#1565c0" };
+  }
+  if (!outDate && retDate) {
+    if (isOffcut)               return { label: "返却（端材）", bg: "#e8f5e9", color: "#2e7d32" };
+                                return { label: "返却（定尺）", bg: "#e8f5e9", color: "#2e7d32" };
+  }
+                                return { label: "—",            bg: "",        color: "#666"    };
+}
+
+function renderLogTable(data) {
+  if (!data || data.length === 0) {
+    document.getElementById('log-list').innerHTML = '<p class="no-data">ログはありません。</p>';
+    return;
+  }
+
+  // グループキー：手配番号あり → 手配番号+材質+径+公差+ロットNo / なし → ID
+  const getGroupKey = row => {
+    const jobNum = String(row[8] || "").trim();
+    const lot    = String(row[6] || "").trim();
+    if (jobNum) return `j__${jobNum}__${row[1]}__${row[2]}__${row[3]}__${lot}`;
+    return `i__${String(row[0] || "")}`;
+  };
+
+  const groups = new Map();
+  data.forEach(row => {
+    const key = getGroupKey(row);
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(row);
+  });
+
+  let html = '<table class="log-table"><thead><tr>' +
+    '<th>区分</th><th>材質</th><th>径</th><th>公差</th><th>長さ</th>' +
+    '<th>数量</th><th>ロット</th><th>手配番号</th><th>担当者</th>' +
+    '<th>出庫日</th><th>返却日</th>' +
+    '</tr></thead><tbody id="log-table-body">';
+
+  let groupIdx = 0;
+  groups.forEach((rows) => {
+    const groupBg = groupIdx % 2 === 0 ? "#ffffff" : "#f5f8fc";
+
+    if (groupIdx > 0) {
+      html += `<tr class="log-group-sep"><td colspan="11" style="padding:2px 0; background:#b0bec5; border:none; font-size:0;"></td></tr>`;
+    }
+
+    rows.forEach((row) => {
+      const type    = getLogTypeInfo(row);
+      const tolRaw  = row[3] || "";
+      const tolM    = tolRaw.match(/^(.*?)(-[\d.]+)$/);
+      const tolDisp = tolM ? `${tolM[1] || "0"} ／ ${tolM[2]}` : tolRaw;
+
+      html += `<tr style="background:${groupBg};">` +
+        `<td style="background:${type.bg}; color:${type.color}; font-weight:bold; white-space:nowrap; text-align:center;">${type.label}</td>` +
+        `<td>${row[1] || ""}</td>` +
+        `<td>${row[2] || ""}</td>` +
+        `<td>${tolDisp}</td>` +
+        `<td>${row[4] || ""}</td>` +
+        `<td>${row[5] || ""}</td>` +
+        `<td>${row[6] || ""}</td>` +
+        `<td>${row[8] || ""}</td>` +
+        `<td>${row[9] || ""}</td>` +
+        `<td>${row[10] || ""}</td>` +
+        `<td>${row[11] || ""}</td>` +
+        '</tr>';
+    });
+
+    groupIdx++;
+  });
+
+  html += '</tbody></table>';
+  document.getElementById('log-list').innerHTML = html;
+  populateLogDropdowns(data);
+}
+
+/**
+ * ログデータからドロップダウンの選択肢を生成
+ * テーブル描画後に呼び出す。既存の選択値は可能な範囲で維持する。
+ */
+function populateLogDropdowns(data) {
+  const matSel  = document.getElementById('log-search-mat');
+  const nameSel = document.getElementById('log-search-name');
+  if (!matSel || !nameSel) return;
+
+  const prevMat  = matSel.value;
+  const prevName = nameSel.value;
+
+  const materials = [...new Set(data.map(r => String(r[1] || '')).filter(Boolean))].sort();
+  const names     = [...new Set(data.map(r => String(r[9] || '')).filter(Boolean))].sort();
+
+  matSel.innerHTML  = '<option value="">すべて</option>' +
+    materials.map(m => `<option value="${m}">${m}</option>`).join('');
+  nameSel.innerHTML = '<option value="">すべて</option>' +
+    names.map(n => `<option value="${n}">${n}</option>`).join('');
+
+  matSel.value  = prevMat;
+  nameSel.value = prevName;
+}
+
+/**
+ * クライアント絞り込みリセット（材質・担当者のみクリア）
+ * 期間指定はサーバー検索側（log-search-start/end）で管理するため対象外
+ */
+function resetLogFilters() {
+  document.getElementById('log-search-mat').value = "";
+  document.getElementById('log-search-name').value = "";
+  logFilterLogs();
+}
+</script>

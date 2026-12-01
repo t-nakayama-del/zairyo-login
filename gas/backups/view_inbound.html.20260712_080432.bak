@@ -1,0 +1,138 @@
+<div class="card" style="width: 1000px; margin: 20px auto; border: 1px solid #ccc; padding: 40px; border-radius: 12px; background-color: #fff; box-shadow: 0 4px 20px rgba(0,0,0,0.08); font-family: sans-serif; color: #333; box-sizing: border-box;">
+
+  <h2 style="text-align: center; margin-top: 0; margin-bottom: 30px; padding-bottom: 15px; border-bottom: 3px solid #28a745; font-size: 1.6em;">材料受入登録システム</h2>
+
+  <div style="display: flex; gap: 40px; margin-bottom: 30px; padding: 25px; background: #f8f9fa; border-radius: 8px; border: 1px solid #eee;">
+    <div style="width: 220px;">
+      <label style="display: block; font-size: 0.95em; font-weight: bold; margin-bottom: 10px;">📅 入庫日</label>
+      <input type="date" id="in-date" style="width: 100%; height: 45px; border: 1px solid #ccc; border-radius: 6px; padding: 0 12px; box-sizing: border-box;" onchange="validateForm()">
+    </div>
+    <div style="width: 400px;">
+      <label style="display: block; font-size: 0.95em; font-weight: bold; margin-bottom: 10px;">🏢 受入業者</label>
+      <select id="in-vendor" style="width: 100%; height: 45px; border: 1px solid #ccc; border-radius: 6px; box-sizing: border-box;" onchange="onVendorChange(this.value)">
+        <option value="">業者を選択してください</option>
+      </select>
+    </div>
+  </div>
+
+  <div style="border: 1px solid #dee2e6; border-radius: 10px; padding: 35px; background: #fff;">
+
+    <div style="margin-bottom: 30px;">
+      <label style="display: block; font-size: 0.95em; font-weight: bold; margin-bottom: 10px;">🔢 手配番号</label>
+      <input type="text" id="in-jobNum" placeholder="例: 3.3-10"
+             style="width: 350px; height: 45px; border: 1px solid #ccc; border-radius: 6px; padding: 0 15px; box-sizing: border-box;"
+             oninput="onInboundJobNumInput(this)">
+      <p id="in-jobnum-guide" style="font-size: 0.8em; color: #d9534f; margin: 8px 0 0 0; font-weight: bold;">※半角数字・ハイフン・ドットのみ入力してください</p>
+    </div>
+
+    <div style="display: flex; gap: 60px; align-items: flex-start; margin-bottom: 30px;">
+      <div style="flex-shrink: 0; width: 350px;">
+        <div style="display: flex; align-items: center; gap: 15px; margin-bottom: 10px; height: 28px;">
+          <label style="font-size: 0.95em; font-weight: bold; margin: 0;">🛠 材質</label>
+          <button type="button" onclick="toggleInboundInput('material')" id="btn-mat-toggle" style="width: 60px; height: 28px; background: #e9ecef; border: 1px solid #adb5bd; border-radius: 4px; cursor: pointer; font-size: 0.8em; font-weight: bold;">新規</button>
+        </div>
+        <div style="width: 350px; position: relative;">
+          <input type="text" id="in-material" autocomplete="off"
+                 placeholder="先に受入業者を選択してください"
+                 style="width: 100%; height: 45px; border: 1px solid #ccc; border-radius: 6px; padding: 0 12px; box-sizing: border-box;"
+                 oninput="filterMaterialOptions(event)" onfocus="filterMaterialOptions(event)" onblur="hideMaterialOptionsDelayed()">
+          <div id="material-options-list" style="display:none; position:absolute; z-index:20; top:47px; left:0; background:white; border:1px solid #ccc; border-radius:6px; max-height:220px; overflow-y:auto; width:100%; box-sizing:border-box; box-shadow:0 4px 10px rgba(0,0,0,0.1);"></div>
+          <input type="text" id="in-material-new" style="display: none; width: 100%; height: 45px; border: 1px solid #ccc; border-radius: 6px; padding: 0 15px; box-sizing: border-box; margin-top: 8px;" placeholder="新規材質を入力" oninput="normalizeMaterialInput(this, event);" oncompositionend="normalizeMaterialInput(this);">
+        </div>
+        <p style="font-size: 0.8em; color: #d9534f; margin: 8px 0 0 0; font-weight: bold;">※先頭一致で絞り込みます。全角で入力しても自動的に半角へ変換されます</p>
+      </div>
+
+      <div style="flex-shrink: 0;">
+        <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 10px; height: 28px;">
+          <label style="font-size: 0.95em; font-weight: bold; margin: 0;">厚さ</label>
+          <label style="display: flex; align-items: center; gap: 4px; font-size: 0.85em; cursor: pointer; margin: 0;">
+            <input type="checkbox" id="in-thickness-check" onchange="toggleThicknessInput()"> あり
+          </label>
+        </div>
+        <div style="width: 140px;">
+          <input type="text" id="in-thickness" placeholder="0.0" disabled
+                 style="width: 100%; height: 45px; padding: 0 10px; border: 1px solid #ccc; border-radius: 6px; box-sizing: border-box; opacity: 0.5; background: #f0f0f0;"
+                 oninput="onThicknessInput(this);">
+        </div>
+        <p style="font-size: 0.8em; color: #d9534f; margin: 8px 0 0 0; font-weight: bold; width: 160px; line-height: 1.4;">※半角数字・小数点のみ。チェック時は入力必須</p>
+      </div>
+    </div>
+
+    <div style="display: flex; gap: 60px; align-items: flex-start; margin-bottom: 30px;">
+      <div style="flex-shrink: 0;">
+        <div style="display: flex; align-items: center; gap: 15px; margin-bottom: 10px; height: 28px;">
+          <label style="font-size: 0.95em; font-weight: bold; margin: 0;">径 (φ)</label>
+          <button type="button" onclick="toggleInboundInput('diameter')" id="btn-dia-toggle" style="width: 60px; height: 28px; background: #e9ecef; border: 1px solid #adb5bd; border-radius: 4px; cursor: pointer; font-size: 0.8em; font-weight: bold;">新規</button>
+        </div>
+        <div style="width: 240px; min-width: 240px;">
+          <select id="in-diameter" style="width: 100%; height: 45px; border: 1px solid #ccc; border-radius: 6px; box-sizing: border-box; padding: 0 10px;" onchange="validateForm()">
+            <option value="">選</option>
+          </select>
+          <input type="text" id="in-diameter-new" style="display: none; width: 100%; height: 45px; border: 1px solid #ccc; border-radius: 6px; padding: 0 10px; box-sizing: border-box;" placeholder="φを入力" oninput="validateForm();">
+        </div>
+        <p style="font-size: 0.8em; color: #d9534f; margin: 12px 0 0 0; font-weight: bold; width: 240px; line-height: 1.4;">※半角数字・小数点のみ入力してください</p>
+      </div>
+
+      <div style="flex-grow: 1;">
+        <div style="display: flex; gap: 15px; margin-bottom: 10px; height: 28px; align-items: center;">
+          <label style="font-size: 0.95em; font-weight: bold; margin: 0;">公差 (MIN / MAX)</label>
+        </div>
+        <div style="display: flex; gap: 15px;">
+          <div style="display: flex; align-items: center; gap: 5px;">
+            <button type="button" id="btn-sign-min" onclick="cycleSign('in-tol-min')" style="width: 45px; height: 45px; border-radius: 6px; border: 1px solid #ccc; background: #e9ecef; font-weight: bold;">ー</button>
+            <input type="text" id="in-tol-min" placeholder="0.0" style="width: 80px; height: 45px; padding: 0 10px; border: 1px solid #ccc; border-radius: 6px; box-sizing: border-box;" oninput="validateForm();">
+          </div>
+          <div style="display: flex; align-items: center; gap: 5px;">
+            <button type="button" id="btn-sign-max" onclick="cycleSign('in-tol-max')" style="width: 45px; height: 45px; border-radius: 6px; border: 1px solid #ccc; background: #e9ecef; font-weight: bold;">ー</button>
+            <input type="text" id="in-tol-max" placeholder="0.0" style="width: 80px; height: 45px; padding: 0 10px; border: 1px solid #ccc; border-radius: 6px; box-sizing: border-box;" oninput="validateForm();">
+          </div>
+        </div>
+        <p style="font-size: 0.8em; color: #d9534f; margin: 12px 0 0 0; font-weight: bold; line-height: 1.4;">
+          ※数値は半角。通常はマイナス（ー）交差です。<br>プラスの場合はボタンで切り替えてください。
+        </p>
+      </div>
+    </div>
+
+    <div style="display: flex; gap: 60px; margin-bottom: 30px;">
+      <div>
+        <label style="display: block; font-size: 0.95em; font-weight: bold; margin-bottom: 10px;">📏 長さ</label>
+        <div style="display: flex; align-items: center; gap: 10px;">
+          <input type="text" id="in-length" maxlength="4" placeholder="0500" style="width: 150px; height: 45px; border: 1px solid #ccc; border-radius: 6px; padding: 0 15px; box-sizing: border-box;" oninput="validateForm();">
+          <span style="font-weight: bold; color: #666;">mm</span>
+        </div>
+        <p style="font-size: 0.8em; color: #d9534f; margin: 8px 0 0 0; font-weight: bold;">※半角数字4桁で入力してください</p>
+      </div>
+      <div>
+        <label style="display: block; font-size: 0.95em; font-weight: bold; margin-bottom: 10px;">📦 数量</label>
+        <div style="display: flex; align-items: center; gap: 8px;">
+          <button type="button" onclick="changeInCount(-1)"
+                  style="width:52px; height:52px; border:1px solid #ccc; background:#e9ecef; cursor:pointer; border-radius:8px; font-size:1.8em; font-weight:bold; line-height:52px; text-align:center;">－</button>
+          <input type="number" id="in-count" value="1" min="1"
+                 style="width:90px; height:52px; border:1px solid #ccc; border-radius:8px; text-align:center; font-size:1.5em; font-weight:bold; box-sizing:border-box;" oninput="validateForm()">
+          <button type="button" onclick="changeInCount(1)"
+                  style="width:52px; height:52px; border:1px solid #ccc; background:#e9ecef; cursor:pointer; border-radius:8px; font-size:1.8em; font-weight:bold; line-height:52px; text-align:center;">＋</button>
+          <span style="font-weight: bold; color: #666;">本</span>
+        </div>
+        <p style="font-size: 0.8em; color: #d9534f; margin: 8px 0 0 0; font-weight: bold;">※半角数字のみ</p>
+      </div>
+    </div>
+
+    <div style="margin-bottom: 10px;">
+      <label style="display: block; font-size: 0.95em; font-weight: bold; margin-bottom: 10px;">📜 ミルシート番号</label>
+      <input type="text" id="in-millsheet" placeholder="不明な場合は空欄" style="width: 500px; height: 45px; border: 1px solid #ccc; border-radius: 6px; padding: 0 15px; box-sizing: border-box;" oninput="validateForm();">
+      <p style="font-size: 0.8em; color: #d9534f; margin: 8px 0 0 0; font-weight: bold;">※半角英数字のみ。不明な場合は空欄で構いません</p>
+    </div>
+
+    <div style="display: flex; justify-content: center; align-items: center; gap: 40px; margin-top: 40px;">
+      <div style="width: 300px; background: #fff3f3; padding: 15px 20px; border-radius: 10px; border: 1px solid #facccc; text-align: center; box-sizing: border-box; height: 80px; display: flex; flex-direction: column; justify-content: center;">
+        <span style="font-size: 0.85em; color: #666; font-weight: bold;">今回発行されるロットNo</span>
+        <span id="next-lot-display" style="font-size: 1.4em; font-weight: bold; color: #d9534f; letter-spacing: 1px;">計算中...</span>
+      </div>
+
+      <button class="btn" onclick="runInbound()" id="btn-inbound" disabled
+              style="background-color: #6c757d; width: 300px; height: 80px; font-size: 1.2em; font-weight: bold; color: white; border: none; border-radius: 12px; cursor: pointer; box-sizing: border-box; transition: all 0.3s;">
+        受入を確定する
+      </button>
+    </div>
+  </div>
+</div>

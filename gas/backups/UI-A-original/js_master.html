@@ -1,0 +1,757 @@
+<script>
+// js_master ─ 在庫マスタ表示・フィルタ・連動一括手配（修正版）
+// ─────────────────────────────────────────────────────────────────
+
+let masterFullData = [];
+// 現在開いている手配モーダルの対象アイテム（切り出し機能で長さ上限チェックに使用）
+let _allocModalItem = null;
+
+function loadMasterList() {
+  const container = document.getElementById('master-list');
+  if (!container) return;
+  container.innerHTML = '読み込み中...';
+  google.script.run
+    .withSuccessHandler(data => {
+      if (!data || data.length === 0) { container.innerHTML = 'データなし'; return; }
+      data.sort((a, b) => {
+        const ma = String(a.material || ''), mb = String(b.material || '');
+        if (ma !== mb) return ma.localeCompare(mb, 'ja', {numeric:true});
+        return parseFloat(a.diameter || 0) - parseFloat(b.diameter || 0);
+      });
+      masterFullData = data;
+      renderControlsAndTable(data);
+    })
+    .withFailureHandler(err => { container.innerHTML = 'エラー: ' + err; })
+    .getMaterialList();
+}
+
+function renderControlsAndTable(data) {
+  const container = document.getElementById('master-list');
+  const materials = [...new Set(data.map(i => String(i.material||'').trim()))].filter(Boolean).sort();
+  const diameters = [...new Set(data.map(i => String(i.diameter||'').trim()))].filter(Boolean)
+                     .sort((a,b) => parseFloat(a)-parseFloat(b));
+
+  let html = `
+    <div id="master-filter-area" class="controls" style="background:#f8f9fa; padding:15px 20px; border-radius:8px; border:1px solid #dee2e6; margin-bottom:20px; display:flex; align-items:flex-end; gap:15px; flex-wrap:wrap;">
+      <div style="flex:1; min-width:140px;">
+        <label style="font-size:11px; font-weight:bold; display:block; margin-bottom:5px;">材質</label>
+        <select id="filter-material" onchange="updateDropdownsAndFilter()" style="width:100%; padding:8px; border-radius:4px; border:1px solid #ced4da; font-size:14px; height:38px;">
+          <option value="">すべて</option>
+          ${materials.map(m => `<option value="${m}">${m}</option>`).join('')}
+        </select>
+      </div>
+      <div style="flex:1; min-width:110px;">
+        <label style="font-size:11px; font-weight:bold; display:block; margin-bottom:5px;">径</label>
+        <select id="filter-diameter" onchange="updateDropdownsAndFilter()" style="width:100%; padding:8px; border-radius:4px; border:1px solid #ced4da; font-size:14px; height:38px;">
+          <option value="">すべて</option>
+          ${diameters.map(d => `<option value="${d}">${d}</option>`).join('')}
+        </select>
+      </div>
+      <div style="flex:0 0 auto; display:flex; align-items:center; gap:6px; height:38px; margin-top:18px;">
+        <input type="checkbox" id="filter-free-only" onchange="filterMasterTable()" style="width:16px; height:16px; cursor:pointer;">
+        <label for="filter-free-only" style="font-size:13px; font-weight:bold; cursor:pointer; white-space:nowrap;">フリー在庫のみ</label>
+      </div>
+      <div style="flex:0 0 auto; display:flex; align-items:center; gap:6px; height:38px; margin-top:18px;">
+        <input type="checkbox" id="filter-alloc-only" onchange="filterMasterTable()" style="width:16px; height:16px; cursor:pointer;">
+        <label for="filter-alloc-only" style="font-size:13px; font-weight:bold; cursor:pointer; white-space:nowrap;">手配済みのみ</label>
+      </div>
+      <div style="flex:2; min-width:220px;">
+        <label style="font-size:11px; font-weight:bold; display:block; margin-bottom:5px;">フリーワード</label>
+        <input type="text" id="master-search" onkeyup="filterMasterTable()" placeholder="ロットなど..." style="width:100%; padding:8px; box-sizing:border-box; border:1px solid #ced4da; border-radius:4px; font-size:14px; height:38px;">
+      </div>
+    </div>
+
+    <div id="bulk-action-bar" style="display:none; background:#fff3cd; padding:12px 20px; border-radius:8px; margin-bottom:15px; border:1px solid #ffeeba; align-items:center; justify-content:space-between;">
+      <div>
+        <span id="selected-count" style="font-weight:bold; color:#856404; font-size:14px;">0 件選択中</span>
+        <span id="bulk-spec-info" style="margin-left:15px; font-size:12px; color:#666;"></span>
+      </div>
+      <div style="display:flex; gap:10px;">
+        <button class="btn-outline" onclick="bulkToggleMasterChecks()" style="padding:8px 15px; border:1px solid #007bff; background:white; color:#007bff; border-radius:6px; cursor:pointer; font-weight:bold;">一括選択 / 解除</button>
+        <button class="btn-orange" onclick="openBulkAllocateModal()" style="padding:8px 18px; font-weight:bold;">一括手配付与</button>
+      </div>
+    </div>
+
+    <table id="master-table" style="width:100%; border-collapse:collapse;">
+      <thead>
+        <tr style="background:#e9ecef;">
+          <th style="width:40px;">選択</th>
+          <th>材質</th><th>径</th>
+          <th>長さ</th>
+          <th>公差 (MIN／MAX)</th>
+          <th>厚さ</th><th>在庫数</th><th>ロット</th><th>手配番号</th><th>操作</th>
+        </tr>
+      </thead>
+      <tbody>`;
+
+  data.forEach(item => {
+    const isOffcut = (item.isOffcut == '1' || item.isOffcut == 1);
+    const isFree   = !item.jobNum || item.jobNum.trim() === '';
+    // ★端材は1個単位のため在庫数の概念が無く常にhasStock=true。定尺は在庫数(count)が
+    //   0の場合、既に出庫済み・使い切り状態で実質もう何もできないため、
+    //   「手配済みのみ」フィルターではこの行を対象外にする（data-isallocで判定）
+    const hasStock = isOffcut || Number(item.count) > 0;
+    const specKey  = `${item.material}|${item.diameter}|${item.toleranceMin}|${item.toleranceMax}`;
+    const itemJson = encodeURIComponent(JSON.stringify({...item, isOffcut}));
+
+    const tMin = (item.toleranceMin !== null && item.toleranceMin !== '') ? item.toleranceMin : '0';
+    const tMax = (item.toleranceMax !== null && item.toleranceMax !== '') ? item.toleranceMax : '0';
+
+    let actionCell   = `<span style="font-size:11px; color:#999;">変更不可</span>`;
+    let checkboxCell = '';
+
+    if (isFree && hasStock) {
+      checkboxCell = `<input type="checkbox" class="master-chk"
+        data-spec="${specKey}" data-item="${itemJson}"
+        onchange="onCheckboxChange(this)"
+        style="width:18px; height:18px; cursor:pointer;">`;
+      actionCell = `<button class="btn-orange" style="padding:4px 10px; font-size:12px;"
+        onclick="openAllocateModal('${itemJson}')">手配付与</button>`;
+    } else if (!isFree && !isOffcut && Number(item.count) > 0) {
+      // 手配済み（定尺・在庫あり）：本数の一部だけを新しい手配番号に付け替えられるようにする
+      // （端材は1個単位のため部分抜き出しの対象外＝従来通り「変更不可」のまま）
+      actionCell = `<button class="btn-blue" style="padding:4px 10px; font-size:12px;"
+        onclick="openExtractModal('${itemJson}')">材料抜き出し</button>`;
+    }
+
+    html += `
+      <tr data-material="${item.material}" data-diameter="${item.diameter}"
+          data-isfree="${isFree}" data-isalloc="${!isFree && hasStock}" data-spec="${specKey}">
+        <td style="text-align:center;">${checkboxCell}</td>
+        <td>${item.material}</td>
+        <td>${item.diameter}</td>
+        <td>${item.length ?? ''}</td>
+        <td>${tMin} ／ ${tMax}</td>
+        <td>${item.thickness ?? ''}</td>
+        <td style="text-align:center; font-weight:bold;">${isOffcut ? '端材' : (item.count ?? '')}</td>
+        <td>${item.lot || ''}</td>
+        <td>${item.jobNum || ''}</td>
+        <td>${actionCell}</td>
+      </tr>`;
+  });
+  container.innerHTML = html + '</tbody></table>';
+}
+
+// ─── モーダル共通 ──────────────────────────────────────────────
+
+function createModalBase(title) {
+  const div = document.createElement('div');
+  div.id = 'alloc-modal-overlay';
+  div.style.cssText = 'position:fixed; inset:0; background:rgba(0,0,0,0.5); display:flex; align-items:center; justify-content:center; z-index:10000;';
+  div.innerHTML = `<div style="background:white; width:650px; max-width:98vw; border-radius:12px; padding:25px; box-shadow:0 8px 32px rgba(0,0,0,0.2); max-height:90vh; overflow-y:auto;"><h3 style="margin:0 0 18px; border-left:5px solid #fd7e14; padding-left:12px; font-size:18px;">${title}</h3><div class="modal-body"></div></div>`;
+  div.addEventListener('click', e => { if(e.target === div) div.remove(); });
+  return div;
+}
+
+function getItemInfoBlock(item) {
+  const isOffcut = item.isOffcut === true || item.isOffcut == '1';
+  const tMin = (item.toleranceMin !== null && item.toleranceMin !== '') ? item.toleranceMin : '0';
+  const tMax = (item.toleranceMax !== null && item.toleranceMax !== '') ? item.toleranceMax : '0';
+  return `
+    <div style="font-size:13px; line-height:1.9; min-width:185px;">
+      <div><b>材質：</b>${item.material}</div>
+      <div><b>径　：</b>φ${item.diameter}</div>
+      <div><b>長さ：</b>${item.length} mm</div>
+      <div><b>公差：</b>${tMin} ／ ${tMax}</div>
+      <div><b>厚さ：</b>${item.thickness || ''}</div>
+      <div><b>在庫：</b>${isOffcut ? '端材' : item.count + ' 本'}</div>
+      <div><b>ロット：</b>${item.lot}</div>
+      <div><b>種別：</b><span style="background:${isOffcut ? '#ff9800' : '#007bff'}; color:white; padding:1px 8px; border-radius:4px; font-size:11px;">${isOffcut ? '端材' : '定尺'}</span></div>
+    </div>`;
+}
+
+function getQuantityControlHtml(inputId, max) {
+  return `
+    <div class="count-control" style="display:flex; align-items:center; gap:5px;">
+      <button type="button" onclick="stepCount('${inputId}', -1, ${max})" style="width:30px; height:30px; border:1px solid #ccc; background:#eee; cursor:pointer; border-radius:4px; font-size:18px;">-</button>
+      <input type="text" id="${inputId}" value="1"
+             oninput="onAllocCountInput(this, ${max})"
+             style="width:50px; height:30px; text-align:center; border:1px solid #ccc; font-weight:bold; border-radius:4px;">
+      <button type="button" onclick="stepCount('${inputId}', 1, ${max})" style="width:30px; height:30px; border:1px solid #ccc; background:#eee; cursor:pointer; border-radius:4px; font-size:18px;">+</button>
+      <span style="font-size:12px; color:#666; margin-left:5px;">/ ${max} 本</span>
+    </div>`;
+}
+
+function stepCount(elementId, step, max) {
+  const el = document.getElementById(elementId);
+  if (!el) return;
+  let v = parseInt(el.value, 10) || 1;
+  el.value = Math.min(max, Math.max(1, v + step));
+}
+
+// ─── 単体手配モーダル ──────────────────────────────────────────
+
+function openAllocateModal(encodedItem) {
+  const item     = JSON.parse(decodeURIComponent(encodedItem));
+  const isOffcut = item.isOffcut === true || item.isOffcut == '1';
+  const maxCount = isOffcut ? 1 : Number(item.count);
+  document.getElementById('alloc-modal-overlay')?.remove();
+  const overlay  = createModalBase('手配付与');
+
+  const countHtml = isOffcut
+    ? `<span style="color:#666; font-size:13px;">端材のため数量は 1 固定</span>
+       <input type="hidden" id="alloc-count" value="1">`
+    : getQuantityControlHtml('alloc-count', maxCount);
+
+  overlay.querySelector('.modal-body').innerHTML = `
+    <div style="background:#f8f9fa; border-radius:8px; padding:15px; margin-bottom:15px; border:1px solid #eee;">
+      ${getItemInfoBlock(item)}
+    </div>
+
+    <!-- 出庫区分 ラジオボタン -->
+    <div style="margin-bottom:12px; padding:12px 15px; background:#e8f4fd; border:1px solid #bee3f8; border-radius:6px;">
+      <div style="font-weight:bold; font-size:13px; margin-bottom:10px; color:#1565c0;">出庫区分</div>
+      <div style="display:flex; gap:24px; flex-wrap:wrap;">
+        <label style="display:flex; align-items:center; gap:6px; cursor:pointer; font-size:13px; font-weight:bold;">
+          <input type="radio" name="alloc-mode" value="normal" checked onchange="onAllocModeChange()">
+          通常手配
+        </label>
+        <label style="display:flex; align-items:center; gap:6px; cursor:pointer; font-size:13px; font-weight:bold;">
+          <input type="radio" name="alloc-mode" value="direct" onchange="onAllocModeChange()">
+          客先送付
+        </label>
+        <label style="display:flex; align-items:center; gap:6px; cursor:pointer; font-size:13px; font-weight:bold;">
+          <input type="radio" name="alloc-mode" value="dimension" onchange="onAllocModeChange()">
+          寸法出し
+        </label>
+      </div>
+    </div>
+
+    <!-- モード別説明 -->
+    <div id="alloc-note-normal" style="margin-bottom:15px; background:#fff4f4; border:1px solid #fecaca; padding:10px; border-radius:6px; font-size:11px; color:#b91c1c;">
+      ${isOffcut
+        ? '※端材は本数差し引きなし。この行に手配番号が付与されます。'
+        : '※手配数量分、元の在庫行から差し引かれます。残数が0になっても行は残ります（返却可能なため）。'}
+    </div>
+    <div id="alloc-note-direct" style="display:none; margin-bottom:15px; background:#fff8e1; border:1px solid #ffe082; padding:10px; border-radius:6px; font-size:11px; color:#7c5e00;">
+      ※客先送付：手配番号なしで在庫を直接減らします。残数が0または端材を使い切った場合、行は削除せずステータスを「客先送付済」にして残します（棚卸し・履歴追跡のため）。
+    </div>
+    <div id="alloc-cut-section" style="display:none; margin-bottom:15px; padding:12px 15px; background:#f3f8ff; border:1px solid #bcd6f7; border-radius:6px;">
+      <label style="display:flex; align-items:center; gap:8px; cursor:pointer; font-weight:bold; font-size:13px;">
+        <input type="checkbox" id="alloc-cut-check" onchange="onAllocCutToggle()">
+        切り出し（一部の長さだけ送る）
+      </label>
+      <div id="alloc-cut-length-wrap" style="display:none; margin-top:10px;">
+        <label style="font-size:12px; font-weight:bold; display:block; margin-bottom:4px;">切り出す長さ（mm）</label>
+        <input type="text" id="alloc-cut-length" placeholder="例: 100" oninput="onAllocCutLengthInput(this)"
+               style="width:150px; padding:8px; border:1px solid #ced4da; border-radius:6px; box-sizing:border-box;">
+        <span id="alloc-cut-length-max" style="font-size:11px; color:#666; margin-left:6px;"></span>
+        <div id="alloc-cut-length-err" style="font-size:11px; color:#dc3545; margin-top:4px; min-height:14px;"></div>
+      </div>
+    </div>
+    <div id="alloc-note-dimension" style="display:none; margin-bottom:15px; background:#e8f5e9; border:1px solid #a5d6a7; padding:10px; border-radius:6px; font-size:11px; color:#1b5e20;">
+      ※寸法出し：担当者名を付与して在庫を減らします。残数が0になっても行は削除しません（返却時にログで追跡可能なため）。
+    </div>
+
+    <!-- 手配番号入力（通常手配時のみ） -->
+    <div id="alloc-jobnum-section" style="margin-bottom:16px;">
+      <label style="font-size:13px; font-weight:bold; display:block; margin-bottom:6px;">
+        手配番号 <span style="color:#dc3545;">*</span>
+        <span style="font-size:11px; font-weight:normal; color:#666; margin-left:6px;">形式：月.日-枚目（例: 4.16-3）</span>
+      </label>
+      <input type="text" id="alloc-jobnum" placeholder="例: 4.16-3"
+             oninput="onAllocJobNumInput(this)"
+             style="width:100%; padding:10px; border:1px solid #ced4da; border-radius:6px; font-size:15px; box-sizing:border-box;">
+      <div id="alloc-jobnum-err" style="font-size:11px; color:#dc3545; margin-top:4px; min-height:16px;"></div>
+    </div>
+
+    <!-- 担当者選択（寸法出し時のみ） -->
+    <div id="alloc-name-section" style="display:none; margin-bottom:16px;">
+      <label style="font-size:13px; font-weight:bold; display:block; margin-bottom:6px;">
+        担当者 <span style="color:#dc3545;">*</span>
+      </label>
+      <select id="alloc-dim-name" onchange="onAllocDimNameChange()"
+              style="width:100%; padding:10px; border:1px solid #ced4da; border-radius:6px; font-size:14px; box-sizing:border-box;">
+        <option value="">担当者を選択</option>
+      </select>
+    </div>
+
+    <div id="alloc-count-section" style="margin-bottom:24px;">
+      <label style="font-size:13px; font-weight:bold; display:block; margin-bottom:6px;">数量</label>
+      ${countHtml}
+    </div>
+    <div style="display:flex; gap:12px; justify-content:flex-end;">
+      <button onclick="document.getElementById('alloc-modal-overlay').remove()" class="btn-gray">キャンセル</button>
+      <button id="alloc-submit-btn" onclick="submitSingleAllocate('${encodedItem}')" class="btn-disabled" disabled style="padding:10px 22px;">登録する</button>
+    </div>`;
+  document.body.appendChild(overlay);
+  _allocModalItem = item;
+}
+
+// ─── 材料抜き出しモーダル（手配済みの一部を新しい手配番号に付け替える） ──────
+
+/**
+ * 手配済み（定尺）の在庫から、一部の本数だけを新しい手配番号に付け替えるモーダルを開く。
+ * 仕組みは「フリー在庫への手配付与」（openAllocateModal／allocateExistingStock）と同じで、
+ * 元の行は本数が減るだけで残り、抜き出した本数分は新しい手配番号を持つ別行として追加される。
+ * 通常の手配付与モーダルと違い、客先送付・寸法出しのモードは無く、常に「新しい手配番号を付ける」
+ * 動きだけなので、モード切り替えのラジオボタンは無い。
+ * alloc-jobnum / alloc-jobnum-err / alloc-submit-btn は手配付与モーダルと同じidを使い回し、
+ * 既存のonAllocJobNumInput()・setAllocBtnActive()による入力チェックをそのまま利用する。
+ */
+function openExtractModal(encodedItem) {
+  const item = JSON.parse(decodeURIComponent(encodedItem));
+  document.getElementById('alloc-modal-overlay')?.remove();
+  const overlay = createModalBase('材料抜き出し（手配番号付与）');
+
+  overlay.querySelector('.modal-body').innerHTML = `
+    <div style="background:#f8f9fa; border-radius:8px; padding:15px; margin-bottom:15px; border:1px solid #eee;">
+      ${getItemInfoBlock(item)}
+      <div style="margin-top:10px; font-size:13px;"><b>現在の手配番号：</b>${item.jobNum || ''}</div>
+    </div>
+    <div style="margin-bottom:15px; background:#fff8e1; border:1px solid #ffe082; padding:10px; border-radius:6px; font-size:11px; color:#7c5e00;">
+      ※指定した本数だけ、新しい手配番号に付け替えます。元の手配番号（${item.jobNum || ''}）には残りの本数が引き続き残り、抜き出した本数分は「手配不足」として画面上部のお知らせに表示されます。
+    </div>
+
+    <div id="alloc-jobnum-section" style="margin-bottom:16px;">
+      <label style="font-size:13px; font-weight:bold; display:block; margin-bottom:6px;">
+        新しい手配番号 <span style="color:#dc3545;">*</span>
+        <span style="font-size:11px; font-weight:normal; color:#666; margin-left:6px;">形式：月.日-枚目（例: 4.16-3）</span>
+      </label>
+      <input type="text" id="alloc-jobnum" placeholder="例: 4.16-3"
+             oninput="onAllocJobNumInput(this)"
+             style="width:100%; padding:10px; border:1px solid #ced4da; border-radius:6px; font-size:15px; box-sizing:border-box;">
+      <div id="alloc-jobnum-err" style="font-size:11px; color:#dc3545; margin-top:4px; min-height:16px;"></div>
+    </div>
+
+    <div style="margin-bottom:24px;">
+      <label style="font-size:13px; font-weight:bold; display:block; margin-bottom:6px;">抜き出す本数</label>
+      ${getQuantityControlHtml('extract-count', Number(item.count))}
+    </div>
+    <div style="margin-bottom:24px;">
+      <label style="font-size:13px; display:flex; align-items:center; gap:8px; cursor:pointer;">
+        <input type="checkbox" id="extract-clear-jobnum" style="width:16px; height:16px;">
+        元の手配番号（${item.jobNum || ''}）をこの在庫から外す
+      </label>
+      <div style="font-size:11px; color:#666; margin-top:4px; margin-left:24px;">
+        チェックすると、残りの本数は手配番号なしのフリー在庫になります。元の手配番号は在庫から外れ、お知らせ欄に「再手配してください」と表示されます（不足本数は元の割当本数${Number(item.count)}本全部）。再手配（受入登録または手配付与）が完了すると、お知らせは自動で消えます。
+      </div>
+    </div>
+    <div style="display:flex; gap:12px; justify-content:flex-end;">
+      <button onclick="document.getElementById('alloc-modal-overlay').remove()" class="btn-gray">キャンセル</button>
+      <button id="alloc-submit-btn" onclick="submitExtractFromAllocated('${encodedItem}')" class="btn-disabled" disabled style="padding:10px 22px;">抜き出す</button>
+    </div>`;
+  document.body.appendChild(overlay);
+}
+
+/**
+ * 材料抜き出しの実行。念のため確認ダイアログを挟んでから送信する。
+ */
+function submitExtractFromAllocated(encodedItem) {
+  const item = JSON.parse(decodeURIComponent(encodedItem));
+  const newJobNum = document.getElementById('alloc-jobnum').value;
+  const countInput = document.getElementById('extract-count');
+  const extractCount = parseInt(countInput ? countInput.value : '0', 10) || 0;
+  const total = Number(item.count);
+
+  if (extractCount < 1 || extractCount > total) {
+    alert('本数が不正です。');
+    return;
+  }
+
+  const remaining = total - extractCount;
+  const clearOriginalJobNum = !!document.getElementById('extract-clear-jobnum')?.checked;
+
+  const confirmMsg = clearOriginalJobNum
+    ? `${total}本中${extractCount}本を、新しい手配番号「${newJobNum}」に付け替えます。残り${remaining}本はフリー在庫になり、元の手配番号「${item.jobNum}」は在庫から外れます（再手配が必要です）。よろしいですか？`
+    : `${total}本中${extractCount}本を、新しい手配番号「${newJobNum}」に付け替えます。残り${remaining}本は引き続き手配番号「${item.jobNum}」のままです。よろしいですか？`;
+  if (!confirm(confirmMsg)) return;
+
+  const btn = document.getElementById('alloc-submit-btn');
+  btn.disabled = true; btn.textContent = '処理中...';
+
+  google.script.run
+    .withSuccessHandler(res => {
+      alert(res.msg);
+      document.getElementById('alloc-modal-overlay').remove();
+      loadMasterList();
+      if (typeof loadGlobalNotices === 'function') loadGlobalNotices();
+    })
+    .withFailureHandler(err => {
+      alert('エラー: ' + err);
+      btn.disabled = false; btn.textContent = '抜き出す';
+    })
+    .execExtractFromAllocated({ id: item.id, extractCount: extractCount, newJobNum: newJobNum, clearOriginalJobNum: clearOriginalJobNum });
+}
+
+// ─── 一括手配モーダル ──────────────────────────────────────────
+
+function openBulkAllocateModal() {
+  const chks   = document.querySelectorAll('.master-chk:checked');
+  const items  = Array.from(chks).map(c => JSON.parse(decodeURIComponent(c.dataset.item)));
+  document.getElementById('alloc-modal-overlay')?.remove();
+  const overlay = createModalBase('一括手配付与');
+
+  const infoBlocks = items.map(i => getItemInfoBlock(i)).join(
+    '<div style="border-left:1px solid #ccc; margin:0 15px;"></div>'
+  );
+
+  const inputRows = items.map((item, idx) => {
+    const isOffcut = item.isOffcut === true || item.isOffcut == '1';
+    const maxCount = isOffcut ? 1 : Number(item.count);
+    const inputId  = `bulk-inp-${item.id}`;  // item.id ベースで一意
+    const countCell = isOffcut
+      ? `<span style="font-size:12px; color:#666;">端材（数量固定 1）</span>
+         <input type="hidden" id="${inputId}" value="1">`
+      : getQuantityControlHtml(inputId, maxCount);
+    return `
+      <tr style="border-bottom:1px solid #eee;">
+        <td style="padding:10px; font-size:13px;">
+          ${idx+1}. ${item.material} φ${item.diameter} ／ ロット: <b>${item.lot}</b>
+          <span style="background:${isOffcut ? '#ff9800' : '#007bff'}; color:white; padding:1px 6px; border-radius:4px; font-size:11px; margin-left:5px;">${isOffcut ? '端材' : '定尺'}</span>
+        </td>
+        <td style="padding:10px;">${countCell}</td>
+      </tr>`;
+  }).join('');
+
+  overlay.querySelector('.modal-body').innerHTML = `
+    <div style="background:#f8f9fa; border:1px solid #eee; border-radius:8px; padding:15px; margin-bottom:15px; display:flex; overflow-x:auto;">
+      ${infoBlocks}
+    </div>
+    <div style="margin-bottom:15px; background:#fff4f4; border:1px solid #fecaca; padding:10px; border-radius:6px; font-size:11px; color:#b91c1c;">
+      ※定尺は指定数量を在庫から差し引き（残数0で元行削除）。端材は本数差し引きなし、手配番号のみ付与。
+    </div>
+    <div style="margin-bottom:20px;">
+      <label style="font-size:13px; font-weight:bold; display:block; margin-bottom:6px;">
+        共通の手配番号 <span style="color:#dc3545;">*</span>
+        <span style="font-size:11px; font-weight:normal; color:#666; margin-left:6px;">形式：月.日-枚目（例: 4.16-3）</span>
+      </label>
+      <input type="text" id="alloc-jobnum" placeholder="例: 4.16-3"
+             oninput="onAllocJobNumInput(this)"
+             style="width:100%; padding:10px; border:1px solid #ced4da; border-radius:6px; font-size:15px; box-sizing:border-box;">
+      <div id="alloc-jobnum-err" style="font-size:11px; color:#dc3545; margin-top:4px; min-height:16px;"></div>
+    </div>
+    <table style="width:100%; border-collapse:collapse; background:#fafafa; border:1px solid #eee;">
+      ${inputRows}
+    </table>
+    <div style="display:flex; gap:12px; justify-content:flex-end; margin-top:20px;">
+      <button onclick="document.getElementById('alloc-modal-overlay').remove()" class="btn-gray">キャンセル</button>
+      <button id="alloc-submit-btn" onclick="submitBulkAllocate()" class="btn-disabled" disabled style="padding:10px 22px;">一括登録を実行</button>
+    </div>`;
+  document.body.appendChild(overlay);
+}
+
+// ─── バリデーション・入力処理 ──────────────────────────────────
+
+// 出庫区分ラジオ変更時
+function onAllocModeChange() {
+  const mode = document.querySelector('input[name="alloc-mode"]:checked')?.value || 'normal';
+  const jobnumSection  = document.getElementById('alloc-jobnum-section');
+  const nameSection    = document.getElementById('alloc-name-section');
+  const noteNormal     = document.getElementById('alloc-note-normal');
+  const noteDirect     = document.getElementById('alloc-note-direct');
+  const noteDimension  = document.getElementById('alloc-note-dimension');
+  const cutSection     = document.getElementById('alloc-cut-section');
+
+  jobnumSection.style.display  = mode === 'normal'    ? '' : 'none';
+  nameSection.style.display    = mode === 'dimension' ? '' : 'none';
+  noteNormal.style.display     = mode === 'normal'    ? '' : 'none';
+  noteDirect.style.display     = mode === 'direct'    ? '' : 'none';
+  noteDimension.style.display  = mode === 'dimension' ? '' : 'none';
+  if (cutSection) cutSection.style.display = mode === 'direct' ? '' : 'none';
+
+  // 客先送付モード以外に切り替えたら、切り出しチェックをリセット
+  if (mode !== 'direct') {
+    const cutCheck = document.getElementById('alloc-cut-check');
+    if (cutCheck && cutCheck.checked) {
+      cutCheck.checked = false;
+      onAllocCutToggle();
+    }
+  }
+
+  if (mode === 'normal') {
+    const jobNum = document.getElementById('alloc-jobnum')?.value || '';
+    setAllocBtnActive(/^(\d{1,2})\.(\d{1,2})-(\d+)$/.test(jobNum));
+  } else if (mode === 'direct') {
+    const cutCheck = document.getElementById('alloc-cut-check');
+    setAllocBtnActive(!(cutCheck && cutCheck.checked));
+  } else {
+    // dimension: 担当者名リスト読み込み（未ロード時のみ）
+    const sel = document.getElementById('alloc-dim-name');
+    if (sel && sel.options.length <= 1) {
+      loadAllocDimNameList();
+    }
+    const name = sel ? sel.value : '';
+    setAllocBtnActive(!!name);
+  }
+}
+
+// 切り出しチェックボックス変更時
+function onAllocCutToggle() {
+  const checked   = document.getElementById('alloc-cut-check')?.checked;
+  const lengthWrap = document.getElementById('alloc-cut-length-wrap');
+  const countSection = document.getElementById('alloc-count-section');
+  const maxLabel  = document.getElementById('alloc-cut-length-max');
+  const lengthInput = document.getElementById('alloc-cut-length');
+
+  if (lengthWrap) lengthWrap.style.display = checked ? '' : 'none';
+  // 切り出しモードでは数量指定は不要（常に1本／1端材から切り出すため）
+  if (countSection) countSection.style.display = checked ? 'none' : '';
+
+  if (checked) {
+    if (maxLabel && _allocModalItem) maxLabel.textContent = `/ 現在の長さ: ${_allocModalItem.length}mm`;
+    if (lengthInput) lengthInput.value = '';
+    const err = document.getElementById('alloc-cut-length-err');
+    if (err) err.textContent = '';
+    setAllocBtnActive(false);  // 長さ未入力の間は無効
+  } else {
+    setAllocBtnActive(true);
+  }
+}
+
+// 切り出す長さ入力時
+function onAllocCutLengthInput(el) {
+  el.value = el.value
+    .replace(/[０-９]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0))
+    .replace(/[^0-9]/g, '');
+
+  const err = document.getElementById('alloc-cut-length-err');
+  const currentLength = _allocModalItem ? Number(_allocModalItem.length) : 0;
+  const cut = Number(el.value);
+
+  let ok = false;
+  if (!el.value) {
+    if (err) err.textContent = '';
+  } else if (!(cut > 0) || cut >= currentLength) {
+    if (err) err.textContent = `現在の長さ（${currentLength}mm）未満で入力してください`;
+  } else {
+    if (err) err.textContent = '';
+    ok = true;
+  }
+  setAllocBtnActive(ok);
+}
+
+// 寸法出しモード時の担当者リスト読み込み
+function loadAllocDimNameList() {
+  google.script.run
+    .withSuccessHandler(data => {
+      const sel = document.getElementById('alloc-dim-name');
+      if (!sel) return;
+      sel.innerHTML = '<option value="">担当者を選択</option>' +
+        (data.names || []).map(n => `<option value="${n}">${n}</option>`).join('');
+    })
+    .withFailureHandler(() => {})
+    .getInitialData();
+}
+
+// 寸法出しモード 担当者変更時
+function onAllocDimNameChange() {
+  const sel = document.getElementById('alloc-dim-name');
+  setAllocBtnActive(!!(sel && sel.value));
+}
+
+function onAllocJobNumInput(el) {
+  let v = el.value
+    .replace(/[０-９]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0))
+    .replace(/[．]/g, '.')
+    .replace(/[－ー―]/g, '-')
+    .replace(/[^0-9.\-]/g, '');
+  el.value = v;
+  const ok = /^(\d{1,2})\.(\d{1,2})-(\d+)$/.test(v);
+  document.getElementById('alloc-jobnum-err').textContent = (!ok && v.length > 0)
+    ? '形式が正しくありません（例: 4.16-3）' : '';
+  setAllocBtnActive(ok);
+}
+
+function setAllocBtnActive(isActive) {
+  const btn = document.getElementById('alloc-submit-btn');
+  if (!btn) return;
+  btn.disabled  = !isActive;
+  btn.className = isActive ? 'btn-orange' : 'btn-disabled';
+  btn.style.cssText = `padding:10px 22px; ${isActive
+    ? 'background:#fd7e14; color:white; cursor:pointer;'
+    : 'background:#ced4da; color:#adb5bd; cursor:not-allowed;'}`;
+}
+
+function onAllocCountInput(el, max) {
+  let v = el.value.replace(/[０-９]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0)).replace(/[^0-9]/g, '');
+  const n = parseInt(v, 10);
+  el.value = (isNaN(n) || n < 1) ? '1' : String(Math.min(n, max));
+}
+
+// ─── 登録実行 ─────────────────────────────────────────────────
+
+function submitSingleAllocate(encodedItem) {
+  const item  = JSON.parse(decodeURIComponent(encodedItem));
+  const mode  = document.querySelector('input[name="alloc-mode"]:checked')?.value || 'normal';
+  const count = document.getElementById('alloc-count').value;
+  const btn   = document.getElementById('alloc-submit-btn');
+  btn.disabled = true; btn.textContent = '処理中...';
+
+  if (mode === 'direct') {
+    // 客先送付：直接出庫（在庫が尽きたら行は削除せずステータス化）
+    const cutChecked = document.getElementById('alloc-cut-check')?.checked;
+    const cutLength   = cutChecked ? document.getElementById('alloc-cut-length').value : null;
+    const payload = cutChecked
+      ? { id: item.id, cutLength: Number(cutLength) }
+      : { id: item.id, outCount: Number(count) };
+
+    google.script.run
+      .withSuccessHandler(res => {
+        alert(res.msg);
+        document.getElementById('alloc-modal-overlay').remove();
+        loadMasterList();
+      })
+      .withFailureHandler(err => {
+        alert('エラー: ' + err);
+        btn.disabled = false; btn.textContent = '登録する';
+      })
+      .execDirectCheckOut(payload);
+
+  } else if (mode === 'dimension') {
+    // 寸法出し：担当者名付き、0でも行を残す
+    const userName = document.getElementById('alloc-dim-name').value;
+    if (!userName) {
+      alert('担当者を選択してください');
+      btn.disabled = false; btn.textContent = '登録する';
+      return;
+    }
+    google.script.run
+      .withSuccessHandler(res => {
+        alert(res.msg);
+        document.getElementById('alloc-modal-overlay').remove();
+        loadMasterList();
+      })
+      .withFailureHandler(err => {
+        alert('エラー: ' + err);
+        btn.disabled = false; btn.textContent = '登録する';
+      })
+      .execDimensionCheckOut({ id: item.id, userName: userName, outCount: Number(count) });
+
+  } else {
+    // 通常手配
+    const jobNum = document.getElementById('alloc-jobnum').value;
+    google.script.run
+      .withSuccessHandler(res => {
+        alert(res.msg);
+        document.getElementById('alloc-modal-overlay').remove();
+        loadMasterList();
+        if (typeof loadGlobalNotices === 'function') loadGlobalNotices();
+      })
+      .withFailureHandler(err => {
+        alert('エラー: ' + err);
+        btn.disabled = false; btn.textContent = '登録する';
+      })
+      .allocateExistingStock({ id: item.id, allocateCount: Number(count), jobNum: jobNum });
+  }
+}
+
+function submitBulkAllocate() {
+  const jobNum = document.getElementById('alloc-jobnum').value;
+  // チェック済み元データから items を組み立て
+  const chks  = document.querySelectorAll('.master-chk:checked');
+  const items = Array.from(chks).map(c => {
+    const item    = JSON.parse(decodeURIComponent(c.dataset.item));
+    const inputEl = document.getElementById(`bulk-inp-${item.id}`);
+    const count   = inputEl ? parseInt(inputEl.value, 10) : 1;
+    return { id: item.id, allocateCount: count };
+  });
+
+  const btn = document.getElementById('alloc-submit-btn');
+  btn.disabled = true; btn.textContent = '処理中...';
+
+  google.script.run
+    .withSuccessHandler(res => {
+      alert(res.msg);
+      document.getElementById('alloc-modal-overlay').remove();
+      resetBulkSelection();
+      loadMasterList();
+      if (typeof loadGlobalNotices === 'function') loadGlobalNotices();
+    })
+    .withFailureHandler(err => {
+      alert('エラー: ' + err);
+      btn.disabled = false; btn.textContent = '一括登録を実行';
+    })
+    .allocateBulkStock({ items: items, jobNum: jobNum });
+}
+
+// ─── チェックボックス・フィルター ─────────────────────────────
+
+function onCheckboxChange(el) {
+  const chks = document.querySelectorAll('.master-chk:checked');
+  if (chks.length === 0) { resetBulkSelection(); return; }
+  const targetSpec = el.dataset.spec;
+  const specParts  = targetSpec.split('|');
+  document.querySelectorAll('#master-table tbody tr').forEach(row => {
+    if (row.dataset.spec !== targetSpec) row.style.display = 'none';
+  });
+  document.getElementById('master-filter-area').style.opacity       = '0.5';
+  document.getElementById('master-filter-area').style.pointerEvents = 'none';
+  document.getElementById('bulk-action-bar').style.display           = 'flex';
+  document.getElementById('selected-count').textContent              = chks.length + ' 件選択中';
+  document.getElementById('bulk-spec-info').textContent              = `スペック: ${specParts[0]} φ${specParts[1]} (${specParts[2]}/${specParts[3]})`;
+}
+
+function resetBulkSelection() {
+  document.querySelectorAll('.master-chk').forEach(c => c.checked = false);
+  document.getElementById('bulk-action-bar').style.display           = 'none';
+  document.getElementById('master-filter-area').style.opacity        = '1';
+  document.getElementById('master-filter-area').style.pointerEvents  = 'auto';
+  filterMasterTable();
+}
+
+// 一括選択 / 解除：bulk-action-bar表示中（=スペックが絞り込み済み）の
+// 表示行のみを対象に、全選択⇔全解除をトグルする
+function bulkToggleMasterChecks() {
+  const visibleChks = Array.from(document.querySelectorAll('#master-table tbody tr'))
+    .filter(row => row.style.display !== 'none')
+    .map(row => row.querySelector('.master-chk'))
+    .filter(Boolean);
+  if (visibleChks.length === 0) return;
+
+  const anyUnchecked = visibleChks.some(c => !c.checked);
+  visibleChks.forEach(c => { c.checked = anyUnchecked; });
+
+  const checkedNow = document.querySelectorAll('.master-chk:checked');
+  if (checkedNow.length === 0) {
+    resetBulkSelection();
+  } else {
+    document.getElementById('selected-count').textContent = checkedNow.length + ' 件選択中';
+  }
+}
+
+function filterMasterTable() {
+  const selMat    = document.getElementById('filter-material').value;
+  const selDia    = document.getElementById('filter-diameter').value;
+  const freeOnly  = document.getElementById('filter-free-only').checked;
+  const allocOnly = document.getElementById('filter-alloc-only')?.checked || false;
+  const keyword   = document.getElementById('master-search').value.toUpperCase().trim();
+  document.querySelectorAll('#master-table tbody tr').forEach(row => {
+    row.style.display =
+      (!selMat    || row.dataset.material === selMat) &&
+      (!selDia    || row.dataset.diameter === selDia) &&
+      (!freeOnly  || row.dataset.isfree   === 'true') &&
+      (!allocOnly || row.dataset.isalloc  === 'true') &&
+      (!keyword   || row.textContent.toUpperCase().includes(keyword))
+      ? '' : 'none';
+  });
+}
+
+function updateDropdownsAndFilter() {
+  const matSel = document.getElementById('filter-material');
+  const diaSel = document.getElementById('filter-diameter');
+  if (matSel.value !== '' && diaSel.value === '') {
+    const dias = [...new Set(masterFullData.filter(i => String(i.material).trim() === matSel.value).map(i => String(i.diameter).trim()))].sort((a,b) => parseFloat(a)-parseFloat(b));
+    updateOptions('filter-diameter', dias, 'すべて');
+  } else if (matSel.value === '' && diaSel.value === '') {
+    const allDias = [...new Set(masterFullData.map(i => String(i.diameter).trim()))].filter(Boolean).sort((a,b) => parseFloat(a)-parseFloat(b));
+    updateOptions('filter-diameter', allDias, 'すべて');
+  }
+  filterMasterTable();
+}
+
+function updateOptions(id, list, def) {
+  const el  = document.getElementById(id);
+  const cur = el.value;
+  el.innerHTML = `<option value="">${def}</option>` + list.map(v => `<option value="${v}">${v}</option>`).join('');
+  if (list.includes(cur)) el.value = cur;
+}
+</script>
+
+<style>
+.btn-orange   { background:#fd7e14; color:white; border:none; border-radius:6px; cursor:pointer; padding:6px 12px; }
+.btn-gray     { background:#f8f9fa; color:#333; border:1px solid #ccc; border-radius:6px; cursor:pointer; padding:8px 18px; }
+.btn-disabled { background:#ced4da; color:#adb5bd; border:none; border-radius:6px; padding:10px 22px; cursor:not-allowed; }
+#master-table th, #master-table td { padding:10px; border:1px solid #dee2e6; font-size:13px; }
+#master-table tbody tr:hover { background-color: #f1f3f5; }
+</style>

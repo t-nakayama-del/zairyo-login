@@ -1,0 +1,126 @@
+<script>
+// js_latestprice ─ 最新単価取得（棚卸し用）
+// ─────────────────────────────────────────────────────────────────
+
+/**
+ * タブ表示時の初期化。期間はシステム日付から「前年6/1〜今年5/31」を既定値として設定する
+ * （変更は可能。取得自体は行わず、ボタンを押した時点で取得する）
+ */
+function loadLatestPricePage() {
+  const startInput = document.getElementById('lp-search-start');
+  const endInput   = document.getElementById('lp-search-end');
+  const thisYear = new Date().getFullYear();
+  if (startInput) startInput.value = `${thisYear - 1}-06-01`;
+  if (endInput)   endInput.value   = `${thisYear}-05-31`;
+  const container = document.getElementById('latestprice-list');
+  if (container) container.innerHTML = '<p class="no-data">期間を指定して「期間で取得」を押してください。</p>';
+}
+
+/**
+ * 「期間で取得」ボタン：指定期間でサーバーから取得し一覧描画する。
+ * 取得中は一覧が表示されるまでボタンを非活性化し、連打による二重リクエストを防ぐ。
+ */
+function fetchLatestPriceList() {
+  const start = document.getElementById('lp-search-start').value;
+  const end   = document.getElementById('lp-search-end').value;
+  const container = document.getElementById('latestprice-list');
+  const btn = document.getElementById('lp-fetch-btn');
+
+  if (!start || !end) {
+    alert('開始日・終了日を両方指定してください。');
+    return;
+  }
+
+  container.innerHTML = '読み込み中...';
+  if (btn) { btn.disabled = true; btn.style.opacity = '0.6'; btn.style.cursor = 'not-allowed'; }
+
+  const restoreBtn = () => {
+    if (btn) { btn.disabled = false; btn.style.opacity = '1'; btn.style.cursor = 'pointer'; }
+  };
+
+  google.script.run
+    .withSuccessHandler(data => { renderLatestPriceTable(data); restoreBtn(); })
+    .withFailureHandler(err => { container.innerHTML = 'エラー: ' + err; restoreBtn(); })
+    .getLatestPriceBySpec(start, end);
+}
+
+/**
+ * 単価を¥表示用にフォーマットする（小数点2桁まで。整数なら小数部は省略）
+ */
+function formatYen(value) {
+  return '¥' + Number(value).toLocaleString('ja-JP', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
+}
+
+/**
+ * 空欄の項目を「―」で表示する（桁の欠落で読みにくくならないように）
+ */
+function dOrDash(v) {
+  return (v === '' || v === null || v === undefined) ? '―' : v;
+}
+
+/**
+ * 一覧描画：グループごとに1行＋その下に非表示のツリー行（個別記録）を並べる。
+ * 材質・径・長さ・公差・厚さはそれぞれ独立した列として、他の項目（最新単価・入庫日・業者）と
+ * 同じ大きさで表示する（1つの行に押し込めて小さくしない）。
+ * ツリー側は1グループ内で共通の値（材質・径など）は繰り返さず、業者・単価・入庫日だけに絞る。
+ */
+function renderLatestPriceTable(data) {
+  const container = document.getElementById('latestprice-list');
+  if (!data || data.length === 0) {
+    container.innerHTML = '<p class="no-data">該当する受入データがありません。</p>';
+    return;
+  }
+
+  let html = '<table class="lp-table"><thead><tr>' +
+    '<th style="width:34px;"></th><th>材質</th><th>径</th><th>長さ</th><th>公差</th><th>厚さ</th>' +
+    '<th>最新単価</th><th>入庫日</th><th>業者</th>' +
+    '</tr></thead><tbody>';
+
+  data.forEach((g, idx) => {
+    const hasMultiple = g.entries.length > 1;
+    html += `<tr class="lp-group-row">
+      <td style="text-align:center;">
+        ${hasMultiple
+          ? `<button type="button" id="lp-toggle-${idx}" onclick="toggleLatestPriceTree(${idx})" class="lp-toggle-btn">▸ ${g.entries.length}</button>`
+          : ''}
+      </td>
+      <td class="lp-material">${g.material}</td>
+      <td>${dOrDash(g.diameter)}</td>
+      <td>${dOrDash(g.length)}</td>
+      <td>${dOrDash(g.tolerance)}</td>
+      <td>${dOrDash(g.thickness)}</td>
+      <td class="lp-price">${formatYen(g.latestPrice)}</td>
+      <td>${g.latestDate}</td>
+      <td>${g.latestVendor}</td>
+    </tr>`;
+
+    if (hasMultiple) {
+      html += `<tr id="lp-tree-${idx}" class="lp-tree-row" style="display:none;"><td></td><td colspan="8">
+        <div class="lp-tree-box">` +
+        g.entries.map(e => `
+            <div class="lp-tree-entry">
+              <span class="lp-tree-vendor">${e.vendor}</span>
+              <span class="lp-tree-price">${formatYen(e.price)}</span>
+              <span class="lp-tree-date">${e.date}</span>
+            </div>`).join('') +
+        `</div>
+      </td></tr>`;
+    }
+  });
+
+  html += '</tbody></table>';
+  container.innerHTML = html;
+}
+
+/**
+ * ツリー行の開閉トグル
+ */
+function toggleLatestPriceTree(idx) {
+  const row = document.getElementById('lp-tree-' + idx);
+  const btn = document.getElementById('lp-toggle-' + idx);
+  if (!row) return;
+  const show = row.style.display === 'none';
+  row.style.display = show ? 'table-row' : 'none';
+  if (btn) btn.innerText = (show ? '▾ ' : '▸ ') + btn.innerText.replace(/^[▸▾]\s*/, '');
+}
+</script>

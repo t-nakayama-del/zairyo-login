@@ -1,0 +1,44 @@
+<style>
+  /* 最新単価取得タブ専用スタイル（他タブには影響しないスコープ） */
+  #latestprice-list .lp-table th { font-size: 12.5px; white-space: nowrap; }
+  #latestprice-list .lp-group-row td { padding: 12px 10px; vertical-align: middle; font-size: 14px; color: #333; white-space: nowrap; }
+  #latestprice-list .lp-material { font-weight: bold; }
+  #latestprice-list .lp-price { font-weight: bold; color: #d9534f; }
+
+  #latestprice-list .lp-toggle-btn {
+    border: 1px solid #b7d4f5; background: #eaf3ff; color: #1565c0;
+    border-radius: 20px; padding: 3px 10px; font-size: 11.5px; font-weight: bold;
+    cursor: pointer; white-space: nowrap;
+  }
+  #latestprice-list .lp-toggle-btn:hover { background: #d9ebff; }
+
+  #latestprice-list .lp-tree-row td { padding: 0 10px 12px; border-bottom: 1px solid #eee; }
+  #latestprice-list .lp-tree-box {
+    background: #f8f9fa; border: 1px solid #e9ecef; border-left: 3px solid #b7d4f5;
+    border-radius: 6px; padding: 4px 14px;
+  }
+  #latestprice-list .lp-tree-entry {
+    display: flex; align-items: center; justify-content: space-between; gap: 20px;
+    padding: 8px 0; font-size: 13px;
+  }
+  #latestprice-list .lp-tree-entry + .lp-tree-entry { border-top: 1px solid #e9ecef; }
+  #latestprice-list .lp-tree-vendor { color: #495057; font-weight: bold; flex: 1; }
+  #latestprice-list .lp-tree-price { color: #d9534f; font-weight: bold; width: 110px; text-align: right; }
+  #latestprice-list .lp-tree-date { color: #999; width: 100px; text-align: right; }
+</style>
+
+<h3>最新単価取得（棚卸し用）</h3>
+<p style="color:#666; font-size:13px; margin-top:-8px; margin-bottom:15px;">
+  指定した期間内に受入登録された材料を、材質・径・長さ・公差・厚さが同一のものでまとめ、業者をまたいでその中で一番新しい入庫日の本単価を一覧表示します。<br>
+  ＋を押すと、そのグループに含まれる業者ごとの個別記録を確認できます。
+</p>
+
+<div class="price-search-bar" style="margin-bottom:15px; padding:15px; background:#f0f0f0; border-radius:8px; display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+  <label style="font-weight:bold; min-width:65px; text-align:left;">期間指定：</label>
+  <input type="date" id="lp-search-start" style="padding:8px; border-radius:4px; border:1px solid #ccc;">
+  <span>～</span>
+  <input type="date" id="lp-search-end" style="padding:8px; border-radius:4px; border:1px solid #ccc;">
+  <button id="lp-fetch-btn" onclick="fetchLatestPriceList()" class="btn-blue" style="padding:8px 20px; cursor:pointer; background:#28a745; color:white; border:none; border-radius:4px;">期間で取得</button>
+</div>
+
+<div id="latestprice-list"><p class="no-data">期間を指定して取得してください。</p></div>

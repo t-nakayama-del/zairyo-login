@@ -1,0 +1,824 @@
+/**
+ * 設定：操作したいスプレッドシートのID
+ */
+const SPREADSHEET_ID = '1GEvRhWk19BSmoyK4YSCW-oNwgR7VVPKdfc8s0F86-uc';
+
+function getTargetSheet(name) {
+  return SpreadsheetApp.openById(SPREADSHEET_ID).getSheetByName(name);
+}
+
+/**
+ * 在庫マスタ・ログ取得用
+ */
+function loadMasterList() {
+  const sheet = getTargetSheet("在庫マスタ");
+  if (!sheet) return [];
+  const data = sheet.getDataRange().getValues();
+  if (data.length <= 1) return [];
+  data.shift();
+  return data.map(row => createObj(row));
+}
+
+function getMaterialList() { return loadMasterList(); }
+
+/**
+ * 持ち出しログ取得
+ *
+ * 【修正履歴】
+ *   - 今回修正：金額登録(price_getDataByRange)と同様に、
+ *               startDate/endDateを指定すると出庫日（K列）で期間絞り込みできるよう変更。
+ *               両方未指定の場合は従来どおり全件を返す。
+ *
+ * @param {string} [startDate] - 期間開始日（"yyyy-MM-dd"）
+ * @param {string} [endDate]   - 期間終了日（"yyyy-MM-dd"）
+ */
+function getCheckoutLogs(startDate, endDate) {
+  try {
+    const sheet = getTargetSheet("持ち出しログ");
+    if (!sheet) return [];
+    const values = sheet.getDataRange().getValues();
+    if (values.length <= 1) return [];
+    values.shift();
+
+    const start = startDate ? new Date(startDate).getTime() : null;
+    const end   = endDate   ? new Date(endDate).getTime()   : null;
+
+    const filtered = (start && end) ? values.filter(row => {
+      const cellValue = row[10]; // K列：出庫日時
+      let rowTime = 0;
+      if (cellValue instanceof Date) {
+        rowTime = new Date(Utilities.formatDate(cellValue, "JST", "yyyy-MM-dd")).getTime();
+      } else {
+        const dStr = String(cellValue || "").substring(0, 10).replace(/\//g, '-');
+        rowTime = new Date(dStr).getTime();
+      }
+      return rowTime >= start && rowTime <= end;
+    }) : values;
+
+    return filtered.map(row => {
+      return row.map((cell, index) => {
+        if (cell === null || cell === undefined) return "";
+        // ※列ズレ修正: 旧index 11,12 → 新index 10,11
+        if ((index === 10 || index === 11) && cell instanceof Date) {
+          return Utilities.formatDate(cell, "JST", "yyyy/MM/dd");
+        }
+        return String(cell);
+      });
+    }).reverse();
+  } catch(e) { return []; }
+}
+
+function loadCheckoutLogs(startDate, endDate) { return getCheckoutLogs(startDate, endDate); }
+
+/**
+ * オブジェクト作成（共通：在庫マスタ用）
+ *
+ * 新列構成（D列削除後）:
+ *   row[0]=ID, row[1]=材質, row[2]=径,
+ *   row[3]=公差("0-0.04"形式), row[4]=長さ, row[5]=在庫数,
+ *   row[6]=ロットNo, row[7]=端材フラグ, row[8]=手配番号,
+ *   row[9]=持出状況, row[10]=最終出庫者
+ *
+ * 公差文字列のパース:
+ *   "0-0.04"   → toleranceMin="0",   toleranceMax="-0.04"
+ *   "-0.03-0.05" → toleranceMin="-0.03", toleranceMax="-0.05"
+ *   ルール: 末尾の "-数値" を MAX、残りを MIN とする
+ */
+function parseTolerance(tolStr) {
+  const s = String(tolStr || "").trim();
+  if (!s) return { min: "", max: "" };
+
+  // 末尾の "-数値" を切り出す（負の数値も含む）
+  const match = s.match(/^(.*?)(-[\d.]+)$/);
+  if (!match) return { min: s, max: "" };
+
+  return { min: match[1], max: match[2] };
+}
+
+function createObj(row) {
+  const isOffcutBool = String(row[7]) === "1";  // 旧row[8] → 新row[7]
+  const tol = parseTolerance(row[3]);            // 旧row[3]+row[4] → 新row[3]に統合
+
+  return {
+    id:           String(row[0] || ""),
+    material:     String(row[1] || ""),
+    diameter:     String(row[2] || "").replace("φ", ""),
+    tolerance:    String(row[3] || ""),           // 統合公差文字列（表示用）
+    toleranceMin: tol.min,                        // パース済みMIN（互換用）
+    toleranceMax: tol.max,                        // パース済みMAX（互換用）
+    length:       row[4] || 0,                    // 旧row[5] → 新row[4]
+    count:        isOffcutBool ? "" : (Number(row[5]) || 0), // 旧row[6] → 新row[5]
+    lot:          String(row[6] || ""),           // 旧row[7] → 新row[6]
+    isOffcut:     isOffcutBool ? "1" : "0",       // 旧row[8] → 新row[7]
+    jobNum:       String(row[8] || ""),           // 旧row[9] → 新row[8]
+    status:       String(row[9] || ""),           // 旧row[10] → 新row[9]
+    type:         isOffcutBool ? "端材" : "定尺",
+    userName:     String(row[10] || "")           // 旧row[11] → 新row[10]
+  };
+}
+
+/**
+ * 出庫・返却用ロジック
+ */
+function getInitialData() {
+  try {
+    const stockSheet = getTargetSheet("在庫マスタ");
+    const nameSheet  = getTargetSheet("名前マスタ");
+    const data = stockSheet.getDataRange().getValues();
+    data.shift();
+    // 旧row[10]="未", row[9]!="" → 新row[9]="未", row[8]!=""
+    const jobNumbers = [...new Set(
+      data.filter(row => String(row[9]) === "未" && String(row[8]) !== "")
+          .map(row => String(row[8]))
+    )].sort();
+    let nameList = [];
+    if (nameSheet) {
+      const nameData = nameSheet.getRange(1, 1, nameSheet.getLastRow(), 1).getValues();
+      nameList = nameData.map(row => row[0]).filter(n => n !== "" && n !== "名前");
+    }
+    return { jobNumbers: jobNumbers, names: nameList };
+  } catch (e) { return { jobNumbers: [], names: [] }; }
+}
+
+function getStockByJob(selectedJob) {
+  const data = getTargetSheet("在庫マスタ").getDataRange().getValues();
+  data.shift();
+  // 旧row[10] → 新row[9]
+  const activeRows = data.filter(row => String(row[9]) === "未");
+  // 旧row[9] → 新row[8]
+  const allocated = activeRows
+    .filter(row => String(row[8]) === String(selectedJob))
+    .map(row => createObj(row));
+
+  // スペックキー: 材質row[1], 径row[2], 公差row[3]（統合）
+  const targetSpecs = allocated.map(item => ({
+    mat: item.material,
+    dia: item.diameter,
+    tol: item.tolerance
+  }));
+
+  const free = activeRows.filter(row => {
+    if (String(row[8]) !== "") return false;  // 旧row[9] → 新row[8]
+    return targetSpecs.some(spec =>
+      String(row[1]) === spec.mat &&
+      String(row[2]).replace("φ", "") === spec.dia &&
+      String(row[3]) === spec.tol            // 公差を1列で比較
+    );
+  }).map(row => createObj(row));
+
+  return { allocated: allocated, free: free };
+}
+
+function execCheckOut(id, userName, outCount, jobNumber) {
+  const sheet = getTargetSheet("在庫マスタ");
+  const data  = sheet.getDataRange().getValues();
+  const now   = new Date();
+  const formattedDate = Utilities.formatDate(now, "JST", "yyyy/MM/dd");
+
+  for (let i = 1; i < data.length; i++) {
+    if (String(data[i][0]) === String(id)) {
+      const isOffcut = String(data[i][7]) === "1";  // 旧[8] → 新[7]
+
+      if (!isOffcut) {
+        // 旧row[6] → 新row[5]
+        const newCount = Math.max(0, (Number(data[i][5]) || 0) - Number(outCount));
+        sheet.getRange(i + 1, 6).setValue(newCount);  // F列
+      } else {
+        sheet.getRange(i + 1, 6).setValue("");         // F列
+      }
+
+      sheet.getRange(i + 1, 10).setValue("済");        // J列: 旧K → 新J(col10)
+      sheet.getRange(i + 1, 9).setValue(              // I列: 旧J → 新I(col9)
+        String(data[i][8] || "") || jobNumber         // 旧[9] → 新[8]
+      );
+      sheet.getRange(i + 1, 11).setValue(userName);   // K列: 旧L → 新K(col11)
+
+      // 持ち出しログ（D列削除後: 公差が1列に）
+      getTargetSheet("持ち出しログ").appendRow([
+        data[i][0],                                   // A: ID
+        data[i][1],                                   // B: 材質
+        String(data[i][2]).replace("φ", ""),          // C: 径
+        data[i][3],                                   // D: 公差（統合）
+        data[i][4],                                   // E: 長さ
+        isOffcut ? "" : outCount,                     // F: 本数
+        data[i][6],                                   // G: ロットNo
+        data[i][7],                                   // H: 端材フラグ
+        (String(data[i][8] || "") || jobNumber),      // I: 手配番号
+        userName,                                     // J: 名前
+        formattedDate,                                // K: 出庫日時
+        ""                                            // L: 返却日時
+      ]);
+      return "完了";
+    }
+  }
+}
+
+function getReturnInitialData() {
+  const data = getTargetSheet("在庫マスタ").getDataRange().getValues();
+  data.shift();
+  // 旧row[10]="済", row[9]!="" → 新row[9]="済", row[8]!=""
+  const completedJobs = [...new Set(
+    data.filter(row => String(row[9]) === "済" && String(row[8]) !== "")
+        .map(row => String(row[8]))
+  )].sort();
+  return { jobNumbers: completedJobs };
+}
+
+/**
+ * 返却画面用：現在出庫中（未返却）の担当者名一覧を取得
+ *
+ * 持ち出しログの列構成（D列削除後）:
+ *   col[0]=ID, col[1]=材質, col[2]=径, col[3]=公差,
+ *   col[4]=長さ, col[5]=本数, col[6]=ロットNo, col[7]=端材フラグ,
+ *   col[8]=手配番号, col[9]=担当者, col[10]=出庫日時, col[11]=返却日時
+ *
+ * 返却日時（col[11]）が空 → 未返却 → 担当者名を収集対象とする
+ */
+function getReturnNameList() {
+  const logSheet = getTargetSheet("持ち出しログ");
+  if (!logSheet) return { names: [] };
+
+  const logData = logSheet.getDataRange().getValues();
+  if (logData.length <= 1) return { names: [] };
+  logData.shift(); // ヘッダー行を除去
+
+  const names = [...new Set(
+    logData
+      .filter(row =>
+        String(row[11] || "") === "" &&  // 返却日時が空（未返却）
+        String(row[9]  || "") !== ""     // 担当者名が存在する
+      )
+      .map(row => String(row[9]))
+  )].sort();
+
+  return { names };
+}
+
+/**
+ * 返却画面用：担当者名で出庫中の材料を取得
+ *
+ * getCompletedStockByJob() の名前版。
+ * 持ち出しログから指定担当者の未返却ログを抽出し、
+ * 在庫マスタと突合してオブジェクト配列を返す。
+ *
+ * ※ obj.jobNum に手配番号をセットすることで、
+ *    返却カード上に手配番号を表示できる。
+ *
+ * @param {string} userName - 検索する担当者名
+ * @returns {Array} createObj() ベースのオブジェクト配列
+ */
+function getCompletedStockByName(userName) {
+  const masterSheet = getTargetSheet("在庫マスタ");
+  const logSheet    = getTargetSheet("持ち出しログ");
+
+  const masterData = masterSheet.getDataRange().getValues();
+  const logData    = logSheet.getDataRange().getValues();
+
+  masterData.shift();
+  logData.shift();
+
+  // 指定担当者の未返却ログのみ抽出
+  // col[9]=担当者, col[11]=返却日時（空=未返却）
+  const referenceLogs = logData.filter(l =>
+    String(l[9])       === String(userName) &&
+    String(l[11] || "") === ""
+  );
+  if (referenceLogs.length === 0) return [];
+
+  return referenceLogs.map(log => {
+    const id        = String(log[0]);
+    const masterRow = masterData.find(m => String(m[0]) === id);
+    if (!masterRow) return null;
+
+    const obj    = createObj(masterRow);
+    obj.count    = Number(log[5]) || 0;  // ログの本数（出庫時の数量）
+    obj.userName = String(log[9] || ""); // 担当者名
+    obj.jobNum   = String(log[8] || ""); // 手配番号（カード表示用）
+    return obj;
+  }).filter(item => item !== null);
+}
+
+/**
+ * 担当者名で現在出庫中の手配番号一覧を取得（出庫画面の情報表示用）
+ * 持ち出しログのIDを突き合わせ、返却済みを除外して手配番号を返す
+ *   col[0]=ID, col[8]=手配番号, col[9]=担当者, col[10]=出庫日, col[11]=返却日
+ */
+function getCheckedOutJobsByName(name) {
+  const logSheet = getTargetSheet("持ち出しログ");
+  if (!logSheet) return [];
+  const logData = logSheet.getDataRange().getValues();
+  logData.shift();
+
+  // 返却済みID（返却日時が記録されている行のID）
+  const returnedIds = new Set(
+    logData
+      .filter(row => String(row[11] || "").trim() !== "")
+      .map(row => String(row[0]))
+  );
+
+  // 担当者一致・出庫日あり・返却日なし の出庫行から、未返却のものだけ抽出
+  const jobs = [...new Set(
+    logData
+      .filter(row =>
+        String(row[9]) === name &&
+        String(row[10] || "").trim() !== "" &&
+        String(row[11] || "").trim() === "" &&
+        !returnedIds.has(String(row[0]))
+      )
+      .map(row => String(row[8] || "").trim())
+      .filter(j => j !== "")
+  )];
+
+  return jobs;
+}
+
+/**
+ * 返却対象データ取得
+ */
+function getCompletedStockByJob(jobNum) {
+  const masterSheet = getTargetSheet("在庫マスタ");
+  const logSheet    = getTargetSheet("持ち出しログ");
+
+  const masterData = masterSheet.getDataRange().getValues();
+  const logData    = logSheet.getDataRange().getValues();
+
+  masterData.shift();
+  logData.shift();
+
+  // 持ち出しログ: 旧col9=手配番号→新col8, 旧col12=返却日時→新col11
+  const referenceLogs = logData.filter(l =>
+    String(l[8]) === String(jobNum) && String(l[11] || "") === ""
+  );
+  if (referenceLogs.length === 0) return [];
+
+  return referenceLogs.map(log => {
+    const id        = String(log[0]);
+    const masterRow = masterData.find(m => String(m[0]) === id);
+    if (!masterRow) return null;
+
+    const obj   = createObj(masterRow);
+    obj.count   = Number(log[5]) || 0;    // 旧log[6] → 新log[5]
+    obj.userName = String(log[9] || ""); // 旧log[10] → 新log[9]
+    return obj;
+  }).filter(item => item !== null);
+}
+
+/**
+ * 返却実行
+ */
+function execReturnToStock(items, jobNumber) {
+  const sheet    = getTargetSheet("在庫マスタ");
+  const logSheet = getTargetSheet("持ち出しログ");
+  const now      = new Date();
+  const formattedNow = Utilities.formatDate(now, "JST", "yyyy/MM/dd");
+
+  const grouped = {};
+  items.forEach(item => {
+    if (!grouped[item.id]) grouped[item.id] = [];
+    grouped[item.id].push(item);
+  });
+
+  Object.keys(grouped).forEach(id => {
+    const group        = grouped[id];
+    const offcutItem   = group.find(i => i.isReturnOffcut === true);
+    const standardItem = group.find(i => i.isReturnOffcut === false);
+
+    const data = sheet.getDataRange().getValues();
+    let targetRowIndex = -1;
+    let targetRow      = null;
+
+    for (let i = 1; i < data.length; i++) {
+      if (String(data[i][0]) === String(id)) {
+        targetRowIndex = i;
+        targetRow      = data[i];
+        break;
+      }
+    }
+    if (targetRowIndex === -1 || !targetRow) return;
+
+    // 列インデックス（新）:
+    //   [5]=在庫数(F), [7]=端材(H), [8]=手配番号(I), [9]=ステータス(J), [10]=担当者(K)
+
+    // --- ケース1：定尺のみ ---
+    if (standardItem && !offcutItem) {
+      const currentCount = Number(targetRow[5]) || 0;  // 旧[6] → 新[5]
+      sheet.getRange(targetRowIndex + 1, 6).setValue(currentCount + Number(standardItem.returnCount));
+      sheet.getRange(targetRowIndex + 1, 8).setValue("");   // H: 端材フラグクリア
+      sheet.getRange(targetRowIndex + 1, 9).setValue("");   // I: 手配番号クリア
+      sheet.getRange(targetRowIndex + 1, 10).setValue("未"); // J: ステータス
+
+      logSheet.appendRow([
+        targetRow[0], targetRow[1], String(targetRow[2]).replace("φ", ""),
+        targetRow[3],                          // D: 公差（統合）
+        targetRow[4],                          // E: 長さ
+        standardItem.returnCount,             // F: 本数
+        targetRow[6],                          // G: ロットNo
+        "",                                    // H: 端材フラグ
+        group[0].jobNum || jobNumber,            // I: 手配番号（担当者名検索時はitem.jobNumを優先）
+        targetRow[10] || "不明",               // J: 名前（旧[11]→新[10]）
+        "",                                    // K: 出庫日時
+        formattedNow                           // L: 返却日時
+      ]);
+
+    // --- ケース2：端材のみ ---
+    } else if (offcutItem && !standardItem) {
+      sheet.getRange(targetRowIndex + 1, 5).setValue(Number(offcutItem.returnLength)); // E: 長さ
+      sheet.getRange(targetRowIndex + 1, 6).setValue("");   // F: 在庫数
+      sheet.getRange(targetRowIndex + 1, 8).setValue("1");  // H: 端材フラグ
+      sheet.getRange(targetRowIndex + 1, 9).setValue("");   // I: 手配番号
+      sheet.getRange(targetRowIndex + 1, 10).setValue("未"); // J: ステータス
+
+      logSheet.appendRow([
+        targetRow[0], targetRow[1], String(targetRow[2]).replace("φ", ""),
+        targetRow[3],                          // D: 公差（統合）
+        offcutItem.returnLength,               // E: 長さ
+        "",                                    // F: 本数（端材は空）
+        targetRow[6],                          // G: ロットNo
+        "1",                                   // H: 端材フラグ
+        group[0].jobNum || jobNumber,            // I: 手配番号（担当者名検索時はitem.jobNumを優先）
+        targetRow[10] || "不明",               // J: 名前
+        "",                                    // K: 出庫日時
+        formattedNow                           // L: 返却日時
+      ]);
+
+    // --- ケース3：定尺＋端材 ---
+    } else if (standardItem && offcutItem) {
+      const currentCount = Number(targetRow[5]) || 0;  // 旧[6] → 新[5]
+      sheet.getRange(targetRowIndex + 1, 6).setValue(currentCount + Number(standardItem.returnCount));
+      sheet.getRange(targetRowIndex + 1, 8).setValue("");   // H: 端材フラグ
+      sheet.getRange(targetRowIndex + 1, 9).setValue("");   // I: 手配番号
+      sheet.getRange(targetRowIndex + 1, 10).setValue("未"); // J: ステータス
+
+      logSheet.appendRow([
+        targetRow[0], targetRow[1], String(targetRow[2]).replace("φ", ""),
+        targetRow[3], targetRow[4], standardItem.returnCount,
+        targetRow[6], "", group[0].jobNum || jobNumber, targetRow[10] || "不明", "", formattedNow
+      ]);
+
+      // 在庫マスタ（新規行：端材分）
+      const newId = generateRandomID();
+      sheet.appendRow([
+        newId,
+        targetRow[1],                          // B: 材質
+        targetRow[2],                          // C: 径
+        targetRow[3],                          // D: 公差（統合）
+        Number(offcutItem.returnLength),       // E: 長さ
+        "",                                    // F: 在庫数（端材は空）
+        targetRow[6],                          // G: ロットNo
+        "1",                                   // H: 端材フラグ
+        "",                                    // I: 手配番号
+        "未",                                  // J: ステータス
+        targetRow[10] || ""                    // K: 担当者
+      ]);
+
+      logSheet.appendRow([
+        newId, targetRow[1], String(targetRow[2]).replace("φ", ""),
+        targetRow[3], offcutItem.returnLength, "",
+        targetRow[6], "1", group[0].jobNum || jobNumber, targetRow[10] || "不明", "", formattedNow
+      ]);
+    }
+  });
+
+  return "返却処理が完了しました。";
+}
+
+/**
+ * ランダムID生成
+ */
+function generateRandomID() {
+  const charSet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
+  let id = '';
+  for (let i = 0; i < 12; i++) {
+    id += charSet.charAt(Math.floor(Math.random() * charSet.length));
+  }
+  return id;
+}
+
+/**
+ * 金額登録用：日付指定でデータを取得
+ *
+ * 材料マスタ新列構成（D列削除後）:
+ *   A=ID, B=入庫日, C=受入業者, D=材質, E=径, F=公差, G=長さ,
+ *   H=受入数, I=単価単位, J=単価, K=総額, L=ロットNo, M=ミルシート, N=完了フラグ
+ */
+function price_getDataByDate(targetDate) {
+  const sheet = getTargetSheet("材料マスタ");
+  if (!sheet) return [];
+  const values = sheet.getDataRange().getValues();
+  if (values.length <= 1) return [];
+
+  const searchDate = String(targetDate).trim();
+
+  return values.slice(1).filter(row => {
+    if (String(row[13]).trim() !== "受入") return false;  // 旧row[14] → 新row[13]
+
+    let cellValue  = row[1];
+    let rowDateStr = "";
+
+    if (cellValue instanceof Date) {
+      rowDateStr = Utilities.formatDate(cellValue, "JST", "yyyy-MM-dd");
+    } else {
+      rowDateStr = String(cellValue || "").substring(0, 10).replace(/\//g, '-');
+    }
+
+    return rowDateStr === searchDate;
+  }).map(row => createInboundObj(row));
+}
+
+function price_getDataByRange(startDate, endDate) {
+  const sheet = getTargetSheet("材料マスタ");
+  if (!sheet) return [];
+  const values = sheet.getDataRange().getValues();
+  if (values.length <= 1) return [];
+
+  const start = startDate ? new Date(startDate).getTime() : null;
+  const end   = endDate   ? new Date(endDate).getTime()   : null;
+
+  return values.slice(1).filter(row => {
+    if (String(row[13]).trim() !== "受入") return false;  // 旧row[14] → 新row[13]
+    if (!start || !end) return true;
+
+    let cellValue = row[1];
+    let rowTime   = 0;
+    if (cellValue instanceof Date) {
+      rowTime = new Date(Utilities.formatDate(cellValue, "JST", "yyyy-MM-dd")).getTime();
+    } else {
+      const dStr = String(cellValue || "").substring(0, 10).replace(/\//g, '-');
+      rowTime = new Date(dStr).getTime();
+    }
+
+    return rowTime >= start && rowTime <= end;
+  }).map(row => createInboundObj(row));
+}
+
+/**
+ * 金額登録画面への表示用オブジェクト作成（材料マスタ用）
+ */
+function createInboundObj(row) {
+  const s = (v) => (v === 0 || v) ? String(v) : "";
+  let dateDisp = "";
+
+  if (row[1] instanceof Date) {
+    dateDisp = Utilities.formatDate(row[1], "JST", "yyyy/MM/dd HH:mm");
+  } else {
+    dateDisp = s(row[1]).replace(/-/g, '/');
+  }
+
+  return {
+    id:       s(row[0]),
+    date:     dateDisp,
+    vendor:   s(row[2]),
+    material: s(row[3]),
+    diameter: s(row[4]),
+    tolerance: s(row[5]),                // 旧tolMin+tolMax → 新tolerance（統合）
+    length:   s(row[6]),                 // 旧row[7] → 新row[6]
+    count:    s(row[7]),                 // 旧row[8] → 新row[7]
+    unit:     s(row[8]),                 // 旧row[9] → 新row[8]
+    lot:      s(row[11]),                // 旧row[11] → 新row[11] ※変わらず
+    status:   s(row[13])                 // 旧row[14] → 新row[13]
+  };
+}
+
+/**
+ * 金額登録用：単価・総額・単位を更新して「完了」にする
+ */
+function price_updateAmount(data) {
+  const sheet  = getTargetSheet("材料マスタ");
+  const values = sheet.getDataRange().getValues();
+  for (let i = 1; i < values.length; i++) {
+    if (String(values[i][0]) === String(data.id)) {
+      sheet.getRange(i + 1, 9).setValue(data.unitType);   // I列: 旧col10 → 新col9
+      sheet.getRange(i + 1, 10).setValue(data.unitPrice); // J列: 旧col11 → 新col10
+      sheet.getRange(i + 1, 11).setValue(data.totalPrice);// K列: 旧col12 → 新col11
+      sheet.getRange(i + 1, 14).setValue("完了");          // N列: 旧col15 → 新col14
+      return { success: true, msg: "金額を登録し、完了しました。" };
+    }
+  }
+  return { success: false, msg: "対象データが見つかりません。" };
+}
+
+function doGet() {
+  return HtmlService.createTemplateFromFile('index')
+    .evaluate()
+    .setTitle('材料管理システム')
+    .addMetaTag('viewport', 'width=device-width, initial-scale=1');
+}
+
+function include(filename) {
+  return HtmlService.createHtmlOutputFromFile(filename).getContent();
+}
+
+// =========================================================
+// execDirectCheckOut
+// =========================================================
+
+/**
+ * 直接出庫（手配番号なし）：フリー在庫から手配番号を付与せずに出庫する。
+ * 残数0になった場合（または端材）は行を削除する。
+ * 持ち出しログに記録する（手配番号・担当者は空欄）。
+ */
+function execDirectCheckOut(params) {
+  const { id, outCount } = params;
+  const sheet    = getTargetSheet("在庫マスタ");
+  const logSheet = getTargetSheet("持ち出しログ");
+  if (!sheet)    throw new Error("在庫マスタシートが見つかりません。");
+  if (!logSheet) throw new Error("持ち出しログシートが見つかりません。");
+
+  const data     = sheet.getDataRange().getValues();
+  const rowIndex = data.findIndex(row => String(row[0]) === String(id));
+  if (rowIndex === -1) throw new Error("対象の在庫が見つかりません。");
+
+  const row      = data[rowIndex];
+  const isOffcut = String(row[7]) === "1";
+  const count    = isOffcut ? 1 : Number(outCount);
+
+  if (!isOffcut) {
+    const currentStock = Number(row[5]) || 0;
+    if (count < 1 || count > currentStock) {
+      throw new Error(`数量が不正です（在庫:${currentStock}本、指定:${count}本）`);
+    }
+  }
+
+  // 持ち出しログに記録
+  logSheet.appendRow([
+    generateRandomID(),
+    row[1],                          // B: 材質
+    String(row[2]).replace("φ", ""), // C: 径
+    row[3],                          // D: 公差（統合）
+    row[4],                          // E: 長さ
+    isOffcut ? "" : count,           // F: 本数
+    row[6],                          // G: ロットNo
+    row[7],                          // H: 端材フラグ
+    "",                              // I: 手配番号（なし）
+    "",                              // J: 担当者（なし）
+    Utilities.formatDate(new Date(), "JST", "yyyy/MM/dd"),
+    ""                               // L: 返却日時
+  ]);
+
+  // 在庫マスタ更新：端材 or 残数0 → 行削除、残数あり → F列更新
+  if (isOffcut) {
+    sheet.deleteRow(rowIndex + 1);
+  } else {
+    const remaining = (Number(row[5]) || 0) - count;
+    if (remaining <= 0) {
+      sheet.deleteRow(rowIndex + 1);
+    } else {
+      sheet.getRange(rowIndex + 1, 6).setValue(remaining);
+    }
+  }
+
+  return {
+    success: true,
+    msg: `直接出庫完了: ${row[1]} φ${String(row[2]).replace("φ","")} ${isOffcut ? "端材" : count + "本"}を出庫しました。`
+  };
+}
+
+// execConsumed
+// =========================================================
+
+/**
+ * 使い切り処理：材料を全て消費した場合に呼び出す。
+ * 在庫マスタから該当行を削除し、持ち出しログの返却日時に「使い切り」を記録する。
+ */
+function execConsumed(items, jobNumber) {
+  const sheet    = getTargetSheet("在庫マスタ");
+  const logSheet = getTargetSheet("持ち出しログ");
+  if (!sheet)    throw new Error("在庫マスタシートが見つかりません。");
+  if (!logSheet) throw new Error("持ち出しログシートが見つかりません。");
+
+  items.forEach(item => {
+    const id = String(item.id);
+
+    // 在庫マスタから削除（削除するたびに行番号が変わるため毎回取得）
+    const masterData = sheet.getDataRange().getValues();
+    const rowIndex   = masterData.findIndex(row => String(row[0]) === id);
+    if (rowIndex !== -1) {
+      sheet.deleteRow(rowIndex + 1);
+    }
+
+    // 持ち出しログ：IDが一致かつ返却日時が空の最新行に「使い切り」を記録
+    const logData = logSheet.getDataRange().getValues();
+    for (let i = logData.length - 1; i >= 0; i--) {
+      if (String(logData[i][0]) === id && !logData[i][11]) {
+        logSheet.getRange(i + 1, 12).setValue("使い切り");
+        break;
+      }
+    }
+  });
+
+  return { success: true };
+}
+
+// allocateExistingStock / allocateBulkStock
+// =========================================================
+
+/**
+ * 単体手配：フリー在庫1行に手配番号を付与
+ */
+function allocateExistingStock(params) {
+  const { id, allocateCount, jobNum } = params;
+  const sheet = getTargetSheet("在庫マスタ");
+  if (!sheet) throw new Error("在庫マスタシートが見つかりません。");
+
+  const data     = sheet.getDataRange().getValues();
+  const rowIndex = data.findIndex(row => String(row[0]) === String(id));
+  if (rowIndex === -1) throw new Error("対象の在庫が見つかりません。");
+
+  const row           = data[rowIndex];
+  const isOffcut      = String(row[7]) === "1";        // 旧[8] → 新[7]
+  const currentJobNum = String(row[8] || "").trim();   // 旧[9] → 新[8]
+
+  if (currentJobNum !== "") {
+    throw new Error("この材料は既に手配済みです。フリー在庫のみ選択可能です。");
+  }
+
+  // 端材の場合
+  if (isOffcut) {
+    sheet.getRange(rowIndex + 1, 9).setValue(jobNum);  // I列: 旧col10 → 新col9
+    return {
+      success: true,
+      msg: `手配完了（端材）: ${row[1]} φ${String(row[2]).replace("φ","")}\n[${jobNum}] に割り当てました。`
+    };
+  }
+
+  // 定尺の場合
+  const currentStock = Number(row[5]) || 0;  // 旧[6] → 新[5]
+  const count        = Number(allocateCount);
+
+  if (count < 1 || count > currentStock) {
+    throw new Error(`数量が不正です（在庫:${currentStock}本、指定:${count}本）`);
+  }
+
+  const remaining = currentStock - count;
+  sheet.getRange(rowIndex + 1, 6).setValue(remaining);  // F列（0になっても削除しない。返却の可能性があるため）
+
+  const newId = "AL" + Math.random().toString(36).substring(2, 11).toUpperCase();
+  sheet.appendRow([
+    newId,
+    row[1],   // B: 材質
+    row[2],   // C: 径
+    row[3],   // D: 公差（統合）
+    row[4],   // E: 長さ
+    count,    // F: 手配数量
+    row[6],   // G: ロットNo
+    "",       // H: 端材フラグ（定尺なので空）
+    jobNum,   // I: 手配番号
+    "未",     // J: ステータス
+    ""        // K: 担当者
+  ]);
+
+  return {
+    success: true,
+    msg: `手配完了: ${row[1]} φ${String(row[2]).replace("φ","")}\n${count}本を [${jobNum}] に割り当てました。`
+  };
+}
+
+/**
+ * 一括手配：複数行（定尺・端材混在可）に同一手配番号を付与
+ */
+function allocateBulkStock(params) {
+  const { items, jobNum } = params;
+  const sheet = getTargetSheet("在庫マスタ");
+  if (!sheet) throw new Error("在庫マスタシートが見つかりません。");
+
+  const messages = [];
+
+  items.forEach(item => {
+    const data     = sheet.getDataRange().getValues();
+    const rowIndex = data.findIndex(r => String(r[0]) === String(item.id));
+    if (rowIndex === -1) { messages.push(`ID:${item.id} が見つかりません`); return; }
+
+    const row      = data[rowIndex];
+    const isOffcut = String(row[7]) === "1";  // 旧[8] → 新[7]
+    const mat      = row[1];
+    const dia      = String(row[2]).replace("φ", "");
+
+    // 端材
+    if (isOffcut) {
+      sheet.getRange(rowIndex + 1, 9).setValue(jobNum);  // I列
+      messages.push(`端材 ${mat} φ${dia} → [${jobNum}]`);
+      return;
+    }
+
+    // 定尺
+    const currentStock = Number(row[5]) || 0;  // 旧[6] → 新[5]
+    const count        = Number(item.allocateCount);
+
+    if (count < 1 || count > currentStock) {
+      messages.push(`${mat} φ${dia}: 数量エラー（在庫${currentStock}本、指定${count}本）`);
+      return;
+    }
+
+    const remaining = currentStock - count;
+    sheet.getRange(rowIndex + 1, 6).setValue(remaining);  // F列（0になっても削除しない。返却の可能性があるため）
+
+    const newId = "AL" + Math.random().toString(36).substring(2, 11).toUpperCase();
+    sheet.appendRow([
+      newId, row[1], row[2], row[3], row[4],
+      count, row[6], "", jobNum, "未", ""
+    ]);
+    messages.push(`定尺 ${mat} φ${dia} ${count}本 → [${jobNum}]`);
+  });
+
+  return { success: true, msg: "一括手配完了:\n" + messages.join("\n") };
+}

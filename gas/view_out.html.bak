@@ -1,0 +1,47 @@
+<div class="guide-container" style="display: flex; align-items: center; justify-content: flex-start; gap: 20px; padding: 12px 15px; background: #f8f9fa; border-radius: 8px; border: 1px solid #e0e4e8; margin-bottom: 20px;">
+  <div class="step" style="display: flex; align-items: center; font-size: 14px; font-weight: bold; color: #555;">
+    <span style="display: inline-block; width: 22px; height: 22px; line-height: 22px; text-align: center; background: #007bff; color: white; border-radius: 50%; margin-right: 8px; font-size: 12px;">1</span>
+    手配番号を選択
+  </div>
+  
+  <div class="step-arrow" style="color: #ccc; font-weight: bold;">&gt;</div>
+  
+  <div class="step" style="display: flex; align-items: center; font-size: 14px; font-weight: bold; color: #555;">
+    <span style="display: inline-block; width: 22px; height: 22px; line-height: 22px; text-align: center; background: #007bff; color: white; border-radius: 50%; margin-right: 8px; font-size: 12px;">2</span>
+    担当者を選択
+  </div>
+  
+  <div class="step-arrow" style="color: #ccc; font-weight: bold;">&gt;</div>
+  
+  <div class="step" style="display: flex; align-items: center; font-size: 14px; font-weight: bold; color: #555;">
+    <span style="display: inline-block; width: 22px; height: 22px; line-height: 22px; text-align: center; background: #007bff; color: white; border-radius: 50%; margin-right: 8px; font-size: 12px;">3</span>
+    材料にチェックし出庫
+  </div>
+</div>
+
+<div class="controls">
+  <div>
+    <label>手配番号:</label>
+    <select id="job-select" onchange="onJobChange()">
+      <option value="">選択してください</option>
+    </select>
+  </div>
+  <div>
+    <label>担当者:</label>
+    <select id="name-select" onchange="toggleCheckoutButton()">
+      <option value="">選択してください</option>
+    </select>
+  </div>
+</div>
+
+<div id="out-tables-area">
+  <h4>【専用在庫】手配番号に紐づく材料</h4>
+  <div id="allocated-list" class="table-container">手配番号を選んでください</div>
+
+  <h4>【フリー在庫】材質・径が同じ材料</h4>
+  <div id="free-list" class="table-container">手配番号を選んでください</div>
+</div>
+
+<div class="action-area">
+  <button id="btn-exec-checkout" class="btn-main" disabled onclick="runCheckOut()">出庫を実行する</button>
+</div>

@@ -1,0 +1,318 @@
+<script>
+/**
+* ミルシート登録：行ごとの会社名を保持（保存時のサーバー呼び出しに使用）
+*/
+let millSheetItemMeta = {};
+
+/**
+* ミルシート登録：「＋追加」で積んだロットNoの候補一覧（まとめて抽出する対象）
+*/
+let millSheetLotTags = [];
+
+/**
+* タブ読み込み時の処理：ロットNo入力欄・タグ一覧・結果一覧をすべてクリアする
+*/
+function loadMillSheetPage() {
+ const lotInput = document.getElementById('millsheet-search-lot');
+ if (lotInput) lotInput.value = '';
+
+ millSheetLotTags = [];
+ renderMillSheetLotTags();
+
+ const container = document.getElementById('millsheet-table-container');
+ if (container) container.innerHTML = '<p class="no-data">ロットNoを指定して抽出してください。</p>';
+}
+
+/**
+* 入力欄のロットNoを候補一覧（タグ）に追加する。空欄・重複は無視する。
+*/
+function addMillSheetLotTag() {
+ const input = document.getElementById('millsheet-search-lot');
+ if (!input) return;
+ const v = input.value.trim();
+ if (!v) return;
+ if (!millSheetLotTags.includes(v)) millSheetLotTags.push(v);
+ input.value = '';
+ input.focus();
+ renderMillSheetLotTags();
+}
+
+/**
+* 候補一覧（タグ）から指定のロットNoを取り除く。
+*/
+function removeMillSheetLotTag(lot) {
+ millSheetLotTags = millSheetLotTags.filter(l => l !== lot);
+ renderMillSheetLotTags();
+}
+
+/**
+* 候補一覧（タグ）の表示を更新し、「まとめて抽出」ボタンの活性状態も合わせて切り替える。
+*/
+function renderMillSheetLotTags() {
+ const container = document.getElementById('millsheet-lot-tags');
+ const fetchBtn  = document.getElementById('btn-millsheet-fetch-lot');
+ if (!container) return;
+
+ if (millSheetLotTags.length === 0) {
+   container.innerHTML = '<span class="no-data" style="margin:0;">追加したロットNoがここに表示されます。</span>';
+ } else {
+   container.innerHTML = millSheetLotTags.map(lot => `
+     <span style="display:flex; align-items:center; gap:6px; background:rgba(0,0,0,0.3); border:1px solid rgba(201,169,110,0.4); border-radius:999px; padding:5px 6px 5px 12px; font-size:13px; color:#e8e4d8;">
+       ${lot}
+       <button onclick="removeMillSheetLotTag('${lot}')" style="border:none; background:rgba(255,255,255,0.15); color:#e8e4d8; border-radius:999px; width:18px; height:18px; font-size:11px; line-height:1; cursor:pointer;">×</button>
+     </span>
+   `).join('');
+ }
+
+ if (fetchBtn) {
+   const canFetch = millSheetLotTags.length > 0;
+   fetchBtn.disabled = !canFetch;
+   fetchBtn.style.background = canFetch ? '#007bff' : '#ced4da';
+   fetchBtn.style.color      = canFetch ? 'white'    : '#adb5bd';
+   fetchBtn.style.cursor     = canFetch ? 'pointer'  : 'not-allowed';
+ }
+}
+
+/**
+* ロットNo入力欄：全角英数字を半角に変換し、英数字以外の文字を除去する
+*/
+function handleLotNoInput() {
+ const input = document.getElementById('millsheet-search-lot');
+ if (!input) return;
+ let v = input.value;
+ v = v.replace(/[０-９Ａ-Ｚａ-ｚ]/g, s => String.fromCharCode(s.charCodeAt(0) - 0xFEE0));
+ v = v.replace(/[^0-9A-Za-z]/g, '');
+ input.value = v;
+}
+
+/**
+* 候補一覧（タグ）に積んだロットNoをまとめて、会社を問わず全社横断で抽出する。
+* 抽出が完了したら（成功・失敗にかかわらず再検索できるよう）タグ一覧はクリアする。
+*/
+function fetchMillSheetByLots() {
+ const lots = millSheetLotTags.slice();
+ const container = document.getElementById('millsheet-table-container');
+
+ if (lots.length === 0) { alert('ロットNoを追加してください。'); return; }
+
+ container.innerHTML = '<p class="no-data">データを取得中...</p>';
+
+ millSheetLotTags = [];
+ renderMillSheetLotTags();
+
+ google.script.run
+   .withSuccessHandler(renderMillSheetTable)
+   .withFailureHandler(err => {
+     container.innerHTML = '<p style="color:red;">エラー: ' + err + '</p>';
+   })
+   .millsheet_getByLot(lots);
+}
+
+/**
+* ミルシート登録：抽出結果を一覧表示する。
+* 登録済みのミルシート番号があれば入力欄にそのまま表示する。入力欄は最初から編集可能
+* （チェックボックスは「一括登録」で対象にする行を選ぶためだけのもので、編集可否とは連動しない）。
+*/
+function renderMillSheetTable(data) {
+ const container = document.getElementById('millsheet-table-container');
+ if (!data || data.length === 0) {
+   container.innerHTML = '<p class="no-data">指定したロットNoのデータはありません。</p>';
+   return;
+ }
+
+ millSheetItemMeta = {};
+ data.forEach(item => {
+   millSheetItemMeta[item.id] = { vendor: item.vendor, millSheet: item.millSheet || '' };
+ });
+
+ let html = `
+   <div class="price-action-bar" style="display:flex; gap:10px; margin-bottom:12px; align-items:center;">
+     <button class="btn-outline" onclick="millSheetBulkToggleChecks()" style="padding:8px 16px; border:1px solid #007bff; background:white; color:#007bff; border-radius:6px; cursor:pointer; font-weight:bold;">一括選択 / 解除</button>
+     <button id="btn-millsheet-bulk-submit" disabled onclick="executeBulkMillSheet()" style="padding:8px 16px; border:none; border-radius:6px; background:#ced4da; color:#adb5bd; font-weight:bold; cursor:not-allowed;">選択分を一括登録</button>
+   </div>
+ `;
+
+ html += '<table class="price-table"><thead><tr>' +
+   '<th class="col-check">選択</th>' +
+   '<th class="col-vendor">仕入先/業者</th>' +
+   '<th class="col-mat">材質</th>' +
+   '<th class="col-dia">径</th>' +
+   '<th class="col-tol">公差 (MIN／MAX)</th>' +
+   '<th class="col-count">数量</th>' +
+   '<th>ロットNo</th>' +
+   '<th>ミルシート番号</th>' +
+   '<th class="col-action">処理</th>' +
+   '</tr></thead><tbody>';
+
+ data.forEach(item => {
+   const tolStr = item.tolerance || "";
+   let tMin = "", tMax = "";
+   if (tolStr) {
+     const m = tolStr.match(/^(.*?)(-[\d.]+)$/);
+     if (m) { tMin = m[1] || "0"; tMax = m[2]; }
+     else   { tMin = tolStr; }
+   }
+
+   html += `<tr id="ms_row_${item.id}">` +
+     `<td><input type="checkbox" class="millsheet-check" value="${item.id}" onchange="millSheetToggleBulkButton()"></td>` +
+     `<td class="col-vendor">${item.vendor}</td>` +
+     `<td style="font-weight:bold;">${item.material}</td>` +
+     `<td style="text-align:center;">${item.diameter}</td>` +
+     `<td style="text-align:center;">${tMin} ／ ${tMax}</td>` +
+     `<td style="font-weight:bold; text-align:center;">${item.count}</td>` +
+     `<td style="text-align:center;">${item.lot || ''}</td>` +
+     `<td>
+        <input type="text" class="price-input" id="millsheet_${item.id}" value="${item.millSheet || ''}"
+               style="width:100%; text-align:left;"
+               oninput="handleMillSheetInput('${item.id}')">
+      </td>` +
+     `<td>
+        <button class="btn-save ${item.millSheet ? 'active' : ''}" id="btn_ms_save_${item.id}" ${item.millSheet ? '' : 'disabled'} onclick="submitMillSheet('${item.id}')">登録</button>
+      </td>` +
+     `</tr>`;
+ });
+
+ html += '</tbody></table>';
+ container.innerHTML = html;
+}
+
+/**
+* ミルシート番号入力：全ての文字を入力可能とする（記号・漢字等も制限しない）。
+* 全角英数字だけは半角に変換して見た目を揃えるが、それ以外の文字種は除去しない
+* （最終的な半角統一はサーバー側のmillsheet_updateMillSheetでも保証する）。
+* 入力内容に応じて保存ボタンの活性・非活性を切り替える。
+*/
+function handleMillSheetInput(id) {
+ const input = document.getElementById('millsheet_' + id);
+ if (input) {
+   input.value = input.value
+     .replace(/[０-９Ａ-Ｚａ-ｚ]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0));
+ }
+ const btn = document.getElementById('btn_ms_save_' + id);
+ const canSave = input && input.value.trim() !== '';
+
+ if (btn) {
+   btn.disabled = !canSave;
+   if (canSave) { btn.classList.add('active'); } else { btn.classList.remove('active'); }
+ }
+ millSheetToggleBulkButton();
+}
+
+/**
+* 1行分のミルシート番号を保存する。登録成功後は一覧をクリアし、ページをデフォルト状態
+* （ロットNo入力欄も空の状態）に戻す。
+*/
+async function submitMillSheet(id) {
+ const input = document.getElementById('millsheet_' + id);
+ const value = input ? input.value.trim() : '';
+ const meta = millSheetItemMeta[id] || {};
+
+ const btn = document.getElementById('btn_ms_save_' + id);
+ btn.disabled = true;
+ btn.innerText = "登録中...";
+
+ try {
+   const res = await runServerFunction('millsheet_updateMillSheet', {
+     id: id, vendor: meta.vendor, millSheet: value
+   });
+
+   if (!res.success) {
+     alert("失敗: " + res.msg);
+     btn.disabled = false;
+     btn.innerText = "登録";
+     return;
+   }
+
+   alert("ミルシート番号を登録しました。");
+   loadMillSheetPage();
+ } catch (err) {
+   alert("エラー: " + err);
+   btn.disabled = false;
+   btn.innerText = "登録";
+ }
+}
+
+/**
+* チェックを入れた行をまとめて保存する。登録完了後は一覧をクリアし、
+* ページをデフォルト状態（ロットNo入力欄も空の状態）に戻す。
+*/
+async function executeBulkMillSheet() {
+ const checkedBoxes = document.querySelectorAll('.millsheet-check:checked');
+ const targets = [];
+
+ checkedBoxes.forEach(cb => {
+   const id = cb.value;
+   const input = document.getElementById('millsheet_' + id);
+   const value = input ? input.value.trim() : '';
+   const meta = millSheetItemMeta[id] || {};
+   if (value !== '') {
+     targets.push({ id: id, vendor: meta.vendor, millSheet: value });
+   }
+ });
+
+ if (targets.length === 0) {
+   alert("登録する行にチェックを入れ、ミルシート番号を入力してください。");
+   return;
+ }
+ if (!confirm(targets.length + "件を一括登録します。よろしいですか？")) return;
+
+ const bulkBtn = document.getElementById('btn-millsheet-bulk-submit');
+ bulkBtn.disabled = true;
+ bulkBtn.innerText = "登録中...";
+
+ let errorCount = 0;
+ for (const data of targets) {
+   try {
+     await runServerFunction('millsheet_updateMillSheet', {
+       id: data.id, vendor: data.vendor, millSheet: data.millSheet
+     });
+   } catch (err) {
+     errorCount++;
+     alert(`ID:${data.id} の登録でエラーが発生しました: ` + err);
+   }
+ }
+
+ alert(errorCount === 0 ? "一括登録が完了しました。" : `一括登録が完了しました（${errorCount}件はエラーのためスキップ）。`);
+ loadMillSheetPage();
+}
+
+/**
+* 全選択 / 全解除ボタンのロジック
+*/
+function millSheetBulkToggleChecks() {
+ const checkboxes = document.querySelectorAll('.millsheet-check');
+ const anyUnchecked = Array.from(checkboxes).some(cb => !cb.checked);
+
+ checkboxes.forEach(cb => { cb.checked = anyUnchecked; });
+ millSheetToggleBulkButton();
+}
+
+/**
+* 一括登録ボタンの活性制御
+*/
+function millSheetToggleBulkButton() {
+ const checkedBoxes = document.querySelectorAll('.millsheet-check:checked');
+ const bulkBtn = document.getElementById('btn-millsheet-bulk-submit');
+ if (!bulkBtn) return;
+
+ let canSubmit = false;
+ checkedBoxes.forEach(cb => {
+   const input = document.getElementById('millsheet_' + cb.value);
+   if (input && input.value.trim() !== '') canSubmit = true;
+ });
+
+ if (canSubmit) {
+   bulkBtn.classList.add('active');
+   bulkBtn.disabled = false;
+   bulkBtn.style.background = '#007bff';
+   bulkBtn.style.color = 'white';
+   bulkBtn.style.cursor = 'pointer';
+ } else {
+   bulkBtn.classList.remove('active');
+   bulkBtn.disabled = true;
+   bulkBtn.style.background = '#ced4da';
+   bulkBtn.style.color = '#adb5bd';
+   bulkBtn.style.cursor = 'not-allowed';
+ }
+}
+</script>

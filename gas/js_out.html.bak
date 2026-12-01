@@ -1,0 +1,237 @@
+<script>
+/**
+* 画面起動時およびタブ切り替え時のデータ取得
+*/
+function loadInitialData() {
+  const jobSel = document.getElementById('job-select');
+  const nameSel = document.getElementById('name-select');
+
+  // 読み込み中の表示に切り替え
+  if (jobSel) jobSel.innerHTML = '<option value="">読込中...</option>';
+  if (nameSel) nameSel.innerHTML = '<option value="">読込中...</option>';
+
+  google.script.run.withSuccessHandler(data => {
+    if (!jobSel || !nameSel) return;
+
+    const currentJob = jobSel.value;
+    const currentName = nameSel.value;
+
+    // 手配番号プルダウンの生成
+    jobSel.innerHTML = '<option value="">手配番号を選択</option>';
+    if (data.jobNumbers && data.jobNumbers.length > 0) {
+      data.jobNumbers.forEach(j => {
+        const selected = (j === currentJob) ? 'selected' : '';
+        jobSel.innerHTML += `<option value="${j}" ${selected}>${j}</option>`;
+      });
+    }
+
+    // 名前プルダウンの生成
+    nameSel.innerHTML = '<option value="">名前を選択</option>';
+    if (data.names && data.names.length > 0) {
+      data.names.forEach(n => {
+        const selected = (n === currentName) ? 'selected' : '';
+        nameSel.innerHTML += `<option value="${n}" ${selected}>${n}</option>`;
+      });
+    }
+  }).getInitialData();
+}
+
+/**
+* 手配番号が変更された時の処理
+*/
+function onJobChange() {
+  const jobSel = document.getElementById('job-select');
+  const nameSel = document.getElementById('name-select');
+  const btn = document.getElementById('btn-exec-checkout');
+  const job = jobSel ? jobSel.value : "";
+
+  const allocDiv = document.getElementById('allocated-list');
+  const freeDiv = document.getElementById('free-list');
+
+  if (!job) {
+    if (nameSel) nameSel.selectedIndex = 0;
+    if (btn) {
+      btn.disabled = true;
+      btn.classList.remove('active');
+      btn.innerText = "出庫を実行する";
+    }
+    const initialMsg = "<p class='no-data'>手配番号を選んでください</p>";
+    if (allocDiv) allocDiv.innerHTML = initialMsg;
+    if (freeDiv) freeDiv.innerHTML = initialMsg;
+    return;
+  }
+
+  // リスト部分の読み込み表示
+  if (allocDiv) allocDiv.innerHTML = "最新情報を取得中...";
+  if (freeDiv) freeDiv.innerHTML = "最新情報を取得中...";
+
+  google.script.run.withSuccessHandler(data => {
+    renderStockTable('allocated-list', data.allocated, true);
+    renderStockTable('free-list', data.free, false);
+    toggleCheckoutButton();
+  }).getStockByJob(job);
+}
+
+/**
+* 在庫状態を最新に更新
+*/
+function refreshStock() {
+  onJobChange();
+}
+
+/**
+* 全入力リセット
+*/
+function resetAllInputs() {
+  const jobSel = document.getElementById('job-select');
+  const nameSel = document.getElementById('name-select');
+  if (jobSel) jobSel.selectedIndex = 0;
+  if (nameSel) nameSel.selectedIndex = 0;
+  onJobChange();
+}
+
+/**
+* 在庫テーブル描画
+* 修正点：公差を1列に集約 (MIN ／ MAX)
+*/
+function renderStockTable(divId, list, isAllocated) {
+  const container = document.getElementById(divId);
+  if (!container) return;
+
+  if (!list || list.length === 0) {
+    container.innerHTML = "<p class='no-data'>対象なし</p>";
+    return;
+  }
+
+  let html = '<table><thead><tr>' +
+             '<th>選択</th><th>材質</th><th>径</th>' +
+             '<th>公差</th>' +
+             '<th>長さ</th><th>ロット</th><th>出庫数</th>' +
+             '</tr></thead><tbody>';
+
+  list.forEach((item, idx) => {
+    const idSuffix = `${divId}_${idx}`;
+    const dDisplay = String(item.diameter || "");
+    const isOffcut = String(item.isOffcut) === "1";
+    const tolRaw   = item.tolerance || "";
+    const tolM     = tolRaw.match(/^(.*?)(-[\d.]+)$/);
+    const tol      = tolM ? `${tolM[1] || "0"} ／ ${tolM[2]}` : tolRaw;
+
+    let countControlHtml = "";
+
+    if (isOffcut) {
+      countControlHtml = `
+        <div class="count-wrapper">
+          <span class="badge-offcut" style="background:#e91e63; color:white; padding:2px 8px; border-radius:10px; font-size:0.85em;">端材</span>
+          <input type="hidden" id="input_${idSuffix}" value="1">
+        </div>`;
+    } else if (isAllocated) {
+      countControlHtml = `
+        <div class="count-wrapper">
+          <span class="allocated-count">${item.count}本</span>
+          <input type="hidden" id="input_${idSuffix}" value="${item.count}">
+        </div>`;
+    } else {
+      countControlHtml = `
+        <div class="count-wrapper">
+          <div class="count-control">
+            <button type="button" onclick="changeCount('${idSuffix}', -1)">-</button>
+            <input type="text" id="input_${idSuffix}" value="1" readonly data-max="${item.count}">
+            <button type="button" onclick="changeCount('${idSuffix}', 1)">+</button>
+          </div>
+          <span class="max-label">/ ${item.count}本</span>
+        </div>`;
+    }
+
+    html += `<tr>
+      <td style="text-align:center;">
+        <input type="checkbox" class="stock-check" value="${item.id}" data-idx="${idSuffix}" onchange="toggleCheckoutButton()">
+      </td>
+      <td>${item.material || ""}</td>
+      <td>${dDisplay}</td>
+      <td>${tol}</td>
+      <td>${item.length || ""}</td>
+      <td>${item.lot || ""}</td>
+      <td>${countControlHtml}</td>
+    </tr>`;
+  });
+
+  container.innerHTML = html + '</tbody></table>';
+}
+
+/**
+* 出庫実行ボタンの活性化判定
+*/
+function toggleCheckoutButton() {
+  const checkboxes = document.querySelectorAll('.stock-check:checked');
+  const nameSel = document.getElementById('name-select');
+  const userName = nameSel ? nameSel.value : "";
+  const btn = document.getElementById('btn-exec-checkout');
+
+  if (btn) {
+    if (checkboxes.length > 0 && userName !== "") {
+      btn.disabled = false;
+      btn.classList.add('active');
+    } else {
+      btn.disabled = true;
+      btn.classList.remove('active');
+    }
+  }
+}
+
+/**
+* 出庫実行
+*/
+async function runCheckOut() {
+  const checkboxes = document.querySelectorAll('.stock-check:checked');
+  const nameSel = document.getElementById('name-select');
+  const jobSel = document.getElementById('job-select');
+  const userName = nameSel ? nameSel.value : "";
+  const jobNumber = jobSel ? jobSel.value : "";
+
+  if(checkboxes.length === 0) return;
+  if(!confirm(`${checkboxes.length}件の出庫を実行しますか？`)) return;
+
+  const btn = document.getElementById('btn-exec-checkout');
+  if (btn) {
+    btn.disabled = true;
+    btn.innerText = "処理中...";
+  }
+
+  try {
+    for (const cb of Array.from(checkboxes)) {
+      const id = cb.value;
+      const idSuffix = cb.getAttribute('data-idx');
+      const inputEl = document.getElementById('input_' + idSuffix) || document.getElementById('count_' + idSuffix);
+      const outCount = inputEl ? inputEl.value : 0;
+
+      await new Promise((resolve, reject) => {
+        google.script.run
+          .withSuccessHandler(resolve)
+          .withFailureHandler(reject)
+          .execCheckOut(id, userName, outCount, jobNumber);
+      });
+    }
+
+    alert("出庫を完了しました");
+    loadInitialData();
+
+    const allocDiv = document.getElementById('allocated-list');
+    const freeDiv = document.getElementById('free-list');
+    const msg = "<p class='no-data'>手配番号を選んでください</p>";
+    if (allocDiv) allocDiv.innerHTML = msg;
+    if (freeDiv) freeDiv.innerHTML = msg;
+
+    resetAllInputs();
+
+  } catch (err) {
+    alert("エラーが発生しました: " + err);
+  } finally {
+    if (btn) {
+      btn.disabled = true;
+      btn.innerText = "出庫を実行する";
+      btn.classList.remove('active');
+    }
+  }
+}
+</script>

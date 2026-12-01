@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html>
+ <head>
+   <base target="_top">
+   <?!= include('css'); ?>
+   <style>
+     .tab-content { display: none; }
+     .price-search-bar {
+       text-align: left !important;
+     }
+     .price-search-bar div {
+       margin-left: 0 !important;
+       margin-right: auto !important;
+     }
+     .btn-blue:hover {
+       opacity: 0.8;
+     }
+     #global-notice-bar {
+       display: none;
+       background: #fff3f3;
+       border: 1px solid #f5b5b5;
+       border-left: 5px solid #d9534f;
+       border-radius: 6px;
+       padding: 10px 16px;
+       margin-bottom: 14px;
+       color: #b91c1c;
+       font-size: 13px;
+       line-height: 1.8;
+     }
+     #global-notice-bar .global-notice-line { padding: 2px 0; }
+   </style>
+ </head>
+ <body>
+   <nav class="tab-menu">
+     <button class="tab-btn" onclick="openTab('tab-out', event)">出庫操作</button>
+     <button class="tab-btn" onclick="openTab('tab-return', event)">返却操作</button>
+     <button class="tab-btn" onclick="openTab('tab-master', event)">在庫マスタ</button>
+     <button class="tab-btn" onclick="openTab('tab-organize', event)">材料整理</button>
+     <button class="tab-btn" onclick="openTab('tab-log', event)">持ち出しログ</button>
+     <button class="tab-btn" onclick="openTab('tab-inbound', event)">受入操作</button>
+     <button class="tab-btn" onclick="openTab('tab-price', event)">金額登録</button>
+     <button class="tab-btn" onclick="openTab('tab-millsheet', event)">ミルシート登録</button>
+     <button class="tab-btn" onclick="openTab('tab-latestprice', event)">最新単価取得</button>
+   </nav>
+
+   <div id="global-notice-bar"></div>
+
+   <div id="tab-out" class="tab-content">
+     <?!= include('view_out'); ?>
+   </div>
+
+   <div id="tab-return" class="tab-content">
+     <?!= include('view_return'); ?>
+   </div>
+
+   <div id="tab-master" class="tab-content">
+     <h3>全在庫一覧</h3>
+     <div id="master-list">読み込み中...</div>
+   </div>
+
+   <div id="tab-organize" class="tab-content">
+     <?!= include('view_organize'); ?>
+   </div>
+
+   <div id="tab-log" class="tab-content">
+     <h3>持ち出しログ</h3>
+     <!-- サーバー検索：期間指定で再取得 -->
+     <div class="price-search-bar" style="margin-bottom:10px; padding:15px; background:#f0f0f0; border-radius:8px; display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+       <label style="font-weight:bold; min-width:65px; text-align:left;">期間指定：</label>
+       <input type="date" id="log-search-start" style="padding:8px; border-radius:4px; border:1px solid #ccc;">
+       <span>～</span>
+       <input type="date" id="log-search-end" style="padding:8px; border-radius:4px; border:1px solid #ccc;">
+       <button onclick="fetchCheckoutLogsByRange()" class="btn-blue" style="padding:8px 20px; cursor:pointer; background:#28a745; color:white; border:none; border-radius:4px;">期間で取得</button>
+       <button onclick="loadCheckoutLogs()" class="btn-blue" style="padding:8px 20px; cursor:pointer; background:#6c757d; color:white; border:none; border-radius:4px;">全件表示</button>
+     </div>
+     <!-- クライアント絞り込み：取得済みデータをリアルタイムフィルタ -->
+     <div style="margin-bottom:15px; padding:12px 15px; background:#f8f9fa; border-radius:8px; border:1px solid #dee2e6; display:flex; align-items:flex-end; gap:15px; flex-wrap:wrap;">
+       <div style="min-width:130px;">
+         <label style="font-size:11px; font-weight:bold; display:block; margin-bottom:5px;">材質</label>
+         <select id="log-search-mat" onchange="logFilterLogs()" style="width:100%; padding:8px; border-radius:4px; border:1px solid #ced4da; font-size:13px; height:38px;">
+           <option value="">すべて</option>
+         </select>
+       </div>
+       <div style="min-width:140px;">
+         <label style="font-size:11px; font-weight:bold; display:block; margin-bottom:5px;">担当者</label>
+         <select id="log-search-name" onchange="logFilterLogs()" style="width:100%; padding:8px; border-radius:4px; border:1px solid #ced4da; font-size:13px; height:38px;">
+           <option value="">すべて</option>
+         </select>
+       </div>
+       <div style="margin-top:18px;">
+         <label style="font-size:11px; font-weight:bold; display:block; margin-bottom:5px;">&nbsp;</label>
+         <label style="display:flex; align-items:center; gap:6px; cursor:pointer; font-size:13px; height:38px;">
+           <input type="checkbox" id="log-filter-out-only" onchange="applyOutOnlyFilter()">
+           出庫中のみ
+         </label>
+       </div>
+       <div style="margin-top:18px;">
+         <button onclick="resetLogFilters()"
+                 style="padding:7px 16px; background:#6c757d; color:white; border:none; border-radius:4px; cursor:pointer; font-size:13px;">リセット</button>
+       </div>
+     </div>
+     <div id="log-list">読み込み中...</div>
+   </div>
+
+   <!-- ★ここが抜けていた → 追加 -->
+   <div id="tab-inbound" class="tab-content">
+     <?!= include('view_inbound'); ?>
+   </div>
+
+   <!-- 金額登録タブ -->
+   <div id="tab-price" class="tab-content">
+     <h3>金額登録</h3>
+     <div class="price-search-bar" style="margin-bottom:15px; padding:15px; background:#f0f0f0; border-radius:8px; display:flex; flex-direction:column; gap:12px; align-items: flex-start;">
+       <!-- モード切替 -->
+       <div style="display:flex; gap:24px; width:100%;">
+         <label style="display:flex; align-items:center; gap:6px; cursor:pointer; font-weight:bold;">
+           <input type="radio" name="price-mode" value="normal" checked onchange="onPriceModeChange()"> 通常登録
+         </label>
+         <label style="display:flex; align-items:center; gap:6px; cursor:pointer; font-weight:bold;">
+           <input type="radio" name="price-mode" value="monthly" onchange="onPriceModeChange()"> 月計計算
+         </label>
+         <label style="display:flex; align-items:center; gap:6px; cursor:pointer; font-weight:bold;">
+           <input type="radio" name="price-mode" value="correction" onchange="onPriceModeChange()"> 金額修正
+         </label>
+       </div>
+
+       <!-- 会社選択 -->
+       <div style="display:flex; align-items:center; gap:10px; justify-content: flex-start; width: 100%; border-top:1px solid #ddd; padding-top:12px;">
+         <label style="font-weight:bold; min-width: 65px; text-align: left;">会社：</label>
+         <select id="price-vendor-select" onchange="onPriceVendorChange()" style="padding:8px; border-radius:4px; border:1px solid #ccc; min-width:200px;">
+           <option value="">会社を選択してください</option>
+         </select>
+       </div>
+
+       <!-- 期間指定（通常登録・月計計算 共通） -->
+       <div style="display:flex; align-items:center; gap:10px; justify-content: flex-start; width: 100%;">
+         <label style="font-weight:bold; min-width: 65px; text-align: left;">期間指定：</label>
+         <input type="date" id="price-search-start" style="padding:8px; border-radius:4px; border:1px solid #ccc;">
+         <span>～</span>
+         <input type="date" id="price-search-end" style="padding:8px; border-radius:4px; border:1px solid #ccc;">
+         <button id="btn-price-fetch" onclick="fetchPriceDataByVendor()" class="btn-blue" style="padding:8px 20px; cursor:pointer; background:#28a745; color:white; border:none; border-radius:4px;">期間で取得</button>
+         <button id="btn-price-fetch-all" onclick="fetchAllPendingByVendor()" class="btn-blue" style="padding:8px 20px; cursor:pointer; background:#a78bfa; color:white; border:none; border-radius:4px;">受入待ち全抽出</button>
+       </div>
+
+       <!-- 月計計算モード専用パネル -->
+       <div id="monthly-total-panel" style="display:none; width:100%; border-top:1px solid #ddd; padding-top:12px;">
+         <button id="btn-monthly-calc" onclick="execMonthlyTotalCalc()" class="btn-blue" style="padding:8px 20px; cursor:pointer; background:#fd7e14; color:white; border:none; border-radius:4px; font-weight:bold;">計算・挿入</button>
+         <span style="font-size:12px; color:#666; margin-left:10px;">選択した会社・期間内の「完了」データを集計し、期間内最終行の直後に月計行を挿入します。</span>
+       </div>
+     </div>
+     <div id="price-table-container">
+       <p class="no-data">会社を選択してください。</p>
+     </div>
+   </div>
+
+   <!-- ミルシート登録タブ -->
+   <div id="tab-millsheet" class="tab-content">
+     <h3>ミルシート登録</h3>
+     <div class="price-search-bar" style="margin-bottom:15px; padding:15px; background:#f0f0f0; border-radius:8px; display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+       <label style="font-weight:bold; min-width: 65px; text-align: left;">ロットNo：</label>
+       <input type="text" id="millsheet-search-lot" placeholder="例: 260001" oninput="handleLotNoInput()" style="padding:8px; border-radius:4px; border:1px solid #ccc; width:140px;">
+       <button id="btn-millsheet-fetch-lot" onclick="fetchMillSheetByLot()" class="btn-blue" style="padding:8px 20px; cursor:pointer; background:#a78bfa; color:white; border:none; border-radius:4px;">ロットNoで抽出</button>
+       <span style="font-size:12px; color:#666; margin-left:10px;">ロットNoで、会社を問わず全社横断で一覧表示します。</span>
+     </div>
+     <div id="millsheet-table-container">
+       <p class="no-data">ロットNoを指定して抽出してください。</p>
+     </div>
+   </div>
+
+   <!-- 最新単価取得タブ（棚卸し用） -->
+   <div id="tab-latestprice" class="tab-content">
+     <?!= include('view_latestprice'); ?>
+   </div>
+
+   <?!= include('js_out'); ?>
+   <?!= include('js_return'); ?>
+   <?!= include('js_inbound'); ?>
+   <?!= include('js_master'); ?>
+   <?!= include('js_organize'); ?>
+   <?!= include('js_log'); ?>
+   <?!= include('js_price'); ?>
+   <?!= include('js_millsheet'); ?>
+   <?!= include('js_latestprice'); ?>
+   <?!= include('js_notice'); ?>
+
+   <script>
+     function openTab(tabId, event) {
+       const contents = document.querySelectorAll('.tab-content');
+       contents.forEach(t => t.style.display = 'none');
+
+       const personInfo = document.getElementById('person-checkout-info');
+       if (personInfo) personInfo.style.display = 'none';
+
+       const buttons = document.querySelectorAll('.tab-menu button');
+       buttons.forEach(b => b.classList.remove('active'));
+
+       const targetTab = document.getElementById(tabId);
+       if (targetTab) {
+         targetTab.style.display = 'block';
+       }
+
+       if (event && event.currentTarget) {
+         event.currentTarget.classList.add('active');
+       } else {
+         buttons.forEach(btn => {
+           if (btn.getAttribute('onclick') && btn.getAttribute('onclick').includes(tabId)) {
+             btn.classList.add('active');
+           }
+         });
+       }
+
+       localStorage.setItem('activeInventoryTab', tabId);
+
+       try {
+         if (tabId === 'tab-price') {
+           if (typeof loadPricePage === 'function') loadPricePage();
+         }
+         else if (tabId === 'tab-out' && typeof loadInitialData === 'function') {
+           loadInitialData();
+         }
+         else if (tabId === 'tab-return' && typeof loadReturnData === 'function') {
+           loadReturnData();
+         }
+         else if (tabId === 'tab-inbound' && typeof loadInboundPage === 'function') {
+           loadInboundPage();
+         }
+         else if (tabId === 'tab-master') {
+           if (typeof loadMasterList === 'function') loadMasterList();
+         }
+         else if (tabId === 'tab-organize' && typeof loadOrganizeList === 'function') {
+           loadOrganizeList();
+         }
+         else if (tabId === 'tab-log' && typeof loadCheckoutLogs === 'function') {
+           loadCheckoutLogs();
+         }
+         else if (tabId === 'tab-millsheet' && typeof loadMillSheetPage === 'function') {
+           loadMillSheetPage();
+         }
+         else if (tabId === 'tab-latestprice' && typeof loadLatestPricePage === 'function') {
+           loadLatestPricePage();
+         }
+       } catch (e) {
+         console.error("Tab load error (" + tabId + "):", e);
+       }
+     }
+
+     window.onload = () => {
+       const lastTab = localStorage.getItem('activeInventoryTab') || 'tab-out';
+       openTab(lastTab);
+       if (typeof loadGlobalNotices === 'function') loadGlobalNotices();
+     };
+   </script>
+ </body>
+</html>

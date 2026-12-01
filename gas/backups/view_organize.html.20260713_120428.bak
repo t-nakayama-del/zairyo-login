@@ -1,0 +1,13 @@
+<h3>材料整理</h3>
+<p style="color:#666; font-size:13px; margin-top:-8px; margin-bottom:15px;">
+  使い切りや客先送付によって在庫が尽きた材料（定尺・端材）の一覧です。内容を確認のうえ、不要な行を削除してください。(在庫マスタから削除されます)<br>
+  ⚠ が付いている行は現在の最新ロットNoです。削除すると次回のロットNo採番に影響する可能性があるため、内容をよく確認してください。
+</p>
+
+<div class="controls" style="margin-bottom:15px; display:flex; gap:10px; align-items:center; background:#f8f9fa; padding:15px 20px; border-radius:8px; border:1px solid #dee2e6;">
+  <button class="btn-outline" onclick="loadOrganizeList()" style="padding:8px 16px; border:1px solid #6c757d; background:white; color:#6c757d; border-radius:6px; cursor:pointer; font-weight:bold;">再読み込み</button>
+  <button id="btn-organize-delete" onclick="execOrganizeDelete()" disabled
+          style="padding:8px 16px; background:#ced4da; color:#adb5bd; border:none; border-radius:6px; cursor:not-allowed; font-weight:bold;">選択した行を削除</button>
+</div>
+
+<div id="organize-list">読み込み中...</div>

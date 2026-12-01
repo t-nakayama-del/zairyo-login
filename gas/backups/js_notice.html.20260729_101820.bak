@@ -1,0 +1,121 @@
+<script>
+// js_notice ─ 共通お知らせ欄（どのタブを開いていても表示される、未解消の手配不足の一覧）
+// ─────────────────────────────────────────────────────────────────
+
+/**
+ * 共通お知らせ欄を最新の状態に読み込む。
+ * ページ起動時のほか、材料抜き出しの実行後・受入登録の成功後にも呼び出す想定。
+ */
+function loadGlobalNotices() {
+  const bar = document.getElementById('global-notice-bar');
+  if (!bar) return;
+
+  google.script.run
+    .withSuccessHandler(renderGlobalNotices)
+    .withFailureHandler(() => { bar.style.display = 'none'; })
+    .getOpenShortages();
+}
+
+/**
+ * 未解消の手配不足を赤字で一覧表示する。1件も無ければ欄自体を隠す。
+ */
+function renderGlobalNotices(list) {
+  const bar = document.getElementById('global-notice-bar');
+  if (!bar) return;
+
+  if (!list || list.length === 0) {
+    bar.style.display = 'none';
+    bar.innerHTML = '';
+    return;
+  }
+
+  const lines = list.map(s => {
+    const spec = [
+      s.material,
+      s.diameter ? `φ${s.diameter}` : '',
+      s.length ? `L${s.length}` : '',
+      s.tolerance,
+      s.thickness ? `厚さ${s.thickness}` : ''
+    ].filter(v => v).join(' ／ ');
+    const jobNumEnc = encodeURIComponent(s.jobNum);
+    const materialEnc = encodeURIComponent(s.material);
+    const diameterEnc = encodeURIComponent(s.diameter);
+    return `<div class="global-notice-line">
+      <b class="global-notice-jobnum" title="クリックすると受入操作の手配番号・材質・径に自動入力します"
+         onclick="fillInboundFromShortage('${jobNumEnc}', '${materialEnc}', '${diameterEnc}')"
+         style="cursor:pointer; text-decoration:underline;">手配番号 ${s.jobNum}</b>：${spec} が <b>${s.shortCount}本不足</b>しています。追加手配をお願いします。
+    </div>`;
+  }).join('');
+
+  bar.innerHTML = lines;
+  bar.style.display = 'block';
+}
+
+/**
+ * お知らせの手配番号をクリックした時：受入操作タブに切り替え、
+ * 手配番号・材質・径をまとめて自動入力する。
+ * 受入業者が選択されていない場合は「何も入力せず」案内だけ出す
+ * （手配番号だけ先に入っていると、業者未選択のまま送信できてしまうため、
+ *   業者が決まるまでは一切入力しない）。
+ * 材質・径はどちらも、手配番号・材質(通称名)・径で在庫マスタの該当行を特定し、
+ * そのID（元IDがあればそちら）を使って選択中の業者の会社別シートを検索し、
+ * そこに記載されている元の材質名（D列）・径（E列）を確定値として取得する
+ * （径は「材質から辿った候補」ではなく、会社別シート側でも一致を確認できた場合のみ入力する）。
+ * 見つからなければ材質欄・径欄は空のままにする。
+ */
+function fillInboundFromShortage(encodedJobNum, encodedMaterial, encodedDiameter) {
+  const jobNum   = decodeURIComponent(encodedJobNum);
+  const material = decodeURIComponent(encodedMaterial);
+  const diameter = decodeURIComponent(encodedDiameter);
+
+  const inboundTab = document.getElementById('tab-inbound');
+  const alreadyOnInbound = !!(inboundTab && inboundTab.style.display !== 'none');
+  // ★既に受入操作タブを開いている場合はopenTab()を呼ばない。
+  //   openTab()はタブ切り替えのたびにloadInboundPage()で全項目（業者選択も含む）を
+  //   リセットしてしまうため、呼ぶと「業者が選択されている」状態そのものが消えてしまう。
+  if (!alreadyOnInbound && typeof openTab === 'function') openTab('tab-inbound');
+
+  const vendorSel = document.getElementById('in-vendor');
+  const vendor = vendorSel ? vendorSel.value : "";
+  if (!vendor) {
+    alert('先に受入業者を選択してから、手配番号をクリックしてください。');
+    return;
+  }
+
+  // ★別の手配番号を続けてクリックした場合に、前回の入力が残らないようにリセットしてから入力する
+  const jobNumInput = document.getElementById('in-jobNum');
+  if (jobNumInput) {
+    jobNumInput.value = jobNum;
+    if (typeof onInboundJobNumInput === 'function') onInboundJobNumInput(jobNumInput);
+  }
+
+  // ★別の手配番号を続けてクリックした場合に前回の径が残らないよう、
+  //   結果が返る前に一旦クリアしておく（renderDiameterOptions()の「直前の値を維持する」
+  //   仕組みにより、たまたま新しい候補一覧にも同じ径があると残ってしまうため）
+  const diaSelBefore = document.getElementById('in-diameter');
+  if (diaSelBefore) diaSelBefore.value = "";
+
+  google.script.run
+    .withSuccessHandler(found => {
+      if (!found || !found.material) return; // 見つからなければ材質欄・径欄は空のまま
+
+      // 材質を選択（既存の候補プルダウンと同じ処理。径の候補一覧もここで材質に応じて再構築される）
+      if (typeof selectMaterialOption === 'function') selectMaterialOption(found.material);
+
+      // 径は「材質に紐づく候補一覧」からではなく、会社別シート側でも実際に確認できた
+      // 確定値をそのまま入力する（見つかっていれば）
+      const diaSel = document.getElementById('in-diameter');
+      if (diaSel) diaSel.value = found.diameter || "";
+      if (found.diameter) {
+        // renderDiameterOptions()による候補再構築後にあらためて径を確定させたため、
+        // 公差・厚さ候補もこの確定した径に合わせて再取得し直す
+        if (typeof resetToleranceInputs === 'function') resetToleranceInputs();
+        if (typeof resetThicknessValue === 'function') resetThicknessValue();
+        if (typeof updateInboundCandidates === 'function') updateInboundCandidates();
+      }
+      if (typeof validateForm === 'function') validateForm();
+    })
+    .withFailureHandler(() => {})
+    .getReceivedMaterialNameForJob(jobNum, vendor, material, diameter);
+}
+</script>

@@ -1,0 +1,1125 @@
+<script>
+/**
+* 金額登録：会社別の丸めルール（Main.gsのVENDOR_ROUNDING_RULESと同じ内容を保つこと）
+* 画面プレビューの小計を、保存時にサーバーで確定される金額と一致させるために使用する。
+*/
+const VENDOR_ROUNDING_RULES = {
+ "日本ｽﾃﾝﾚｽ": "ROUNDDOWN",
+ "清水特殊鋼": "ROUNDDOWN_HALFUP"  // 通常は切り捨て、小数部がちょうど.5の場合のみ切り上げ
+ // 未定義の会社はデフォルトで四捨五入（ROUND）
+};
+
+function applyVendorRounding(value, vendor) {
+ const rule = VENDOR_ROUNDING_RULES[vendor] || "ROUND";
+ // ★浮動小数点の誤差対策：例えば 5.6 * 1380 は本来7728だが、
+ //   JS内部では7727.999999999999のような値になることがあり、
+ //   そのままMath.floor()すると7727に切り捨てられてしまう（1円少なくなるバグ）。
+ //   丸め処理の前に小数点以下6桁で一度補正し、誤差を吸収してからfloor/ceilする。
+ const safeValue = Math.round(value * 1e6) / 1e6;
+ if (rule === "ROUNDDOWN") return Math.floor(safeValue);
+ if (rule === "ROUNDDOWN_HALFUP") {
+   return (Math.abs(safeValue % 1) === 0.5) ? Math.ceil(safeValue) : Math.floor(safeValue);
+ }
+ return Math.round(safeValue);
+}
+
+// 材質名に「立替運賃」「送料」「梱包」を含む場合は諸経費行とみなし、単価をそのまま金額として扱う
+function isMiscCostRow(material) {
+ const m = String(material || "");
+ return m.indexOf('立替運賃') !== -1 || m.indexOf('送料') !== -1 || m.indexOf('梱包') !== -1;
+}
+
+// 行ごとの会社名・材質名を保持（丸めルール・諸経費判定に使用）
+let priceItemMeta = {};
+// 現在選択中の会社名
+let currentPriceVendor = "";
+// 諸経費の種別一覧（キャッシュ）
+let miscCostTypesCache = null;
+
+/**
+* タブ読み込み時の処理：会社ドロップダウンを取得し、モードを初期状態に戻す
+*/
+function loadPricePage() {
+ const startInput = document.getElementById('price-search-start');
+ if (startInput && !startInput.value) {
+   startInput.value = new Date().toISOString().split('T')[0];
+ }
+
+ const normalRadio = document.querySelector('input[name="price-mode"][value="normal"]');
+ if (normalRadio) normalRadio.checked = true;
+ onPriceModeChange();
+
+ const vendorSel = document.getElementById('price-vendor-select');
+ if (vendorSel) vendorSel.innerHTML = '<option value="">読込中...</option>';
+
+ // ★他のタブを見てから戻ってきた時、会社の選択は読込中→未選択に戻るのに
+ //   一覧テーブルだけ前回表示分が残ってしまう不具合の修正。デフォルト表示に戻す。
+ const tableContainer = document.getElementById('price-table-container');
+ if (tableContainer) tableContainer.innerHTML = '<p class="no-data">会社を選択してください。</p>';
+
+ google.script.run
+   .withSuccessHandler(res => {
+     if (!vendorSel) return;
+     vendorSel.innerHTML = '<option value="">会社を選択してください</option>' +
+       (res.vendors || []).map(v => `<option value="${v}">${v}</option>`).join('');
+   })
+   .withFailureHandler(() => {
+     if (vendorSel) vendorSel.innerHTML = '<option value="">取得失敗</option>';
+   })
+   .getInboundSelectors();
+}
+
+/**
+* タイムゾーンのズレを避けるため、Dateオブジェクトから"yyyy-MM-dd"をローカル日付基準で組み立てる
+* （toISOString()はUTC基準に変換されるため、日本時間の日付が前日にずれる場合がある）
+*/
+function formatDateLocal(d) {
+ const y = d.getFullYear();
+ const m = String(d.getMonth() + 1).padStart(2, '0');
+ const day = String(d.getDate()).padStart(2, '0');
+ return `${y}-${m}-${day}`;
+}
+
+/**
+* モード切替（通常登録／月計計算／金額修正）
+*
+* 【修正履歴】
+*   - 前回修正：月計計算モードでは「期間で取得」ボタンを「一覧表示」に差し替え、
+*               通常登録用の受入待ち取得（fetchPriceDataByVendor）ではなく、
+*               完了データを期間内で一覧表示する fetchCompletedPriceListByVendor を呼ぶようにした
+*               （今までは月計計算モードでも受入待ちデータの取得ボタンを引き継いでしまっていた）。
+*               あわせて、月計計算モードに入るたびに期間指定をシステム日付基準の当月月初〜月末へリセットする。
+*   - 今回修正：「金額修正」モードを追加。会社・期間で完了データを取得し、登録済みの重量・単価を
+*               入力欄にそのまま（グレーアウトで）表示する。チェックを入れた行だけ入力欄が編集可能になる
+*               （renderCorrectionPriceTable / toggleCorrectionRowEdit 参照）。
+*   - 今回修正：ラジオボタンでモードを切り替えるたびに、会社選択・期間指定を毎回デフォルトに
+*               リセットするようにした（前のモードで選んだ会社・期間が残ってしまっていたため）。
+*               月計計算モードは当月月初〜月末、それ以外は開始日=今日・終了日=空欄に戻す。
+*/
+function onPriceModeChange() {
+ const mode = document.querySelector('input[name="price-mode"]:checked')?.value || 'normal';
+ const monthlyPanel = document.getElementById('monthly-total-panel');
+ const fetchAllBtn  = document.getElementById('btn-price-fetch-all');
+ const fetchBtn     = document.getElementById('btn-price-fetch');
+ const container = document.getElementById('price-table-container');
+ const vendorSel  = document.getElementById('price-vendor-select');
+ const startInput = document.getElementById('price-search-start');
+ const endInput   = document.getElementById('price-search-end');
+
+ // 会社選択をリセット
+ if (vendorSel) vendorSel.value = "";
+ currentPriceVendor = "";
+
+ if (monthlyPanel) monthlyPanel.style.display = mode === 'monthly' ? '' : 'none';
+ if (fetchAllBtn)  fetchAllBtn.style.display  = (mode === 'monthly' || mode === 'correction') ? 'none' : '';
+
+ if (fetchBtn) {
+   if (mode === 'monthly') {
+     fetchBtn.textContent = '一覧表示';
+     fetchBtn.onclick = fetchCompletedPriceListByVendor;
+
+     // 月計計算モードに入るたびに、期間をシステム日付基準の当月月初〜月末にリセットする
+     const now = new Date();
+     const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
+     const monthEnd   = new Date(now.getFullYear(), now.getMonth() + 1, 0);
+     if (startInput) startInput.value = formatDateLocal(monthStart);
+     if (endInput)   endInput.value   = formatDateLocal(monthEnd);
+   } else if (mode === 'correction') {
+     fetchBtn.textContent = '修正対象を表示';
+     fetchBtn.onclick = fetchCorrectionListByVendor;
+
+     if (startInput) startInput.value = formatDateLocal(new Date());
+     if (endInput)   endInput.value   = "";
+   } else {
+     fetchBtn.textContent = '期間で取得';
+     fetchBtn.onclick = fetchPriceDataByVendor;
+
+     if (startInput) startInput.value = formatDateLocal(new Date());
+     if (endInput)   endInput.value   = "";
+   }
+ }
+
+ if (container) container.innerHTML = '<p class="no-data">会社を選択してください。</p>';
+}
+
+/**
+* 月計計算：一覧表示ボタン（完了済みデータを期間指定でプレビュー表示するだけ。登録処理は行わない）
+*/
+function fetchCompletedPriceListByVendor() {
+ const vendor = document.getElementById('price-vendor-select').value;
+ const start  = document.getElementById('price-search-start').value;
+ const end    = document.getElementById('price-search-end').value;
+ const container = document.getElementById('price-table-container');
+
+ if (!vendor) { alert('会社を選択してください。'); return; }
+ if (!start || !end) { alert('開始日と終了日の両方を選択してください。'); return; }
+
+ currentPriceVendor = vendor;
+ container.innerHTML = '<p class="no-data">データを取得中...</p>';
+
+ google.script.run
+   .withSuccessHandler(renderCompletedPriceTable)
+   .withFailureHandler(err => {
+     container.innerHTML = '<p style="color:red;">エラー: ' + err + '</p>';
+   })
+   .price_getCompletedByVendor(vendor, start, end);
+}
+
+/**
+* 月計計算：完了済みデータの読み取り専用一覧を描画する（金額入力欄は持たない）
+*/
+function renderCompletedPriceTable(data) {
+ const container = document.getElementById('price-table-container');
+ if (!data || data.length === 0) {
+   container.innerHTML = '<p class="no-data">指定期間内に完了データはありません。</p>';
+   return;
+ }
+
+ let total = 0;
+ let html = '<table class="price-table"><thead><tr>' +
+   '<th>入庫日</th>' +
+   '<th>材質</th>' +
+   '<th>サイズ</th>' +
+   '<th>数量</th>' +
+   '<th>重量 (kg)</th>' +
+   '<th>単価</th>' +
+   '<th>本単価</th>' +
+   '<th>総額</th>' +
+   '</tr></thead><tbody>';
+
+ data.forEach(item => {
+   const amount = Number(item.finalAmount) || 0;
+   total += amount;
+   html += `<tr>` +
+     `<td>${item.date}</td>` +
+     `<td style="font-weight:bold;">${item.material}</td>` +
+     `<td style="text-align:center;">${item.diameter}</td>` +
+     `<td style="text-align:center;">${item.count}</td>` +
+     `<td style="text-align:center;">${item.kg}</td>` +
+     `<td style="text-align:center;">${item.unitPrice}</td>` +
+     `<td style="text-align:center;">${item.refUnitPrice}</td>` +
+     `<td>${amount.toLocaleString()}</td>` +
+     `</tr>`;
+ });
+
+ html += '</tbody><tfoot><tr>' +
+   `<td colspan="7" style="text-align:right; font-weight:bold;">合計</td>` +
+   `<td style="font-weight:bold;">${total.toLocaleString()}円</td>` +
+   '</tr></tfoot></table>';
+ container.innerHTML = html;
+}
+
+/**
+* 金額修正：修正対象を表示ボタン
+* 完了済みデータを期間指定で取得し、登録済みの値を編集可能な形で一覧表示する
+* （price_getCompletedByVendorは月計プレビューと共通。値は初期状態では編集不可）。
+*/
+function fetchCorrectionListByVendor() {
+ const vendor = document.getElementById('price-vendor-select').value;
+ const start  = document.getElementById('price-search-start').value;
+ const end    = document.getElementById('price-search-end').value;
+ const container = document.getElementById('price-table-container');
+
+ if (!vendor) { alert('会社を選択してください。'); return; }
+ if (!start || !end) { alert('開始日と終了日の両方を選択してください。'); return; }
+
+ currentPriceVendor = vendor;
+ container.innerHTML = '<p class="no-data">データを取得中...</p>';
+
+ google.script.run
+   .withSuccessHandler(renderCorrectionPriceTable)
+   .withFailureHandler(err => {
+     container.innerHTML = '<p style="color:red;">エラー: ' + err + '</p>';
+   })
+   .price_getCompletedByVendor(vendor, start, end);
+}
+
+/**
+* 金額修正：登録済みの重量・単価・本単価チェックを入力欄にそのまま表示する（初期状態は編集不可）。
+* 「編集」チェックを入れた行だけ、toggleCorrectionRowEdit() で入力欄がアクティブになる。
+* 通常登録の renderPriceTable と違い、＋諸経費や行の自動削除は行わない（金額・重量の修正専用）。
+*/
+function renderCorrectionPriceTable(data) {
+ const container = document.getElementById('price-table-container');
+ if (!data || data.length === 0) {
+   container.innerHTML = '<p class="no-data">指定期間内に修正可能なデータはありません。</p>';
+   return;
+ }
+
+ priceItemMeta = {};
+ data.forEach(item => {
+   priceItemMeta[item.id] = {
+     vendor: item.vendor,
+     material: item.material,
+     count: item.count,
+     kg: item.kg || '',
+     unitPrice: item.unitPrice || '',
+     unitTypeChecked: !!item.unitTypeChecked,
+     finalAmount: item.finalAmount || '0'
+   };
+ });
+
+ let html = `
+   <div class="price-action-bar" style="display:flex; gap:10px; margin-bottom:12px; align-items:center;">
+     <button class="btn-outline" onclick="bulkToggleChecks()" style="padding:8px 16px; border:1px solid #007bff; background:white; color:#007bff; border-radius:6px; cursor:pointer; font-weight:bold;">一括選択 / 解除</button>
+     <button id="btn-bulk-submit" disabled onclick="executeBulkCorrection()" style="padding:8px 16px; border:none; border-radius:6px; background:#ced4da; color:#adb5bd; font-weight:bold; cursor:not-allowed;">選択分を一括修正</button>
+   </div>
+ `;
+
+ html += '<table class="price-table"><thead><tr>' +
+   '<th class="col-check">編集</th>' +
+   '<th class="col-vendor">仕入先/業者</th>' +
+   '<th class="col-mat">材質</th>' +
+   '<th class="col-dia">径</th>' +
+   '<th class="col-tol">公差 (MIN／MAX)</th>' +
+   '<th class="col-count">数量</th>' +
+   '<th class="col-kg">重量 (kg)</th>' +
+   '<th class="col-input">本単価</th>' +
+   '<th class="col-unit-type">単価</th>' +
+   '<th class="col-sub">登録金額(計)</th>' +
+   '<th class="col-action">処理</th>' +
+   '</tr></thead><tbody>';
+
+ data.forEach(item => {
+   const tolStr = item.tolerance || "";
+   let tMin = "", tMax = "";
+   if (tolStr) {
+     const m = tolStr.match(/^(.*?)(-[\d.]+)$/);
+     if (m) { tMin = m[1] || "0"; tMax = m[2]; }
+     else   { tMin = tolStr; }
+   }
+   const isHonTanka = !!item.unitTypeChecked;
+
+   html += `<tr id="p_row_${item.id}">` +
+     `<td><input type="checkbox" class="price-check" value="${item.id}" onchange="toggleCorrectionRowEdit('${item.id}', ${item.count})"></td>` +
+     `<td class="col-vendor">${item.vendor}</td>` +
+     `<td style="font-weight:bold;">${item.material}</td>` +
+     `<td style="text-align:center;">${item.diameter}</td>` +
+     `<td style="text-align:center;">${tMin} ／ ${tMax}</td>` +
+     `<td style="font-weight:bold; text-align:center;">${item.count}</td>` +
+     `<td style="text-align:center;">
+        <input type="text" class="price-input kg-input" id="kg_${item.id}" value="${item.kg || ''}" disabled
+               style="width:80px;"
+               oninput="handleKgInput('${item.id}', ${item.count})">
+        <span style="font-size:11px; color:#666;">kg</span>
+      </td>` +
+     `<td style="text-align:center;">
+        <label style="font-size:11px; display:flex; flex-direction:column; align-items:center; gap:3px; cursor:pointer;">
+          <input type="checkbox" class="unit-type-check" id="unittype_${item.id}" ${isHonTanka ? 'checked' : ''} disabled
+                 onchange="handleUnitTypeChange('${item.id}', ${item.count})">
+          <span style="font-size:10px; color:#666;">本単価</span>
+        </label>
+      </td>` +
+     `<td style="text-align:center;">
+        <input type="text" class="price-input" id="unit_${item.id}" value="${item.unitPrice || ''}" disabled
+               oninput="handlePriceInput('${item.id}', ${item.count})">
+      </td>` +
+     `<td><span class="subtotal-span" id="subtotal_${item.id}">${(Number(item.finalAmount) || 0).toLocaleString()}</span></td>` +
+     `<td>
+        <button class="btn-save" id="btn_save_${item.id}" disabled onclick="submitPriceCorrection('${item.id}')">修正を保存</button>
+      </td>` +
+     `</tr>`;
+ });
+
+ html += '</tbody></table>';
+ container.innerHTML = html;
+}
+
+/**
+* 金額修正：編集チェックのON/OFFで、その行の重量・単価・本単価チェックの入力可否を切り替える。
+* ONにした瞬間は登録済みの値がそのまま入っているため、recalcSubtotalを呼んで保存ボタンを
+* 即座に有効化する（値を変えずに保存し直すことも、修正してから保存することもできる）。
+*/
+function toggleCorrectionRowEdit(id, count) {
+ const checkbox    = document.querySelector(`.price-check[value="${id}"]`);
+ const kgInput      = document.getElementById('kg_' + id);
+ const unitInput    = document.getElementById('unit_' + id);
+ const unitTypeCheck = document.getElementById('unittype_' + id);
+ const isEditing = checkbox ? checkbox.checked : false;
+
+ if (kgInput)       kgInput.disabled = !isEditing;
+ if (unitInput)      unitInput.disabled = !isEditing;
+ if (unitTypeCheck)  unitTypeCheck.disabled = !isEditing;
+
+ if (isEditing) {
+   recalcSubtotal(id, count);
+ } else {
+   // 編集を解除した時は、未保存の入力値を破棄して直近の登録値に戻す
+   const meta = priceItemMeta[id] || {};
+   if (kgInput)       kgInput.value = meta.kg || '';
+   if (unitInput)      unitInput.value = meta.unitPrice || '';
+   if (unitTypeCheck)  unitTypeCheck.checked = !!meta.unitTypeChecked;
+   const span = document.getElementById('subtotal_' + id);
+   if (span) span.innerText = (Number(meta.finalAmount) || 0).toLocaleString();
+   const btn = document.getElementById('btn_save_' + id);
+   if (btn) { btn.disabled = true; btn.classList.remove('active'); }
+ }
+ toggleBulkButton();
+}
+
+/**
+* 金額修正：1行分を保存する。price_updateAmount()は通常登録と同じ関数を再利用し、
+* 会社別丸めルール・諸経費特殊ルールを含めてサーバー側で再計算・上書きする。
+* 保存後は行を消さず、再び編集不可（グレーアウト）の状態に戻す。
+*/
+async function submitPriceCorrection(id) {
+ const unit = document.getElementById('unit_' + id).value;
+ const kgInput = document.getElementById('kg_' + id);
+ const unitTypeCheck = document.getElementById('unittype_' + id);
+ const isHonTanka = unitTypeCheck ? unitTypeCheck.checked : false;
+ const unitType = isHonTanka ? '本' : 'kg';
+ const meta = priceItemMeta[id] || {};
+
+ const btn = document.getElementById('btn_save_' + id);
+ btn.disabled = true;
+ btn.innerText = "更新中...";
+
+ try {
+   const res = await runServerFunction('price_updateAmount', {
+     id: id, vendor: meta.vendor, unitPrice: unit, unitType: unitType,
+     kg: kgInput ? kgInput.value : ""
+   });
+
+   if (!res.success) {
+     alert("失敗: " + res.msg);
+     btn.disabled = false;
+     btn.innerText = "修正を保存";
+     return;
+   }
+
+   // 保存成功：この時点の入力値を新しい「登録済み」基準値として保持し直す
+   // （そうしないと、この後チェックを外した際に保存前の古い値へ戻ってしまう）
+   const spanEl = document.getElementById('subtotal_' + id);
+   const savedFinalAmount = spanEl ? (Number(spanEl.innerText.replace(/,/g, '')) || 0) : 0;
+   priceItemMeta[id] = {
+     ...meta,
+     kg: kgInput ? kgInput.value : '',
+     unitPrice: unit,
+     unitTypeChecked: isHonTanka,
+     finalAmount: savedFinalAmount
+   };
+
+   const checkbox = document.querySelector(`.price-check[value="${id}"]`);
+   if (checkbox) checkbox.checked = false;
+   toggleCorrectionRowEdit(id, meta.count || 0);
+   btn.innerText = "修正を保存";
+   alert("金額を更新しました。");
+ } catch (err) {
+   alert("エラー: " + err);
+   btn.disabled = false;
+   btn.innerText = "修正を保存";
+ }
+}
+
+/**
+* 金額修正：チェックを入れた行をまとめて保存する。
+*/
+async function executeBulkCorrection() {
+ const checkedBoxes = document.querySelectorAll('.price-check:checked');
+ const targets = [];
+
+ checkedBoxes.forEach(cb => {
+   const id = cb.value;
+   const unit = document.getElementById('unit_' + id).value;
+   const kgVal = document.getElementById('kg_' + id).value;
+   const unitTypeCheck = document.getElementById('unittype_' + id);
+   const isHonTanka = unitTypeCheck ? unitTypeCheck.checked : false;
+   const unitType = isHonTanka ? '本' : 'kg';
+   const meta = priceItemMeta[id] || {};
+   const material = meta.material || '';
+
+   if (unit !== "" && Number(unit) > 0) {
+     if (isMiscCostRow(material) || isHonTanka || (kgVal !== "" && Number(kgVal) > 0)) {
+       targets.push({ id: id, vendor: meta.vendor, unitPrice: unit, unitType: unitType, kg: kgVal, count: meta.count, isHonTanka: isHonTanka });
+     }
+   }
+ });
+
+ if (targets.length === 0) {
+   alert("修正する行にチェックを入れ、単価（kg単価の場合は重量も）を入力してください。");
+   return;
+ }
+ if (!confirm(targets.length + "件を一括修正します。よろしいですか？")) return;
+
+ const bulkBtn = document.getElementById('btn-bulk-submit');
+ bulkBtn.disabled = true;
+ bulkBtn.innerText = "更新中...";
+
+ for (const data of targets) {
+   try {
+     await runServerFunction('price_updateAmount', {
+       id: data.id, vendor: data.vendor, unitPrice: data.unitPrice, unitType: data.unitType, kg: data.kg
+     });
+
+     // 保存成功：この行の基準値も最新の保存値に更新しておく（未編集チェック解除時の巻き戻し先）
+     const spanEl = document.getElementById('subtotal_' + data.id);
+     const savedFinalAmount = spanEl ? (Number(spanEl.innerText.replace(/,/g, '')) || 0) : 0;
+     const prevMeta = priceItemMeta[data.id] || {};
+     priceItemMeta[data.id] = {
+       ...prevMeta,
+       kg: data.kg,
+       unitPrice: data.unitPrice,
+       unitTypeChecked: data.isHonTanka,
+       finalAmount: savedFinalAmount
+     };
+
+     const checkbox = document.querySelector(`.price-check[value="${data.id}"]`);
+     if (checkbox) checkbox.checked = false;
+     toggleCorrectionRowEdit(data.id, data.count || 0);
+   } catch (err) {
+     alert(`ID:${data.id} の修正でエラーが発生しました: ` + err);
+   }
+ }
+
+ alert("一括修正が完了しました。");
+ bulkBtn.innerText = "選択分を一括修正";
+ toggleBulkButton();
+}
+
+/**
+* 会社変更時の処理（今は特別なバリデーションなし、選択保持のみ）
+*/
+function onPriceVendorChange() {
+ currentPriceVendor = document.getElementById('price-vendor-select').value;
+}
+
+/**
+* 通常登録：期間で取得
+*/
+function fetchPriceDataByVendor() {
+ const vendor = document.getElementById('price-vendor-select').value;
+ const start  = document.getElementById('price-search-start').value;
+ const end    = document.getElementById('price-search-end').value;
+ const container = document.getElementById('price-table-container');
+
+ if (!vendor) { alert('会社を選択してください。'); return; }
+ if (!start || !end) { alert('開始日と終了日の両方を選択してください。'); return; }
+
+ currentPriceVendor = vendor;
+ container.innerHTML = '<p class="no-data">データを取得中...</p>';
+
+ google.script.run
+   .withSuccessHandler(renderPriceTable)
+   .withFailureHandler(err => {
+     container.innerHTML = '<p style="color:red;">エラー: ' + err + '</p>';
+   })
+   .price_getPendingByVendor(vendor, start, end);
+}
+
+/**
+* 通常登録：日付不問で「受入」のみを全て取得
+*/
+function fetchAllPendingByVendor() {
+ const vendor = document.getElementById('price-vendor-select').value;
+ const container = document.getElementById('price-table-container');
+
+ if (!vendor) { alert('会社を選択してください。'); return; }
+
+ currentPriceVendor = vendor;
+ container.innerHTML = '<p class="no-data">全ての受入待ちデータを取得中...</p>';
+
+ google.script.run
+   .withSuccessHandler(renderPriceTable)
+   .withFailureHandler(err => {
+     container.innerHTML = '<p style="color:red;">エラー: ' + err + '</p>';
+   })
+   .price_getPendingByVendor(vendor, null, null);
+}
+
+/**
+* 月計計算：計算・挿入ボタン
+*
+* 【修正履歴】
+*   - 今回修正：既に同じラベルの月計が挿入済み（duplicate:true）の場合、
+*               「既に計算されています。更新しますか？」の確認ダイアログを出し、
+*               OKなら forceUpdate=true で再実行して既存の月計行を上書き更新するようにした。
+*
+* @param {boolean} [forceUpdate] - trueの場合、既存の月計行があれば上書き更新する（内部再帰呼び出し用）
+*/
+function execMonthlyTotalCalc(forceUpdate) {
+ const vendor = document.getElementById('price-vendor-select').value;
+ const start  = document.getElementById('price-search-start').value;
+ const end    = document.getElementById('price-search-end').value;
+
+ if (!vendor) { alert('会社を選択してください。'); return; }
+ if (!start || !end) { alert('開始日と終了日の両方を選択してください。'); return; }
+ if (!forceUpdate && !confirm(`${vendor} の ${start} 〜 ${end} で月計を計算・挿入します。よろしいですか？`)) return;
+
+ const btn = document.getElementById('btn-monthly-calc');
+ btn.disabled = true;
+ btn.textContent = forceUpdate ? '更新中...' : '計算中...';
+
+ google.script.run
+   .withSuccessHandler(res => {
+     btn.disabled = false;
+     btn.textContent = '計算・挿入';
+
+     if (!res.success && res.duplicate) {
+       if (confirm(res.msg + '\n更新しますか？')) {
+         execMonthlyTotalCalc(true);
+       }
+       return;
+     }
+     alert(res.msg);
+   })
+   .withFailureHandler(err => {
+     alert('エラー: ' + err);
+     btn.disabled = false;
+     btn.textContent = '計算・挿入';
+   })
+   .price_insertMonthlyTotal(vendor, start, end, !!forceUpdate);
+}
+
+/**
+* テーブル描画
+*/
+function renderPriceTable(data) {
+ const container = document.getElementById('price-table-container');
+ if (!data || data.length === 0) {
+   container.innerHTML = '<p class="no-data">受入登録待ちのデータはありません。</p>';
+   return;
+ }
+
+ priceItemMeta = {};
+ data.forEach(item => {
+   priceItemMeta[item.id] = { vendor: item.vendor, material: item.material };
+ });
+
+ let html = `
+   <div class="price-action-bar" style="display:flex; gap:10px; margin-bottom:12px; align-items:center;">
+     <button class="btn-outline" onclick="bulkToggleChecks()" style="padding:8px 16px; border:1px solid #007bff; background:white; color:#007bff; border-radius:6px; cursor:pointer; font-weight:bold;">一括選択 / 解除</button>
+     <button id="btn-bulk-submit" disabled onclick="executeBulkSubmit()" style="padding:8px 16px; border:none; border-radius:6px; background:#ced4da; color:#adb5bd; font-weight:bold; cursor:not-allowed;">一括受入登録を実行</button>
+   </div>
+ `;
+
+ html += '<table class="price-table"><thead><tr>' +
+   '<th class="col-check">選択</th>' +
+   '<th class="col-vendor">仕入先/業者</th>' +
+   '<th class="col-date">日付</th>' +
+   '<th class="col-mat">材質</th>' +
+   '<th class="col-dia">サイズ</th>' +
+   '<th class="col-tol">公差 (MIN／MAX)</th>' +
+   '<th class="col-count">数量</th>' +
+   '<th class="col-kg">重量 (kg)</th>' +
+   '<th class="col-input">本単価</th>' +
+   '<th class="col-unit-type">単価</th>' +
+   '<th class="col-sub">受入金額(計)</th>' +
+   '<th class="col-action">処理</th>' +
+   '</tr></thead><tbody>';
+
+ data.forEach((item, index) => {
+   const tolStr = item.tolerance || "";
+   let tMin = "", tMax = "";
+   if (tolStr) {
+     const m = tolStr.match(/^(.*?)(-[\d.]+)$/);
+     if (m) { tMin = m[1] || "0"; tMax = m[2]; }
+     else   { tMin = tolStr; }
+   }
+
+   html += `<tr id="p_row_${item.id}">` +
+     `<td><input type="checkbox" class="price-check" value="${item.id}" onchange="toggleBulkButton()"></td>` +
+     `<td class="col-vendor">${item.vendor}</td>` +
+     `<td class="col-date" style="text-align:center; white-space:nowrap;">${item.date || ''}</td>` +
+     `<td style="font-weight:bold;">${item.material}</td>` +
+     `<td style="text-align:center;">${item.diameter}</td>` +
+     `<td style="text-align:center;">${tMin} ／ ${tMax}</td>` +
+     `<td style="font-weight:bold; text-align:center;">${item.count}</td>` +
+     `<td style="text-align:center;">
+        <input type="text" class="price-input kg-input" id="kg_${item.id}" placeholder="例: 12.5"
+               style="width:80px;"
+               oninput="handleKgInput('${item.id}', ${item.count})"
+               onkeydown="handlePriceKeyDown(event, ${index})">
+        <span style="font-size:11px; color:#666;">kg</span>
+      </td>` +
+     `<td style="text-align:center;">
+        <label style="font-size:11px; display:flex; flex-direction:column; align-items:center; gap:3px; cursor:pointer;">
+          <input type="checkbox" class="unit-type-check" id="unittype_${item.id}"
+                 onchange="handleUnitTypeChange('${item.id}', ${item.count})">
+          <span style="font-size:10px; color:#666;">本単価</span>
+        </label>
+      </td>` +
+     `<td style="text-align:center;">
+        <input type="text" class="price-input" id="unit_${item.id}" placeholder="単価入力"
+               oninput="handlePriceInput('${item.id}', ${item.count})"
+               onkeydown="handlePriceKeyDown(event, ${index})">
+      </td>` +
+     `<td><span class="subtotal-span" id="subtotal_${item.id}">0</span></td>` +
+     `<td>
+        <button class="btn-save" id="btn_save_${item.id}" disabled onclick="submitPrice('${item.id}')">確定</button><br>
+        <button class="btn-outline" style="margin-top:4px; font-size:11px; padding:3px 8px;" onclick="toggleMiscCostRow('${item.id}')">＋諸経費を追加</button>
+      </td>` +
+     `</tr>` +
+     `<tr id="misc_row_${item.id}" style="display:none; background:#fffaf0;">` +
+     `<td colspan="10">${getMiscCostInlineHtml(item.id)}</td>` +
+     `</tr>`;
+ });
+
+ html += '</tbody></table>';
+ container.innerHTML = html;
+}
+
+/**
+* 諸経費：インライン入力欄のHTML
+* 個別の「登録」ボタンは持たず、材料行の「確定」ボタンを押した時に
+* 入力済みの諸経費もまとめて登録される。
+*/
+function getMiscCostInlineHtml(id) {
+ return `
+   <div style="padding:8px;">
+     <div style="font-size:12px; font-weight:bold; color:#7c5e00; margin-bottom:6px;">
+       諸経費（「確定」ボタンを押すと、材料の金額と一緒に登録されます）
+     </div>
+     <div id="misc_entries_${id}"></div>
+     <button type="button" class="btn-outline" style="margin-top:4px; font-size:11px; padding:4px 10px;" onclick="addMiscCostEntry('${id}')">＋諸経費行を追加</button>
+     <button type="button" class="btn-outline" style="margin-top:4px; margin-left:6px; font-size:11px; padding:4px 10px;" onclick="toggleMiscCostRow('${id}')">閉じる</button>
+   </div>`;
+}
+
+/**
+* 諸経費行の表示切替。初めて開いた時は自動で1行分の入力欄を追加する。
+*/
+function toggleMiscCostRow(id) {
+ const row = document.getElementById('misc_row_' + id);
+ if (!row) return;
+ const willShow = row.style.display === 'none';
+ row.style.display = willShow ? '' : 'none';
+ if (willShow) {
+   const entries = document.getElementById('misc_entries_' + id);
+   if (entries && entries.children.length === 0) addMiscCostEntry(id);
+ }
+}
+
+// 材料IDごとの諸経費エントリー連番カウンタ
+let miscCostEntryCounters = {};
+
+/**
+* 諸経費の入力行を1つ追加する（複数件の追加に対応）
+*/
+function addMiscCostEntry(id) {
+ if (!(id in miscCostEntryCounters)) miscCostEntryCounters[id] = 0;
+ const entryId = `${id}_${miscCostEntryCounters[id]++}`;
+ const container = document.getElementById('misc_entries_' + id);
+ if (!container) return;
+
+ const row = document.createElement('div');
+ row.id = 'misc_entry_' + entryId;
+ row.style.cssText = 'display:flex; align-items:center; gap:8px; margin-bottom:6px;';
+ row.innerHTML = `
+   <select id="misc_type_${entryId}" onchange="onMiscTypeChange('${entryId}')" style="padding:5px; border-radius:4px; border:1px solid #ccc;">
+     <option value="">読込中...</option>
+   </select>
+   <input type="text" id="misc_type_new_${entryId}" placeholder="新しい種別名" style="display:none; padding:5px; border-radius:4px; border:1px solid #ccc; width:120px;">
+   <label style="font-size:12px; font-weight:bold;">金額：</label>
+   <input type="text" id="misc_amount_${entryId}" placeholder="例: 2580" style="width:100px; padding:5px; border-radius:4px; border:1px solid #ccc;" oninput="formatMiscAmountInput(this)">
+   <button type="button" class="btn-outline" style="font-size:11px; padding:4px 8px;" onclick="removeMiscCostEntry('${entryId}')">削除</button>
+ `;
+ container.appendChild(row);
+ populateMiscTypeSelect(entryId);
+}
+
+function removeMiscCostEntry(entryId) {
+ const row = document.getElementById('misc_entry_' + entryId);
+ if (row) row.remove();
+}
+
+function populateMiscTypeSelect(entryId) {
+ const sel = document.getElementById('misc_type_' + entryId);
+ if (!sel) return;
+
+ const populate = (types) => {
+   sel.innerHTML = '<option value="">種別を選択</option>' +
+     types.map(t => `<option value="${t}">${t}</option>`).join('') +
+     '<option value="__NEW__">自由入力...</option>';
+ };
+
+ if (miscCostTypesCache) {
+   populate(miscCostTypesCache);
+   return;
+ }
+ google.script.run
+   .withSuccessHandler(types => {
+     miscCostTypesCache = types || ["送料", "梱包費", "立替運賃", "送料.梱包"];
+     populate(miscCostTypesCache);
+   })
+   .withFailureHandler(() => {
+     miscCostTypesCache = ["送料", "梱包費", "立替運賃", "送料.梱包"];
+     populate(miscCostTypesCache);
+   })
+   .getMiscCostTypes();
+}
+
+function onMiscTypeChange(entryId) {
+ const sel = document.getElementById('misc_type_' + entryId);
+ const newInput = document.getElementById('misc_type_new_' + entryId);
+ if (!sel || !newInput) return;
+ newInput.style.display = sel.value === '__NEW__' ? '' : 'none';
+}
+
+function formatMiscAmountInput(el) {
+ el.value = el.value
+   .replace(/[０-９]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0))
+   .replace(/[^0-9]/g, '');
+}
+
+/**
+* 指定した材料IDに紐づく諸経費入力（種別・金額とも入力済みのものだけ）を収集する
+*/
+function collectMiscCostEntries(id) {
+ const container = document.getElementById('misc_entries_' + id);
+ if (!container) return [];
+
+ const entries = [];
+ container.querySelectorAll('[id^="misc_entry_"]').forEach(row => {
+   const entryId = row.id.replace('misc_entry_', '');
+   const sel = document.getElementById('misc_type_' + entryId);
+   const newInput = document.getElementById('misc_type_new_' + entryId);
+   const amountInput = document.getElementById('misc_amount_' + entryId);
+
+   let costType = sel ? sel.value : '';
+   if (costType === '__NEW__') costType = newInput ? newInput.value.trim() : '';
+   const amount = amountInput ? amountInput.value : '';
+
+   if (costType && amount && Number(amount) > 0) {
+     entries.push({ costType, amount });
+   }
+ });
+ return entries;
+}
+
+/**
+* Enterキーで下の段に移動
+*/
+function handlePriceKeyDown(event, currentIndex) {
+ if (event.key === 'Enter') {
+   event.preventDefault();
+   const inputs = document.querySelectorAll('.price-input');
+   const nextInput = inputs[currentIndex + 1];
+   if (nextInput) {
+     nextInput.focus();
+     nextInput.select();
+   }
+ }
+}
+
+/**
+* kg入力のハンドラ（全角→半角、数字とドットのみ許可）
+*/
+function handleKgInput(id, count) {
+ const input = document.getElementById('kg_' + id);
+ input.value = input.value
+   .replace(/[０-９]/g, s => String.fromCharCode(s.charCodeAt(0) - 0xFEE0))
+   .replace(/[．]/g, '.');
+ input.value = input.value.replace(/[^0-9.]/g, '');
+ const parts = input.value.split('.');
+ if (parts.length > 2) {
+   input.value = parts[0] + '.' + parts.slice(1).join('');
+ }
+ const unitTypeCheck = document.getElementById('unittype_' + id);
+ if (unitTypeCheck && !unitTypeCheck.checked) {
+   recalcSubtotal(id, count);
+ }
+}
+
+/**
+* 本単価チェックボックス変更時のハンドラ
+* 業者によっては本数・KG両方を入力するため、チェックON時もKG欄は入力可能なままにする。
+* 計算方法の切り替えのみチェックボックスで行う。
+*/
+function handleUnitTypeChange(id, count) {
+ recalcSubtotal(id, count);
+}
+
+/**
+* 小計再計算（本単価/kg単価の切り替え・会社別丸めルール・諸経費特殊ルールに対応）
+*/
+function recalcSubtotal(id, count) {
+ const unitTypeCheck = document.getElementById('unittype_' + id);
+ const kgInput = document.getElementById('kg_' + id);
+ const unitInput = document.getElementById('unit_' + id);
+ const span = document.getElementById('subtotal_' + id);
+ const btn = document.getElementById('btn_save_' + id);
+
+ const unit = unitInput ? unitInput.value : '';
+ const kg = kgInput ? kgInput.value : '';
+ const isHonTanka = unitTypeCheck ? unitTypeCheck.checked : false;
+
+ const meta = priceItemMeta[id] || {};
+ const vendor = meta.vendor || '';
+ const material = meta.material || '';
+
+ let subtotal = 0;
+ let canSave = false;
+
+ if (unit !== '' && Number(unit) > 0) {
+   if (isMiscCostRow(material)) {
+     subtotal = Number(unit);
+     canSave = true;
+   } else if (isHonTanka) {
+     subtotal = applyVendorRounding(Number(unit) * Number(count), vendor);
+     canSave = true;
+   } else {
+     if (kg !== '' && Number(kg) > 0) {
+       subtotal = applyVendorRounding(Number(unit) * Number(kg), vendor);
+       canSave = true;
+     }
+   }
+ }
+
+ if (span) span.innerText = canSave ? subtotal.toLocaleString() : '0';
+ if (btn) {
+   btn.disabled = !canSave;
+   if (canSave) {
+     btn.classList.add('active');
+   } else {
+     btn.classList.remove('active');
+   }
+ }
+ toggleBulkButton();
+}
+
+/**
+* 入力制御（単価入力）
+*/
+function handlePriceInput(id, count) {
+ const input = document.getElementById('unit_' + id);
+ input.value = input.value.replace(/[０-９]/g, s => String.fromCharCode(s.charCodeAt(0) - 0xFEE0));
+ input.value = input.value.replace(/[^0-9]/g, '');
+ recalcSubtotal(id, count);
+}
+
+/**
+* 全選択 / 全解除ボタンのロジック
+*/
+function bulkToggleChecks() {
+ const checkboxes = document.querySelectorAll('.price-check');
+ const anyUnchecked = Array.from(checkboxes).some(cb => !cb.checked);
+ const mode = document.querySelector('input[name="price-mode"]:checked')?.value || 'normal';
+
+ checkboxes.forEach(cb => {
+   cb.checked = anyUnchecked;
+   // ★.checkedをJSで直接変更してもonchangeは発火しないため、金額修正モードでは
+   //   一括選択/解除ボタンからでも入力欄の編集可否が切り替わるよう明示的に呼び出す
+   if (mode === 'correction') {
+     const meta = priceItemMeta[cb.value] || {};
+     toggleCorrectionRowEdit(cb.value, meta.count || 0);
+   }
+ });
+ toggleBulkButton();
+}
+
+/**
+* 一括登録ボタンの活性制御
+*/
+function toggleBulkButton() {
+ const checkedBoxes = document.querySelectorAll('.price-check:checked');
+ const bulkBtn = document.getElementById('btn-bulk-submit');
+ if (!bulkBtn) return;
+
+ let canSubmit = false;
+ checkedBoxes.forEach(cb => {
+   const val = document.getElementById('unit_' + cb.value).value;
+   if (val !== "" && Number(val) > 0) {
+     const unitTypeCheck = document.getElementById('unittype_' + cb.value);
+     const isHonTanka = unitTypeCheck ? unitTypeCheck.checked : false;
+     const material = (priceItemMeta[cb.value] || {}).material || '';
+     if (isMiscCostRow(material) || isHonTanka) {
+       canSubmit = true;
+     } else {
+       const kgVal = document.getElementById('kg_' + cb.value).value;
+       if (kgVal !== "" && Number(kgVal) > 0) canSubmit = true;
+     }
+   }
+ });
+
+ if (canSubmit) {
+   bulkBtn.classList.add('active');
+   bulkBtn.disabled = false;
+   bulkBtn.style.background = '#007bff';
+   bulkBtn.style.color = 'white';
+   bulkBtn.style.cursor = 'pointer';
+ } else {
+   bulkBtn.classList.remove('active');
+   bulkBtn.disabled = true;
+   bulkBtn.style.background = '#ced4da';
+   bulkBtn.style.color = '#adb5bd';
+   bulkBtn.style.cursor = 'not-allowed';
+ }
+}
+
+/**
+* google.script.run を Promise化する小さなヘルパー
+*/
+function runServerFunction(name, ...args) {
+ return new Promise((resolve, reject) => {
+   google.script.run
+     .withSuccessHandler(resolve)
+     .withFailureHandler(reject)
+     [name](...args);
+ });
+}
+
+/**
+* 単発登録：材料の金額と、入力済みの諸経費を確定ボタン1つでまとめて登録する。
+* 諸経費は逆順で登録することで、price_addMiscCostが常に「材料行の直後」に挿入する仕様のまま、
+* 最終的な行の並びを入力した順序に揃えている。
+*/
+async function submitPrice(id) {
+ const unit = document.getElementById('unit_' + id).value;
+ const kgInput = document.getElementById('kg_' + id);
+ const unitTypeCheck = document.getElementById('unittype_' + id);
+ const isHonTanka = unitTypeCheck ? unitTypeCheck.checked : false;
+ const unitType = isHonTanka ? '本' : 'kg';
+ const meta = priceItemMeta[id] || {};
+ const miscEntries = collectMiscCostEntries(id);
+
+ const btn = document.getElementById('btn_save_' + id);
+ btn.disabled = true;
+ btn.innerText = "登録中...";
+
+ try {
+   const res = await runServerFunction('price_updateAmount', {
+     id: id,
+     vendor: meta.vendor,
+     unitPrice: unit,
+     unitType: unitType,
+     kg: kgInput ? kgInput.value : ""
+   });
+
+   if (!res.success) {
+     alert("失敗: " + res.msg);
+     btn.disabled = false;
+     btn.innerText = "確定";
+     return;
+   }
+
+   for (let i = miscEntries.length - 1; i >= 0; i--) {
+     const entry = miscEntries[i];
+     await runServerFunction('price_addMiscCost', {
+       vendor: meta.vendor, sourceId: id, costType: entry.costType, amount: entry.amount
+     });
+   }
+   if (miscEntries.length > 0) miscCostTypesCache = null;
+
+   document.getElementById('p_row_' + id).remove();
+   const miscRow = document.getElementById('misc_row_' + id);
+   if (miscRow) miscRow.remove();
+   toggleBulkButton();
+ } catch (err) {
+   alert("エラー: " + err);
+   btn.disabled = false;
+   btn.innerText = "確定";
+ }
+}
+
+/**
+* 一括登録実行：各行について、材料の金額→（あれば）諸経費の順で登録する。
+*/
+async function executeBulkSubmit() {
+ const checkedBoxes = document.querySelectorAll('.price-check:checked');
+ const targets = [];
+
+ checkedBoxes.forEach(cb => {
+   const id = cb.value;
+   const unit = document.getElementById('unit_' + id).value;
+   const kgVal = document.getElementById('kg_' + id).value;
+   const unitTypeCheck = document.getElementById('unittype_' + id);
+   const isHonTanka = unitTypeCheck ? unitTypeCheck.checked : false;
+   const unitType = isHonTanka ? '本' : 'kg';
+   const meta = priceItemMeta[id] || {};
+   const material = meta.material || '';
+
+   if (unit !== "" && Number(unit) > 0) {
+     if (isMiscCostRow(material) || isHonTanka || (kgVal !== "" && Number(kgVal) > 0)) {
+       targets.push({
+         id: id, vendor: meta.vendor, unitPrice: unit, unitType: unitType, kg: kgVal,
+         miscEntries: collectMiscCostEntries(id)
+       });
+     }
+   }
+ });
+
+ if (targets.length === 0) {
+   alert("単価が入力されている行（kg単価の場合はkg重量も）にチェックを入れてください。");
+   return;
+ }
+
+ if (!confirm(targets.length + "件を一括登録します。よろしいですか？")) return;
+
+ const bulkBtn = document.getElementById('btn-bulk-submit');
+ bulkBtn.disabled = true;
+ bulkBtn.innerText = "登録中...";
+
+ let hadMisc = false;
+ for (const data of targets) {
+   try {
+     await runServerFunction('price_updateAmount', {
+       id: data.id, vendor: data.vendor, unitPrice: data.unitPrice, unitType: data.unitType, kg: data.kg
+     });
+     for (let i = data.miscEntries.length - 1; i >= 0; i--) {
+       const entry = data.miscEntries[i];
+       hadMisc = true;
+       await runServerFunction('price_addMiscCost', {
+         vendor: data.vendor, sourceId: data.id, costType: entry.costType, amount: entry.amount
+       });
+     }
+     const row = document.getElementById('p_row_' + data.id);
+     if (row) row.remove();
+     const miscRow = document.getElementById('misc_row_' + data.id);
+     if (miscRow) miscRow.remove();
+   } catch (err) {
+     alert(`ID:${data.id} の登録でエラーが発生しました: ` + err);
+   }
+ }
+
+ if (hadMisc) miscCostTypesCache = null;
+ alert("一括登録完了しました。");
+ bulkBtn.innerText = "チェック分を一括登録";
+ toggleBulkButton();
+}
+
+function convertFullWidth(id, count) {
+ handlePriceInput(id, count);
+}
+</script>
+
+
+<style>
+.kg-input {
+ width: 80px !important;
+}
+/* ★単価入力欄（id="unit_xxx"）：.price-inputのwidth:100%をそのまま使うと、
+   画面を最大化した時にこの列だけ他より伸びて見えるため、kg-inputと同じように
+   固定幅にする。id前方一致で対象化しているのでrenderPriceTable/renderCorrectionPriceTable
+   どちらの単価入力欄にも共通で効く（unittype_のチェックボックスは対象外）。
+   幅は "10,000,000" 程度（8桁）まで余裕を持って収まるサイズにしてある。 */
+input[id^="unit_"].price-input {
+ width: 120px !important;
+ flex: none;
+}
+.unit-type-check {
+ width: 16px;
+ height: 16px;
+ cursor: pointer;
+}
+.price-table thead th {
+ text-align: center;
+}
+.price-table .col-kg {
+ min-width: 110px;
+ text-align: center;
+}
+.price-table .col-unit-type {
+ min-width: 70px;
+ text-align: center;
+}
+/* 金額修正：編集チェックが入るまでは入力欄をグレーアウトする
+   （.price-inputにcolor:#000が明示指定されているため、:disabledだけでは
+   ブラウザ標準のグレー表示にならず上書きが必要） */
+.price-input:disabled {
+ color: #999;
+ background-color: #f1f3f5;
+ border-color: #dee2e6;
+ font-weight: normal;
+ cursor: not-allowed;
+}
+</style>

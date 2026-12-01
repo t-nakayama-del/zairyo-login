@@ -1,0 +1,745 @@
+<script>
+/**
+ * ============================================================
+ * js_return.html — 返却操作スクリプト
+ *
+ * 【検索方法】
+ *   通常返却:
+ *     ① 手配番号で検索 → getCompletedStockByJob()
+ *     ② 担当者名で検索 → getCompletedStockByName()
+ *   寸法出し返却:
+ *     担当者名で検索 → getDimensionCheckOutsByName()
+ *
+ * 【列構成（在庫マスタ・長さ⇔公差入替、厚さ列追加後）】
+ *   A=ID, B=材質, C=径, D=長さ, E=公差, F=厚さ, G=在庫数,
+ *   H=ロットNo, I=端材フラグ, J=手配番号, K=持出状況, L=最終出庫者
+ * ============================================================
+ */
+
+/**
+ * 1. 【初期化】画面表示時およびタブ切り替え時に呼び出す
+ * @param {boolean} [forceRefresh] - trueの場合、手配番号・担当者一覧のキャッシュを
+ *   無視して強制的に最新データを取得する（「再読み込み」ボタン専用）
+ */
+function loadReturnData(forceRefresh) {
+  // モードを通常返却にリセット
+  const normalRadio = document.getElementById('radio-return-normal');
+  if (normalRadio) normalRadio.checked = true;
+
+  const normalCtrl = document.getElementById('normal-return-controls');
+  const dimCtrl    = document.getElementById('dimension-return-controls');
+  if (normalCtrl) normalCtrl.style.display = '';
+  if (dimCtrl)    dimCtrl.style.display    = 'none';
+
+  const jobSel  = document.getElementById('return-job-select');
+  const nameSel = document.getElementById('return-name-select');
+  if (!jobSel) return;
+
+  jobSel.innerHTML  = '<option value="">読込中...</option>';
+  if (nameSel) nameSel.innerHTML = '<option value="">読込中...</option>';
+
+  // ── 手配番号リスト取得 ──
+  const jobHandler = data => {
+    jobSel.innerHTML = '<option value="">手配番号を選択</option>';
+    if (data.jobNumbers && data.jobNumbers.length > 0) {
+      data.jobNumbers.forEach(j => {
+        jobSel.innerHTML += `<option value="${j}">${j}</option>`;
+      });
+    }
+  };
+  if (forceRefresh) {
+    google.script.run.withSuccessHandler(jobHandler).refreshReturnInitialData();
+  } else {
+    google.script.run.withSuccessHandler(jobHandler).getReturnInitialData();
+  }
+
+  // ── 担当者名リスト取得 ──
+  const nameHandler = data => {
+    if (!nameSel) return;
+    nameSel.innerHTML = '<option value="">名前を選択</option>';
+    if (data.names && data.names.length > 0) {
+      data.names.forEach(n => {
+        nameSel.innerHTML += `<option value="${n}">${n}</option>`;
+      });
+    }
+  };
+  if (forceRefresh) {
+    google.script.run.withSuccessHandler(nameHandler).refreshReturnNameList();
+  } else {
+    google.script.run.withSuccessHandler(nameHandler).getReturnNameList();
+  }
+
+  resetReturnInputs();
+}
+
+/**
+ * モード切替（通常返却 ↔ 寸法出し返却）
+ */
+function onReturnModeChange() {
+  const mode       = document.querySelector('input[name="return-mode"]:checked')?.value || 'normal';
+  const normalCtrl = document.getElementById('normal-return-controls');
+  const dimCtrl    = document.getElementById('dimension-return-controls');
+  const container  = document.getElementById('return-list');
+  const btn        = document.getElementById('btn-exec-return');
+
+  if (mode === 'normal') {
+    if (normalCtrl) normalCtrl.style.display = '';
+    if (dimCtrl)    dimCtrl.style.display    = 'none';
+  } else {
+    if (normalCtrl) normalCtrl.style.display = 'none';
+    if (dimCtrl)    dimCtrl.style.display    = '';
+    loadDimReturnNames();
+  }
+
+  if (container) container.innerHTML = "<p class='no-data'>担当者を選んでください</p>";
+  if (btn) { btn.disabled = true; btn.classList.remove('active'); }
+}
+
+/**
+ * 寸法出し返却: 担当者名リストを getDimensionCheckOutNames() から取得
+ */
+function loadDimReturnNames() {
+  const sel = document.getElementById('dim-return-name-select');
+  if (!sel) return;
+  sel.innerHTML = '<option value="">読込中...</option>';
+  google.script.run
+    .withSuccessHandler(names => {
+      sel.innerHTML = '<option value="">名前を選択</option>' +
+        (names || []).map(n => `<option value="${n}">${n}</option>`).join('');
+    })
+    .withFailureHandler(() => {
+      sel.innerHTML = '<option value="">取得失敗</option>';
+    })
+    .getDimensionCheckOutNames();
+}
+
+/**
+ * 2a. 【イベント】手配番号プルダウン変更時
+ */
+function onReturnJobChange() {
+  const jobSel    = document.getElementById('return-job-select');
+  const nameSel   = document.getElementById('return-name-select');
+  const btn       = document.getElementById('btn-exec-return');
+  const container = document.getElementById('return-list');
+  const job       = jobSel ? jobSel.value : "";
+
+  if (!job) {
+    _resetReturnDisplay(btn, container);
+    return;
+  }
+
+  if (nameSel) nameSel.selectedIndex = 0;
+  container.innerHTML = "最新情報を取得中...";
+
+  google.script.run.withSuccessHandler(list => {
+    renderReturnTable(list);
+    toggleReturnButton();
+  }).getCompletedStockByJob(job);
+}
+
+/**
+ * 2b. 【イベント】担当者名プルダウン変更時（通常返却）
+ */
+function onReturnNameChange() {
+  const jobSel    = document.getElementById('return-job-select');
+  const nameSel   = document.getElementById('return-name-select');
+  const btn       = document.getElementById('btn-exec-return');
+  const container = document.getElementById('return-list');
+  const name      = nameSel ? nameSel.value : "";
+
+  if (!name) {
+    _resetReturnDisplay(btn, container);
+    return;
+  }
+
+  if (jobSel) jobSel.selectedIndex = 0;
+  container.innerHTML = "最新情報を取得中...";
+
+  google.script.run.withSuccessHandler(list => {
+    renderReturnTable(list);
+    toggleReturnButton();
+  }).getCompletedStockByName(name);
+}
+
+/**
+ * 2c. 【イベント】担当者名プルダウン変更時（寸法出し返却）
+ */
+function onDimReturnNameChange() {
+  const sel       = document.getElementById('dim-return-name-select');
+  const container = document.getElementById('return-list');
+  const name      = sel ? sel.value : "";
+
+  if (!name) {
+    container.innerHTML = "<p class='no-data'>担当者を選んでください</p>";
+    toggleReturnButton();
+    return;
+  }
+
+  container.innerHTML = "最新情報を取得中...";
+
+  google.script.run
+    .withSuccessHandler(list => {
+      renderReturnTable(list);
+      toggleReturnButton();
+    })
+    .withFailureHandler(err => {
+      container.innerHTML = `<p class='error'>取得失敗: ${err}</p>`;
+    })
+    .getDimensionCheckOutsByName(name);
+}
+
+/**
+ * 3. 【リセット】全入力を初期状態に戻す
+ */
+function resetReturnInputs() {
+  const jobSel  = document.getElementById('return-job-select');
+  const nameSel = document.getElementById('return-name-select');
+  const dimSel  = document.getElementById('dim-return-name-select');
+  const btn     = document.getElementById('btn-exec-return');
+  const container = document.getElementById('return-list');
+
+  if (jobSel)  jobSel.selectedIndex  = 0;
+  if (nameSel) nameSel.selectedIndex = 0;
+  if (dimSel)  dimSel.selectedIndex  = 0;
+
+  _resetReturnDisplay(btn, container);
+}
+
+/**
+ * 【内部】ボタン・表示エリアを未選択状態に戻す共通処理
+ */
+function _resetReturnDisplay(btn, container) {
+  if (btn) {
+    btn.disabled = true;
+    btn.classList.remove('active');
+    btn.innerText = "返却を実行する";
+  }
+  if (container) {
+    container.innerHTML = "<p class='no-data'>手配番号または名前を選んでください</p>";
+  }
+}
+
+/**
+ * 4. 【ボタン判定】返却実行ボタンの活性化判定
+ */
+function toggleReturnButton() {
+  const btn  = document.getElementById('btn-exec-return');
+  const mode = document.querySelector('input[name="return-mode"]:checked')?.value || 'normal';
+
+  let hasSelection = false;
+  if (mode === 'normal') {
+    const jobSel  = document.getElementById('return-job-select');
+    const nameSel = document.getElementById('return-name-select');
+    const job  = jobSel  ? jobSel.value  : "";
+    const name = nameSel ? nameSel.value : "";
+    hasSelection = job !== "" || name !== "";
+  } else {
+    const dimSel = document.getElementById('dim-return-name-select');
+    hasSelection = !!(dimSel && dimSel.value);
+  }
+
+  const checkboxes = document.querySelectorAll('.check-offcut:checked, .check-standard:checked, .check-consumed:checked');
+
+  // 端材チェックあり → 長さ未入力
+  const offcutWithoutLength = [...document.querySelectorAll('.check-offcut:checked')].some(chk => {
+    const lenInput = document.getElementById(`len_${chk.id.replace('chk_off_', '')}`);
+    return !lenInput || !parseInt(lenInput.value);
+  });
+
+  // 長さ入力あり → 端材チェックなし
+  const lengthWithoutOffcut = [...document.querySelectorAll('.input-mm')].some(input => {
+    if (!parseInt(input.value)) return false;
+    const chkOff = document.getElementById(`chk_off_${input.id.replace('len_', '')}`);
+    return chkOff && !chkOff.checked && !chkOff.disabled;
+  });
+
+  if (btn) {
+    if (hasSelection && checkboxes.length > 0 && !offcutWithoutLength && !lengthWithoutOffcut) {
+      btn.disabled = false;
+      btn.classList.add('active');
+    } else {
+      btn.disabled = true;
+      btn.classList.remove('active');
+    }
+  }
+}
+
+/**
+ * 5. 【実行】返却処理
+ *    通常モード: execReturnToStock / execConsumed
+ *    寸法出しモード: execReturnToStock(items, "", "寸法出し") / execDimensionConsumed
+ */
+async function runReturn() {
+  const container = document.getElementById('return-list');
+  const btn       = document.getElementById('btn-exec-return');
+  const mode      = document.querySelector('input[name="return-mode"]:checked')?.value || 'normal';
+
+  // 通常モード時のジョブ番号
+  const jobSel  = document.getElementById('return-job-select');
+  const nameSel = document.getElementById('return-name-select');
+  const jobNumber = (mode === 'normal' && jobSel && jobSel.value) ? jobSel.value : "";
+
+  // ★この返却操作でまとめてチェックした行を、持ち出しログタブで同一グループとして
+  //   表示できるよう、出庫操作と同じ考え方で1回の操作につき1つのバッチIDを発行する
+  //   （通常返却＝execReturnToStockのみ対応。使い切り・寸法出しは対象外）
+  const batchId = 'B' + Date.now().toString(36) + Math.random().toString(36).substring(2, 6);
+
+  const returnItems  = [];
+  const consumedItems = [];
+  const cards = container.querySelectorAll('.return-card');
+  let hasError = false;
+
+  cards.forEach((card, idx) => {
+    const idSuffix    = `ret_${idx}`;
+    const chkOff      = document.getElementById(`chk_off_${idSuffix}`);
+    const chkStd      = document.getElementById(`chk_std_${idSuffix}`);
+    const chkConsumed = document.getElementById(`chk_consumed_${idSuffix}`);
+
+    // ── 使い切りがチェックされている場合 ──
+    if (chkConsumed && chkConsumed.checked) {
+      const itemData = JSON.parse(chkConsumed.getAttribute('data-item'));
+      consumedItems.push(itemData);
+      return;
+    }
+
+    let currentCardOffcutCount   = 0;
+    let currentCardStandardCount = 0;
+    let itemBase = null;
+
+    // ── 端材として返却 ──
+    if (chkOff && chkOff.checked) {
+      itemBase = JSON.parse(chkOff.getAttribute('data-item'));
+      const lenInput = document.getElementById(`len_${idSuffix}`);
+      const len = lenInput ? lenInput.value.trim() : "";
+
+      const maxLen = parseInt(itemBase.length) || 0;
+      if (!len || parseInt(len) === 0 || parseInt(len) > maxLen) {
+        hasError = true;
+        if (lenInput) lenInput.style.border = "2px solid #e53935";
+      } else {
+        if (lenInput) lenInput.style.border = "";
+        currentCardOffcutCount = 1;
+        returnItems.push({
+          ...itemBase,
+          isReturnOffcut: true,
+          returnCount: 1,
+          returnLength: len
+        });
+      }
+    }
+
+    // ── 定尺として返却 ──
+    if (chkStd && chkStd.checked) {
+      itemBase = JSON.parse(chkStd.getAttribute('data-item'));
+      const count = parseInt(document.getElementById(`count_${idSuffix}`).value) || 0;
+      currentCardStandardCount = count;
+      returnItems.push({
+        ...itemBase,
+        isReturnOffcut: false,
+        returnCount: count,
+        returnLength: itemBase.length
+      });
+    }
+
+    // ── 合計本数チェック ──
+    if (itemBase) {
+      const max = Number(itemBase.count) || 0;
+      if (max > 1 && currentCardOffcutCount + currentCardStandardCount > max) {
+        alert(`${itemBase.material}：返却合計本数が持ち出し数（${max}本）を超えています。`);
+        hasError = true;
+      }
+    }
+  });
+
+  if (hasError) return;
+  if (returnItems.length === 0 && consumedItems.length === 0) return;
+
+  const confirmLines = [];
+  if (returnItems.length  > 0) confirmLines.push(`返却：${returnItems.length}件`);
+  if (consumedItems.length > 0) confirmLines.push(`使い切り：${consumedItems.length}件`);
+  if (!confirm(confirmLines.join('\n') + '\n実行しますか？')) return;
+
+  if (btn) {
+    btn.disabled = true;
+    btn.innerText = "処理中...";
+  }
+
+  try {
+    if (mode === 'dimension') {
+      // 寸法出し返却: 専用関数で処理（既存行を変更せず端材は新規ID追加）
+      if (returnItems.length > 0) {
+        await new Promise((resolve, reject) => {
+          google.script.run
+            .withSuccessHandler(resolve)
+            .withFailureHandler(reject)
+            .execDimensionReturn(returnItems);
+        });
+      }
+      if (consumedItems.length > 0) {
+        await new Promise((resolve, reject) => {
+          google.script.run
+            .withSuccessHandler(resolve)
+            .withFailureHandler(reject)
+            .execDimensionConsumed(consumedItems);
+        });
+      }
+    } else {
+      // 通常返却
+      if (returnItems.length > 0) {
+        await new Promise((resolve, reject) => {
+          google.script.run
+            .withSuccessHandler(resolve)
+            .withFailureHandler(reject)
+            .execReturnToStock(returnItems, jobNumber, "", batchId);
+        });
+      }
+      if (consumedItems.length > 0) {
+        await new Promise((resolve, reject) => {
+          google.script.run
+            .withSuccessHandler(resolve)
+            .withFailureHandler(reject)
+            .execConsumed(consumedItems, jobNumber);
+        });
+      }
+    }
+
+    alert("処理を完了しました");
+
+    if (mode === 'dimension') {
+      // 寸法出し: モードを維持したまま名前リストだけ再取得
+      // （loadReturnData は通常返却のデータしかリロードせず、寸法出し名前リストは更新されない）
+      resetReturnInputs();
+      loadDimReturnNames();
+    } else {
+      loadReturnData();
+      resetReturnInputs();
+    }
+
+    if (typeof loadCheckoutLogs === 'function') loadCheckoutLogs();
+
+  } catch (err) {
+    alert("エラーが発生しました: " + err);
+  } finally {
+    if (btn) {
+      btn.disabled = true;
+      btn.innerText = "返却を実行する";
+      btn.classList.remove('active');
+    }
+  }
+}
+
+/**
+ * 6. 【描画】返却カードの生成
+ */
+function renderReturnTable(list) {
+  const container = document.getElementById('return-list');
+
+  if (!list || list.length === 0) {
+    container.innerHTML = "<p class='no-data'>該当する「済」データがありません</p>";
+    return;
+  }
+
+  const mode = document.querySelector('input[name="return-mode"]:checked')?.value || 'normal';
+  const consumedDesc = mode === 'dimension'
+    ? '全て消費 → ログに記録（在庫数はそのまま）'
+    : '全て消費 → ログに記録して在庫行を削除';
+
+  // ★担当者名で検索した場合、専用材料・フリー在庫・さらに別の手配番号の材料まで
+  //   一緒に出てくるため、手配番号ごとにグループ化して見やすくする。
+  //   手配番号で検索した場合は元々1種類しか出てこないため、グループが1つだけの時は
+  //   見出しを出さない（冗長な表示を避ける）。
+  const groupsMap = new Map();
+  list.forEach(item => {
+    const key = item.jobNum || "";
+    if (!groupsMap.has(key)) groupsMap.set(key, []);
+    groupsMap.get(key).push(item);
+  });
+  const showGroupHeaders = groupsMap.size > 1;
+
+  let html = '';
+  let idx = 0;
+  groupsMap.forEach((items, jobNum) => {
+    // ★複数手配番号が混在する場合（担当者名検索時）のみ、グループ全体を枠で囲む。
+    //   1グループだけの場合（手配番号検索時）は枠を出さず、カードをそのまま並べる。
+    if (showGroupHeaders) {
+      html += `<div class="return-group-box">
+      <div class="return-group-head"><span>手配番号：${jobNum || '（なし）'}</span><span class="cnt">${items.length}件</span></div>`;
+    }
+    items.forEach(item => {
+    const idSuffix   = `ret_${idx}`;
+    idx++;
+    const cleanDiameter     = String(item.diameter || "").replace(/φ/g, '');
+    const itemJson          = JSON.stringify(item).replace(/'/g, "&apos;");
+    const isOriginallyOffcut = (item.type === '端材');
+    const actualOutCount    = isOriginallyOffcut ? 1 : (Number(item.count) || 0);
+
+    // ★専用在庫から出庫した材料にのみ「引当品」バッジを表示する（出庫時に持ち出しログへ
+    //   記録したwasAllocated参照。フリー在庫から出庫したものはバッジ無し）
+    const cardClass = item.wasAllocated ? 'allocated-item' : 'free-item';
+    const badgeText = item.wasAllocated ? '引当品' : '';
+
+    const tolRaw = item.tolerance || "";
+    const tolM   = tolRaw.match(/^(.*?)(-[\d.]+)$/);
+    const tolFormatted = tolM ? `${tolM[1] || "0"} ／ ${tolM[2]}` : tolRaw;
+    const tolText = tolFormatted ? `公差: ${tolFormatted} ／ ` : "";
+    // 厚さは値がある時のみ表示（在庫マスタに値が無い材料では表示しない）
+    const thicknessText = item.thickness ? `厚さ: ${item.thickness}mm ／ ` : "";
+
+    const userNameText = item.userName
+      ? `<span style="font-size:0.85em; color:#c7ccd8;">出庫者：<strong style="color:#f0d9a0;">${item.userName}</strong></span>　／　`
+      : "";
+
+    const jobNumText = item.jobNum
+      ? `<span style="font-size:0.85em; color:#c7ccd8;">手配番号：<strong style="color:#f0d9a0;">${item.jobNum}</strong></span>　／　`
+      : "";
+
+    html += `
+    <div class="return-card ${cardClass}">
+      <div class="card-header-info" style="padding: 10px 15px; border-bottom: 1px solid rgba(201,169,110,0.25);">
+        <div style="margin-bottom: 4px;">
+          ${badgeText ? `<span class="badge">${badgeText}</span>` : ""}
+          <span style="font-weight:bold; font-size:1.1em; color:#f0d9a0;">${item.material} ／ ${cleanDiameter}</span>
+        </div>
+        <div style="font-size:0.85em; color:#c7ccd8;">
+          ${jobNumText}${userNameText}元サイズ: ${item.length}mm ／ ${tolText}${thicknessText}ロット: ${item.lot || '---'}
+        </div>
+      </div>
+
+      <div class="return-row offcut">
+        <label class="return-label">
+          <input type="checkbox" class="check-offcut" id="chk_off_${idSuffix}"
+            data-item='${itemJson}' onchange="handleExclusiveCheck('${idSuffix}', 'offcut')">
+          端材として返却
+        </label>
+        <div class="return-input-group">
+          <span class="field-tag">長さ：</span>
+          <input type="text" class="input-mm" id="len_${idSuffix}"
+            placeholder="0" data-max-len="${item.length}"
+            oninput="formatNumberInput(this); validateReturnLength(this);">
+          <span class="unit-label">mm</span>
+        </div>
+      </div>
+
+      <div class="return-row standard ${isOriginallyOffcut ? 'disabled-row' : ''}">
+        <label class="return-label">
+          <input type="checkbox" class="check-standard" id="chk_std_${idSuffix}"
+            data-item='${itemJson}' ${isOriginallyOffcut ? 'disabled' : ''}
+            onchange="handleExclusiveCheck('${idSuffix}', 'standard')">
+          定尺として返却
+        </label>
+        <div class="return-input-group">
+          <div class="count-wrapper">
+            <span class="field-tag">数量：</span>
+            <div class="count-control">
+              <button type="button" onclick="stepReturnCount('${idSuffix}', -1, ${actualOutCount})">－</button>
+              <input type="text" id="count_${idSuffix}"
+                value="${isOriginallyOffcut ? '0' : '1'}" inputmode="numeric"
+                oninput="onReturnCountInput(this, '${idSuffix}', ${actualOutCount})">
+              <button type="button" onclick="stepReturnCount('${idSuffix}', 1, ${actualOutCount})">＋</button>
+            </div>
+            <span class="unit-label">/ ${actualOutCount}本</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="return-row consumed">
+        <label class="return-label">
+          <input type="checkbox" class="check-consumed" id="chk_consumed_${idSuffix}"
+            data-item='${itemJson}' onchange="handleExclusiveCheck('${idSuffix}', 'consumed')">
+          使い切り
+        </label>
+        <span class="return-consumed-desc">${consumedDesc}</span>
+      </div>
+    </div>`;
+    });
+    if (showGroupHeaders) html += `</div>`; // .return-group-box を閉じる
+  });
+
+  container.innerHTML = html;
+}
+
+/**
+ * 【返却数量の加減】＋／－ボタン押下時
+ */
+function stepReturnCount(idSuffix, step, max) {
+  const input  = document.getElementById(`count_${idSuffix}`);
+  const chkStd = document.getElementById(`chk_std_${idSuffix}`);
+  const chkOff = document.getElementById(`chk_off_${idSuffix}`);
+  if (!input || !chkStd) return;
+
+  // ★端材チェック中は、定尺の数量上限を(持ち出し本数-1)に制限する
+  //   （1本は端材に取られるため、定尺を全量まで入力できないようにする）
+  const effectiveMax = (chkOff && chkOff.checked) ? Math.max(1, max - 1) : max;
+
+  let val = parseInt(input.value) || 0;
+  val += step;
+  if (val < 1)   val = 1;
+  if (val > effectiveMax) val = effectiveMax;
+  input.value = val;
+
+  if (!chkStd.disabled) {
+    chkStd.checked = true;
+    handleExclusiveCheck(idSuffix, 'standard');
+  }
+}
+
+/**
+ * 【返却数量の直接入力】出庫操作のフリー在庫数量入力と同じ仕様。
+ * 全角数字は半角に変換し、数字以外は除去。1未満は1に補正し、
+ * 端材チェック中は(持ち出し本数-1)、それ以外は持ち出し本数を上限にする
+ * （+/-ボタンのstepReturnCountと同じ制限をここでも適用する）。
+ */
+function onReturnCountInput(el, idSuffix, actualOutCount) {
+  const chkOff = document.getElementById(`chk_off_${idSuffix}`);
+  const chkStd = document.getElementById(`chk_std_${idSuffix}`);
+  if (!chkStd) return;
+
+  const effectiveMax = (chkOff && chkOff.checked) ? Math.max(1, actualOutCount - 1) : actualOutCount;
+
+  const v = el.value
+    .replace(/[０-９]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0))
+    .replace(/[^0-9]/g, '');
+  const n = parseInt(v, 10);
+  el.value = (isNaN(n) || n < 1) ? '1' : String(Math.min(n, effectiveMax));
+
+  if (!chkStd.disabled) {
+    chkStd.checked = true;
+    handleExclusiveCheck(idSuffix, 'standard');
+  }
+}
+
+/**
+ * 【排他制御】端材／定尺チェックボックスの連動制御
+ */
+function handleExclusiveCheck(suffix, type) {
+  const chkOff      = document.getElementById(`chk_off_${suffix}`);
+  const chkStd      = document.getElementById(`chk_std_${suffix}`);
+  const chkConsumed = document.getElementById(`chk_consumed_${suffix}`);
+  if (!chkOff || !chkStd) return;
+
+  const rowStd      = chkStd.closest('.return-row');
+  const rowOff      = chkOff.closest('.return-row');
+  const rowConsumed = chkConsumed ? chkConsumed.closest('.return-row') : null;
+  const itemData    = JSON.parse(chkOff.getAttribute('data-item'));
+  const isOriginallyOffcut = (itemData.isOffcut === "1" || itemData.type === '端材');
+  const actualOutCount     = Number(itemData.count) || 0;
+
+  // ── 使い切りの排他制御 ──
+  if (type === 'consumed') {
+    if (chkConsumed && chkConsumed.checked) {
+      chkOff.checked = false; chkOff.disabled = true; rowOff.classList.add('disabled-row');
+      chkStd.checked = false;
+      if (!isOriginallyOffcut) { chkStd.disabled = true; rowStd.classList.add('disabled-row'); }
+    } else {
+      chkOff.disabled = false; rowOff.classList.remove('disabled-row');
+      if (!isOriginallyOffcut) { chkStd.disabled = false; rowStd.classList.remove('disabled-row'); }
+    }
+    toggleReturnButton();
+    return;
+  }
+
+  // ── 端材/定尺 → 使い切りの排他制御 ──
+  if (chkConsumed) {
+    const anyReturnChecked = chkOff.checked || chkStd.checked;
+    if (anyReturnChecked) {
+      chkConsumed.checked  = false;
+      chkConsumed.disabled = true;
+      if (rowConsumed) rowConsumed.classList.add('disabled-row');
+    } else {
+      chkConsumed.disabled = false;
+      if (rowConsumed) rowConsumed.classList.remove('disabled-row');
+    }
+  }
+
+  // 元々端材 → 定尺チェックは常に禁止
+  if (isOriginallyOffcut) {
+    chkStd.checked = false;
+    toggleReturnButton();
+    return;
+  }
+
+  // 1本のみ → 完全排他
+  if (actualOutCount === 1) {
+    if (type === 'offcut') {
+      if (chkOff.checked) {
+        chkStd.checked  = false;
+        chkStd.disabled = true;
+        rowStd.classList.add('disabled-row');
+      } else {
+        chkStd.disabled = false;
+        rowStd.classList.remove('disabled-row');
+      }
+    } else if (type === 'standard') {
+      if (chkStd.checked) {
+        chkOff.checked  = false;
+        chkOff.disabled = true;
+        rowOff.classList.add('disabled-row');
+      } else {
+        chkOff.disabled = false;
+        rowOff.classList.remove('disabled-row');
+      }
+    }
+  }
+
+  // 2本以上 → 定尺の数量・端材チェックの状態に応じて、互いの選択範囲を制限する
+  updateStandardOffcutCountConstraint(suffix, actualOutCount);
+
+  toggleReturnButton();
+}
+
+/**
+ * 持ち出し本数が2本以上の場合の、定尺の数量⇔端材チェックの相互制限。
+ * ・定尺の数量が持ち出し本数と同じ（全量返却）→ 端材チェックは選択不可にする
+ *   （返す/残す対象が無くなるため）
+ * ・端材チェックあり → 定尺の数量上限は(持ち出し本数-1)まで
+ *   （1本は端材に変わる分、定尺のまま全量は返せないため）
+ */
+function updateStandardOffcutCountConstraint(suffix, actualOutCount) {
+  const chkOff     = document.getElementById(`chk_off_${suffix}`);
+  const chkStd     = document.getElementById(`chk_std_${suffix}`);
+  const countInput = document.getElementById(`count_${suffix}`);
+  if (!chkOff || !chkStd || actualOutCount < 2) return;
+  const rowOff = chkOff.closest('.return-row');
+
+  const stdCount = countInput ? (parseInt(countInput.value, 10) || 0) : 0;
+  const isFullStandard = chkStd.checked && stdCount >= actualOutCount;
+
+  if (isFullStandard) {
+    chkOff.checked  = false;
+    chkOff.disabled = true;
+    rowOff.classList.add('disabled-row');
+  } else {
+    chkOff.disabled = false;
+    rowOff.classList.remove('disabled-row');
+  }
+
+  if (countInput) {
+    const max = chkOff.checked ? Math.max(1, actualOutCount - 1) : actualOutCount;
+    if ((parseInt(countInput.value, 10) || 0) > max) countInput.value = max;
+  }
+}
+
+/**
+ * 【数字入力フォーマット】全角数字を半角に変換し、数字以外を除去
+ */
+function formatNumberInput(el) {
+  let val = el.value.replace(/[０-９]/g, s => String.fromCharCode(s.charCodeAt(0) - 0xFEE0));
+  el.value = val.replace(/[^0-9]/g, '');
+}
+
+/**
+ * 【端材長さバリデーション】持ち出した材料の元サイズ以上は入力できないようにする
+ * （元サイズと同じ・それ以上なら「丸ごと」のはずなので、定尺として返却すべきため）。
+ * 本数欄（onReturnCountInput）と同じ考え方で、エラー表示ではなく入力値自体を
+ * その場で補正（クランプ）する。
+ */
+function validateReturnLength(el) {
+  const maxLen = parseInt(el.getAttribute('data-max-len')) || 0;
+  let val = parseInt(el.value) || 0;
+  if (maxLen > 0 && val >= maxLen) {
+    val = maxLen - 1;
+    el.value = String(val);
+  }
+  toggleReturnButton();
+}
+</script>

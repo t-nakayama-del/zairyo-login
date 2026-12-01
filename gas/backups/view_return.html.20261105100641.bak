@@ -1,0 +1,80 @@
+<h3>返却操作</h3>
+<!-- ステップガイド -->
+<div class="guide-container" style="display: flex; align-items: center; justify-content: flex-start; gap: 20px; padding: 12px 15px; background: rgba(255,255,255,0.05); border-radius: 8px; border: 1px solid rgba(201,169,110,0.25); margin-bottom: 20px;">
+  <div class="step" style="display: flex; align-items: center; font-size: 14px; font-weight: bold; color: #e8e4d8;">
+    <span style="display: inline-block; width: 22px; height: 22px; line-height: 22px; text-align: center; background: #c9a96e; color: #1a1a16; border-radius: 50%; margin-right: 8px; font-size: 12px;">1</span>
+    手配番号または担当者を選択
+  </div>
+
+  <div class="step-arrow" style="color: #8a92a8; font-weight: bold;">&gt;</div>
+
+  <div class="step" style="display: flex; align-items: center; font-size: 14px; font-weight: bold; color: #e8e4d8;">
+    <span style="display: inline-block; width: 22px; height: 22px; line-height: 22px; text-align: center; background: #c9a96e; color: #1a1a16; border-radius: 50%; margin-right: 8px; font-size: 12px;">2</span>
+    返却する材料にチェック
+  </div>
+
+  <div class="step-arrow" style="color: #8a92a8; font-weight: bold;">&gt;</div>
+
+  <div class="step" style="display: flex; align-items: center; font-size: 14px; font-weight: bold; color: #e8e4d8;">
+    <span style="display: inline-block; width: 22px; height: 22px; line-height: 22px; text-align: center; background: #c9a96e; color: #1a1a16; border-radius: 50%; margin-right: 8px; font-size: 12px;">3</span>
+    定尺／端材を選んで返却
+  </div>
+</div>
+
+<!-- モード切替 -->
+<div style="margin-bottom: 16px; padding: 10px 16px; background: rgba(255,255,255,0.05); border-radius: 8px; border: 1px solid rgba(201,169,110,0.25); display: flex; gap: 24px; align-items: center; justify-content: space-between;">
+  <div style="display: flex; gap: 24px; align-items: center;">
+    <label style="display: flex; align-items: center; gap: 6px; cursor: pointer; font-weight: bold; font-size: 14px;">
+      <input type="radio" name="return-mode" value="normal" id="radio-return-normal" checked onchange="onReturnModeChange()">
+      通常返却
+    </label>
+    <label style="display: flex; align-items: center; gap: 6px; cursor: pointer; font-weight: bold; font-size: 14px;">
+      <input type="radio" name="return-mode" value="dimension" id="radio-return-dimension" onchange="onReturnModeChange()">
+      寸法出し返却
+    </label>
+  </div>
+  <button type="button" onclick="loadReturnData(true)"
+          title="手配番号・担当者一覧を今すぐ最新の状態に更新します"
+          style="padding:8px 16px; border:1px solid rgba(201,169,110,0.6); background:rgba(0,0,0,0.3); color:#d9b76a; border-radius:6px; cursor:pointer; font-weight:bold;">再読み込み</button>
+</div>
+
+<!-- 通常返却コントロール -->
+<div id="normal-return-controls">
+  <div class="controls">
+    <div>
+      <label>手配番号:</label>
+      <select id="return-job-select" onchange="onReturnJobChange()">
+        <option value="">選択してください</option>
+      </select>
+    </div>
+    <div>
+      <label>担当者:</label>
+      <select id="return-name-select" onchange="onReturnNameChange()">
+        <option value="">選択してください</option>
+      </select>
+    </div>
+  </div>
+</div>
+
+<!-- 寸法出し返却コントロール -->
+<div id="dimension-return-controls" style="display: none;">
+  <div class="controls">
+    <div>
+      <label>担当者:</label>
+      <select id="dim-return-name-select" onchange="onDimReturnNameChange()">
+        <option value="">選択してください</option>
+      </select>
+    </div>
+  </div>
+</div>
+
+<!-- 返却対象リスト -->
+<div id="return-tables-area">
+  <h4>【返却対象】出庫中の材料</h4>
+  <div id="return-list" class="table-container">手配番号または担当者を選んでください</div>
+</div>
+
+<!-- 実行ボタン -->
+<div class="action-area">
+  <button id="btn-exec-return" class="btn-main" disabled onclick="runReturn()">返却する</button>
+</div>
