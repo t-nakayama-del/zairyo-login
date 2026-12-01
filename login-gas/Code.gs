@@ -37,8 +37,15 @@ var AUTH_CONFIG = {
   TOKEN_CACHE_SECONDS: 600,
 
   // ユーザーマスタの読み込み結果をキャッシュする秒数（マスタ更新後すぐ反映したいときは clearUserCache() を実行）
-  USER_CACHE_SECONDS: 300
+  USER_CACHE_SECONDS: 300,
+
+  // true：ユーザーマスタの氏名（B列）が空欄の人はログインさせない
+  // （材料システムは「最終出庫者」と氏名の完全一致で本人の出庫分を探すため、Googleの表示名で代用すると一覧が空になる）
+  REQUIRE_NAME: true
 };
+
+// 材料入出庫システム（gas/Main.gs の SPREADSHEET_ID と同じ）
+var ZAIRYO_SPREADSHEET_ID = '1GEvRhWk19BSmoyK4YSCW-oNwgR7VVPKdfc8s0F86-uc';
 
 /* ============================================================
  * ★ 画面から呼べる関数の一覧（許可リスト）
@@ -50,15 +57,23 @@ var AUTH_CONFIG = {
  * ========================================================== */
 var API = {
 
-  // ログイン直後に1回呼ばれる。ユーザー情報＋アプリの初期データを返す
+  // ログイン直後（と画面の「再読み込み」）で呼ばれる。ユーザー情報＋本人の出庫中一覧＋本人の持ち出しログを返す
   getBootstrap: function (user) {
     return {
-      user: user
-      // 例）outItems: getOutItemsFor_(user.email),
+      user: user,
+      outItems: getOutItemsFor_(user.name),
+      logs: getCheckoutLogsFor_(user.name)
     };
   },
 
-  // 疎通テスト用（雛形のデモボタンから呼ばれる）
+  // 使い切り：本人が出庫した材料だけ処理できる
+  consumeItem: function (user, stockId) {
+    return withLock_(function () {
+      return consumeStockItem_(user.name, stockId);
+    });
+  },
+
+  // 疎通テスト用
   ping: function (user) {
     return {
       message: user.name + 'さん、接続OKです',
@@ -147,6 +162,9 @@ function authenticate_(idToken) {
   }
   if (!u.active) {
     throw appError_('FORBIDDEN', 'このアカウントは現在利用停止中です。管理者に連絡してください。');
+  }
+  if (AUTH_CONFIG.REQUIRE_NAME && !u.name) {
+    throw appError_('FORBIDDEN', 'ユーザーマスタに氏名が登録されていません（' + claims.email + '）。管理者に連絡してください。');
   }
   return { email: claims.email, name: u.name || claims.name || claims.email, role: u.role, picture: claims.picture };
 }
@@ -307,6 +325,127 @@ function setupSheets() {
     l.getRange(1, 1, 1, 5).setValues([['日時', 'メールアドレス', '氏名', '操作', '結果']]).setFontWeight('bold');
     l.setFrozenRows(1);
   }
+}
+
+/* ============================================================
+ * 材料入出庫システム：出庫中一覧・持ち出しログ・使い切り
+ *   gas/ConsumeApp.gs・gas/Main.gs の execConsumedByLink_ と同じ処理を、このプロジェクト用に移植したもの。
+ *   材料システム側の列構成を変えた場合は、こちらも合わせて直すこと。
+ *
+ *   在庫マスタ  ：A ID / B 材質 / C 径 / D 長さ / E 公差 / F 厚さ / H ロットNo / J 手配番号 / K ステータス / L 最終出庫者
+ *   持ち出しログ：A ID / B 材質 / C 径 / D 長さ / E 公差 / F 厚さ / H ロットNo / J 手配番号 / K 名前 / L 出庫日時 / M 返却日時
+ *   中断保管    ：B 在庫ID
+ * ========================================================== */
+function getZairyoSheet_(name) {
+  var sh = SpreadsheetApp.openById(ZAIRYO_SPREADSHEET_ID).getSheetByName(name);
+  if (!sh) throw appError_('ERROR', name + 'シートが見つかりません。');
+  return sh;
+}
+
+// 本人が現在出庫中の材料（在庫マスタ：ステータス「済」かつ最終出庫者＝本人）
+function getOutItemsFor_(name) {
+  var data = getZairyoSheet_('在庫マスタ').getDataRange().getValues();
+  return data.slice(1)
+    .filter(function (row) {
+      return String(row[0]) !== '' && String(row[10]) === '済' && String(row[11] || '').trim() === name;
+    })
+    .map(function (row) {
+      return {
+        id: String(row[0]),
+        jobNum: String(row[9] || '').trim() || '（フリー出庫）',
+        spec: buildSpecLine_(row[1], row[2], row[4], row[3], row[5], row[7]),
+        lot: String(row[7] || '')
+      };
+    });
+}
+
+// 本人の持ち出しログ（新しい順）
+function getCheckoutLogsFor_(name) {
+  var data = getZairyoSheet_('持ち出しログ').getDataRange().getValues();
+  return data.slice(1)
+    .filter(function (row) { return String(row[10] || '').trim() === name; })
+    .map(function (row) {
+      var outDate = fmtDate_(row[11]);
+      var returnDate = fmtDate_(row[12]);
+      var year = parseInt((outDate || returnDate).substring(0, 4), 10) || new Date().getFullYear();
+      return {
+        year: year,
+        spec: buildSpecLine_(row[1], row[2], row[4], row[3], row[5], row[7]),
+        jobNum: String(row[9] || '').trim() || '（フリー出庫）',
+        outDate: outDate,
+        returnDate: returnDate
+      };
+    })
+    .sort(function (a, b) {
+      return (b.outDate || b.returnDate).localeCompare(a.outDate || a.returnDate);
+    });
+}
+
+// 使い切り：在庫マスタから行を削除し、中断保管の記録を消し、持ち出しログの返却日時に「使い切り」を記録する
+function consumeStockItem_(name, stockId) {
+  var id = String(stockId || '');
+  if (!id) throw appError_('ERROR', '対象の材料が指定されていません。');
+
+  var sheet = getZairyoSheet_('在庫マスタ');
+  var logSheet = getZairyoSheet_('持ち出しログ');
+
+  var data = sheet.getDataRange().getValues();
+  var rowIndex = -1;
+  for (var i = 1; i < data.length; i++) {
+    if (String(data[i][0]) === id) { rowIndex = i; break; }
+  }
+  if (rowIndex === -1) {
+    throw appError_('ERROR', '対象の材料が見つかりません。既に返却・使い切り済みの可能性があります。');
+  }
+  var row = data[rowIndex];
+  if (String(row[10]) !== '済' || String(row[11] || '').trim() !== name) {
+    throw appError_('FORBIDDEN', 'この材料はご本人が出庫中のものではないため、使い切り処理できません。');
+  }
+
+  sheet.deleteRow(rowIndex + 1);
+  removeSuspendEntry_(id);
+
+  var logData = logSheet.getDataRange().getValues();
+  for (var j = logData.length - 1; j >= 1; j--) {
+    if (String(logData[j][0]) === id && !logData[j][12]) {
+      logSheet.getRange(j + 1, 13).setValue('使い切り'); // M列：返却日時
+      break;
+    }
+  }
+
+  return {
+    success: true,
+    material: String(row[1] || ''),
+    diameter: String(row[2] || '').replace('φ', '')
+  };
+}
+
+// 中断保管シートから、この在庫IDの記録を消す（お知らせ欄に「中断中」が残らないように）
+function removeSuspendEntry_(stockId) {
+  var sh = SpreadsheetApp.openById(ZAIRYO_SPREADSHEET_ID).getSheetByName('中断保管');
+  if (!sh) return;
+  var last = sh.getLastRow();
+  if (last < 2) return;
+  var ids = sh.getRange(2, 2, last - 1, 1).getValues(); // B列＝在庫ID
+  for (var i = ids.length - 1; i >= 0; i--) {
+    if (String(ids[i][0]) === String(stockId)) sh.deleteRow(i + 2);
+  }
+}
+
+// 1行表記（材質 / φ径 / 公差 / 長さ / 厚さ / ロット）。gas/Main.gs の buildConsumeSpecLineSlash_ と同じ
+function buildSpecLine_(material, diameter, tolerance, length, thickness, lotNo) {
+  var parts = [String(material || ''), 'φ' + String(diameter || '').replace('φ', '')];
+  var tolM = String(tolerance || '').match(/^(.*?)(-[\d.]+)$/);
+  var tol = tolM ? (tolM[1] || '0') + ' ／ ' + tolM[2] : String(tolerance || '');
+  if (tol) parts.push(tol);
+  parts.push(length + 'mm');
+  if (thickness) parts.push(thickness + 'mm');
+  parts.push(lotNo || '---');
+  return parts.join(' / ');
+}
+
+function fmtDate_(v) {
+  return v instanceof Date ? Utilities.formatDate(v, 'Asia/Tokyo', 'yyyy/MM/dd') : String(v || '');
 }
 
 /* ============================================================
