@@ -73,10 +73,10 @@ var API = {
     });
   },
 
-  // 疎通テスト用
+  // 疎通テスト用（雛形のデモボタンから呼ばれる）
   ping: function (user) {
     return {
-      message: user.name + 'さん、接続OKです',
+      message: user.name + 'さん、接続OKです（clasp経由）',
       serverTime: Utilities.formatDate(new Date(), 'Asia/Tokyo', 'yyyy/MM/dd HH:mm:ss')
     };
   }
@@ -328,6 +328,48 @@ function setupSheets() {
 }
 
 /* ============================================================
+ * 共通部品
+ * ========================================================== */
+function getSs_() {
+  return AUTH_CONFIG.SPREADSHEET_ID
+    ? SpreadsheetApp.openById(AUTH_CONFIG.SPREADSHEET_ID)
+    : SpreadsheetApp.getActiveSpreadsheet();
+}
+
+// 書き込み処理を排他制御する（2人が同時に押しても行がずれたり二重登録されたりしない）
+function withLock_(fn) {
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(30000)) {
+    throw appError_('BUSY', 'ただいま混み合っています。少し待ってからもう一度お試しください。');
+  }
+  try {
+    return fn();
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+// code 付きのエラーを作る（画面側は code を見て処理を分ける：AUTH=トークン更新して再試行、それ以外=表示のみ）
+function appError_(code, message) {
+  var e = new Error(message);
+  e.code = code;
+  return e;
+}
+
+function jsonOut_(obj) {
+  return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON);
+}
+
+// 文字列のSHA-256（16進）。GASのバイト列は -128〜127 なので補正してから16進にする
+function sha256Hex_(s) {
+  var bytes = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, s, Utilities.Charset.UTF_8);
+  return bytes.map(function (b) {
+    var v = (b < 0 ? b + 256 : b).toString(16);
+    return v.length === 1 ? '0' + v : v;
+  }).join('');
+}
+
+/* ============================================================
  * 材料入出庫システム：出庫中一覧・持ち出しログ・使い切り
  *   gas/ConsumeApp.gs・gas/Main.gs の execConsumedByLink_ と同じ処理を、このプロジェクト用に移植したもの。
  *   材料システム側の列構成を変えた場合は、こちらも合わせて直すこと。
@@ -448,44 +490,7 @@ function fmtDate_(v) {
   return v instanceof Date ? Utilities.formatDate(v, 'Asia/Tokyo', 'yyyy/MM/dd') : String(v || '');
 }
 
-/* ============================================================
- * 共通部品
- * ========================================================== */
-function getSs_() {
-  return AUTH_CONFIG.SPREADSHEET_ID
-    ? SpreadsheetApp.openById(AUTH_CONFIG.SPREADSHEET_ID)
-    : SpreadsheetApp.getActiveSpreadsheet();
-}
-
-// 書き込み処理を排他制御する（2人が同時に押しても行がずれたり二重登録されたりしない）
-function withLock_(fn) {
-  var lock = LockService.getScriptLock();
-  if (!lock.tryLock(30000)) {
-    throw appError_('BUSY', 'ただいま混み合っています。少し待ってからもう一度お試しください。');
-  }
-  try {
-    return fn();
-  } finally {
-    lock.releaseLock();
-  }
-}
-
-// code 付きのエラーを作る（画面側は code を見て処理を分ける：AUTH=トークン更新して再試行、それ以外=表示のみ）
-function appError_(code, message) {
-  var e = new Error(message);
-  e.code = code;
-  return e;
-}
-
-function jsonOut_(obj) {
-  return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON);
-}
-
-// 文字列のSHA-256（16進）。GASのバイト列は -128〜127 なので補正してから16進にする
-function sha256Hex_(s) {
-  var bytes = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, s, Utilities.Charset.UTF_8);
-  return bytes.map(function (b) {
-    var v = (b < 0 ? b + 256 : b).toString(16);
-    return v.length === 1 ? '0' + v : v;
-  }).join('');
+function testOutItems() {
+  var name = '中山 智宏';
+  Logger.log(JSON.stringify(getOutItemsFor_(name), null, 2));
 }
