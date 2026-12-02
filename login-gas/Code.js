@@ -391,24 +391,40 @@ function getZairyoSheet_(name) {
 //   の両方を合わせ、同じIDは1件にまとめる
 function getOutItemsFor_(name) {
   var master = getZairyoSheet_('在庫マスタ').getDataRange().getValues();
+  var history = buildCheckoutHistory_();
   var items = [], seen = {};
+
+  // 出庫した本数は在庫マスタには残らない（出庫中の行は在庫数0）ので、持ち出しログの未返却の出庫から引く
+  var pendingById = {};
+  history.forEach(function (h) {
+    if (h.name === name && !h.returnDate) pendingById[h.id] = h;
+  });
 
   master.slice(1).forEach(function (row) {
     var id = String(row[0] || '');
     if (!id || String(row[10]) !== '済' || String(row[11] || '').trim() !== name) return;
     seen[id] = true;
+    var p = pendingById[id];
     items.push({
       id: id,
       jobNum: String(row[9] || '').trim() || '（フリー出庫）',
       spec: buildSpecLine_(row[1], row[2], row[4], row[3], row[5], row[7]),
-      lot: String(row[7] || '')
+      lot: String(row[7] || ''),
+      material: String(row[1] || ''),
+      diameter: String(row[2] || '').replace('φ', ''),
+      length: String(row[3] === '' || row[3] == null ? '' : row[3]),
+      isOffcut: String(row[8]) === '1',
+      count: p ? p.count : 0 // 0＝不明（画面では本数を出さない）
     });
   });
 
-  buildCheckoutHistory_().forEach(function (h) {
+  history.forEach(function (h) {
     if (h.name !== name || h.returnDate || seen[h.id]) return;
     seen[h.id] = true;
-    items.push({ id: h.id, jobNum: h.jobNum, spec: h.spec, lot: h.lot });
+    items.push({
+      id: h.id, jobNum: h.jobNum, spec: h.spec, lot: h.lot,
+      material: h.material, diameter: h.diameter, length: h.length, isOffcut: h.isOffcut, count: h.count
+    });
   });
 
   return items;
