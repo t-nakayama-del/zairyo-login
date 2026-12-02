@@ -494,8 +494,8 @@ async function runReturn() {
 /**
  * 6. 【描画】返却カードの生成
  *
- * ★手配番号が複数ある場合（担当者名検索時）は、手配番号ごとに折りたたむ（最初は閉じた状態）。
- *   閉じていても中身が分かるよう、見出しの下に「材質 φ径 長さ×本数」の要約を出し、
+ * ★手配番号が複数ある場合（担当者名検索時）は、手配番号ごとに色の違う枠で囲む（折りたたまない）。
+ *   枠線と背景を同じ色にして、どこからどこまでが同じ手配番号かを分かりやすくする。
  *   返却の入力をした材料があれば見出しに「入力済み ○件」を出す（updateReturnAccBadges）。
  * ★中断保管返却では、手配番号のない材料は中断保管できない（手配番号を残すための機能のため）。
  *   選べる材料を上に、選べない材料を下の枠にまとめ、選べない方はグレーアウトして操作できなくする。
@@ -562,28 +562,14 @@ function renderReturnGroups_(list, ctx, locked) {
   const showGroupHeaders = groupsMap.size > 1;
 
   let html = '';
-  if (showGroupHeaders && !locked) {
-    html += `<div class="return-acc-tools">
-      <button type="button" onclick="setAllReturnAcc(true)">すべて開く</button>
-      <button type="button" onclick="setAllReturnAcc(false)">すべて閉じる</button>
-    </div>`;
-  }
+  let colorIdx = 0;
 
   groupsMap.forEach((items, jobNum) => {
     if (showGroupHeaders) {
-      // 閉じていても中身が分かるように、材料ごとの要約を見出しの下に出す
-      const summaryHtml = items.map(it => {
-        const dia = String(it.diameter || "").replace(/φ/g, '');
-        const qty = it.type === '端材' ? `端材 ${it.length}mm` : `${it.length}mm × ${Number(it.count) || 0}本`;
-        return `<span class="return-acc-chip"><b>${it.material} φ${dia}</b> ${qty}</span>`;
-      }).join('');
-      html += `<div class="return-acc">
-      <div class="return-acc-head" onclick="this.closest('.return-acc').classList.toggle('open')">
-        <div class="return-acc-head-left"><span>手配番号：${jobNum || '（なし）'}</span><span class="cnt">${items.length}件</span><span class="return-acc-done" hidden></span></div>
-        <span class="return-acc-chevron">▾</span>
-      </div>
-      <div class="return-acc-sum" onclick="this.closest('.return-acc').classList.add('open')">${summaryHtml}</div>
-      <div class="return-acc-body"><div class="return-acc-body-inner">`;
+      // 手配番号ごとに色を順番に割り当て、大枠（枠線）と背景を同じ色にする（手配番号なしは灰色）
+      const color = jobNum ? RETURN_GROUP_COLORS[colorIdx++ % RETURN_GROUP_COLORS.length] : RETURN_GROUP_COLOR_NONE;
+      html += `<div class="return-group" style="--g: ${color};">
+      <div class="return-group-head"><span>手配番号：${jobNum || '（なし）'}</span><span class="cnt">${items.length}件</span><span class="return-group-done" hidden></span></div>`;
     }
     // ★専用在庫からの分割出庫（execCheckOutの部分出庫）で、同じ手配番号・同じ材質/径/長さ/
     //   公差/厚さ/ロットの在庫が複数ID（カード）に分かれて見えてしまうため、
@@ -626,10 +612,14 @@ function renderReturnGroups_(list, ctx, locked) {
 
       if (showSpecHeader) html += `</div></div>`; // .spec-group-cards, .spec-group を閉じる
     });
-    if (showGroupHeaders) html += `</div></div></div>`; // .return-acc-body-inner, .return-acc-body, .return-acc を閉じる
+    if (showGroupHeaders) html += `</div>`; // .return-group を閉じる
   });
   return html;
 }
+
+// 手配番号ごとの色（RGB）。カード左端の青（引当品）・橙（フリー）と見分けやすい色にしている
+const RETURN_GROUP_COLORS     = ['201,169,110', '108,196,150', '177,149,224', '226,122,160', '96,190,190'];
+const RETURN_GROUP_COLOR_NONE = '138,146,168'; // 手配番号なし
 
 /**
  * 【内部】返却カード1枚分のHTML
@@ -728,18 +718,11 @@ function returnCardHtml_(item, idSuffix, consumedDesc, locked) {
 }
 
 /**
- * 手配番号の折りたたみを、すべて開く／すべて閉じる
- */
-function setAllReturnAcc(open) {
-  document.querySelectorAll('#return-list .return-acc').forEach(acc => acc.classList.toggle('open', open));
-}
-
-/**
- * 手配番号の見出しに「入力済み ○件」を出す（閉じたままでも、どこに入力したか分かるように）。
+ * 手配番号の見出しに「入力済み ○件」を出す（どの手配番号に入力したか分かるように）。
  * 入力済み＝端材（追加済み）・定尺・使い切りのどれかにチェックが入っている材料。
  */
 function updateReturnAccBadges() {
-  document.querySelectorAll('#return-list .return-acc').forEach(acc => {
+  document.querySelectorAll('#return-list .return-group').forEach(acc => {
     let n = 0;
     acc.querySelectorAll('.return-card').forEach(card => {
       const off = card.querySelector('.check-offcut');
@@ -747,7 +730,7 @@ function updateReturnAccBadges() {
       const con = card.querySelector('.check-consumed');
       if ((off && off.checked) || (std && std.checked) || (con && con.checked)) n++;
     });
-    const badge = acc.querySelector('.return-acc-done');
+    const badge = acc.querySelector('.return-group-done');
     if (!badge) return;
     badge.textContent = `入力済み ${n}件`;
     badge.hidden = n === 0;

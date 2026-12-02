@@ -559,20 +559,28 @@
   .return-acc.open .return-acc-body { max-height: 4000px; }
   .return-acc-body-inner { padding: 12px; }
 
-  /* ★手配番号の折りたたみ：最初は閉じた状態。閉じている間は見出しの下に中身の要約を出す */
-  .return-acc-tools { display: flex; justify-content: flex-end; gap: 8px; margin-bottom: 10px; }
-  .return-acc-tools button {
-    font-family: inherit; font-size: 0.82em; color: #d9b76a; background: none;
-    border: 1px solid rgba(201,169,110,0.4); border-radius: 6px; padding: 4px 12px; cursor: pointer;
+  /* ★手配番号ごとのグループ（担当者名検索で複数の手配番号が出るとき）：折りたたまず、
+     手配番号ごとに色を変え、枠線と背景を同じ色（--g、RGB）にする。色は js_return.html の RETURN_GROUP_COLORS */
+  .return-group {
+    --g: 201,169,110;
+    border: 2px solid rgba(var(--g), 0.75);
+    background: rgba(var(--g), 0.13);
+    border-radius: 12px;
+    padding: 12px;
+    margin-bottom: 16px;
   }
-  .return-acc-sum {
-    display: flex; flex-wrap: wrap; gap: 6px; padding: 0 16px 12px; cursor: pointer;
-    background: linear-gradient(90deg, rgba(232,197,131,0.16), rgba(201,169,110,0.04));
+  .return-group:last-child { margin-bottom: 0; }
+  .return-group .return-card:last-child { margin-bottom: 0; }
+  .return-group .return-card { background: rgba(20,22,32,0.82); } /* 色付きの背景の上でも読みやすいよう、カードは濃くする */
+  .return-group-head {
+    display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+    font-weight: bold; color: rgb(var(--g)); margin-bottom: 10px;
   }
-  .return-acc.open .return-acc-sum { display: none; }
-  .return-acc-chip { font-size: 0.8em; color: #c7ccd8; background: rgba(0,0,0,0.25); border-radius: 5px; padding: 2px 8px; }
-  .return-acc-chip b { color: #f0d9a0; }
-  .return-acc-done {
+  .return-group-head .cnt {
+    font-weight: normal; color: #c7ccd8; font-size: 0.84em;
+    background: rgba(0,0,0,0.25); padding: 2px 10px; border-radius: 20px;
+  }
+  .return-group-done {
     font-size: 0.78em; font-weight: bold; color: #0c0e16; background: #6cc496;
     padding: 2px 10px; border-radius: 20px;
   }
