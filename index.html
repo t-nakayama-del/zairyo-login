@@ -284,7 +284,7 @@
   /* 上にタブ（出庫中・持ち出しログ）。「最新にする」はタブの下の見出しの右端に置く（元のデザインと同じ位置）
      ※タブの高さ48px・見出しの高さ44px に固定し、「最新にする」をその見出しの縦の真ん中に合わせている */
   html[data-skin="standard"] #app-main { position: relative; display: flex; flex-direction: column; margin: 0; gap: 0; }
-  html[data-skin="standard"] #cmd-bar { order: -1; flex-direction: row; align-items: stretch; gap: 0; padding: 0; border-bottom: 1px solid rgba(201,169,110,0.2); }
+  html[data-skin="standard"] #cmd-bar { order: -1; align-self: stretch; width: 100%; flex-direction: row; align-items: stretch; gap: 0; padding: 0; border-bottom: 1px solid rgba(201,169,110,0.2); }
   html[data-skin="standard"] #cmd-bar button { flex: 1; text-align: center; height: 48px; padding: 0; min-height: 0; border-radius: 0; font-size: 14px; color: #6a7180; border-bottom: 2px solid transparent; }
   html[data-skin="standard"] #cmd-bar button.active { color: #e8e4d8; background: none; box-shadow: none; border-bottom-color: #c9a96e; }
   html[data-skin="standard"] #cmd-bar button.active::before { display: none; }
