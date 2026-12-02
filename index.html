@@ -281,15 +281,24 @@
   html[data-skin="standard"] #app-role, html[data-skin="standard"] #app-name-row .caret { color: #8a92a8; }
   html[data-skin="standard"] #logout-link { font-size: 12px; font-weight: 400; color: #8a92a8; }
   /* 上にタブ（出庫中・ログ）と「最新にする」、その下に一覧 */
-  html[data-skin="standard"] #app-main { display: flex; flex-direction: column; margin: 0; gap: 0; }
+  /* 上にタブ（出庫中・持ち出しログ）。「最新にする」はタブの下の見出しの右端に置く（元のデザインと同じ位置）
+     ※タブの高さ48px・見出しの高さ44px に固定し、「最新にする」をその見出しの縦の真ん中に合わせている */
+  html[data-skin="standard"] #app-main { position: relative; display: flex; flex-direction: column; margin: 0; gap: 0; }
   html[data-skin="standard"] #cmd-bar { order: -1; flex-direction: row; align-items: stretch; gap: 0; padding: 0; border-bottom: 1px solid rgba(201,169,110,0.2); }
-  html[data-skin="standard"] #cmd-bar button { flex: 1; text-align: center; padding: 13px 0; min-height: 0; border-radius: 0; font-size: 14px; color: #6a7180; border-bottom: 2px solid transparent; }
+  html[data-skin="standard"] #cmd-bar button { flex: 1; text-align: center; height: 48px; padding: 0; min-height: 0; border-radius: 0; font-size: 14px; color: #6a7180; border-bottom: 2px solid transparent; }
   html[data-skin="standard"] #cmd-bar button.active { color: #e8e4d8; background: none; box-shadow: none; border-bottom-color: #c9a96e; }
   html[data-skin="standard"] #cmd-bar button.active::before { display: none; }
-  html[data-skin="standard"] #reload-btn { flex: 0 0 auto; padding: 0 16px; color: #c9a96e; font-weight: 400; font-size: 13px; }
+  html[data-skin="standard"] #cmd-bar #tab-btn-log { font-size: 0; } /* タブの名前は元の「持ち出しログ」にする */
+  html[data-skin="standard"] #cmd-bar #tab-btn-log::after { content: "持ち出しログ"; font-size: 14px; }
+  html[data-skin="standard"] #cmd-bar #reload-btn { position: absolute; z-index: 2; top: 56px; right: 18px; flex: none; width: auto; height: 30px; padding: 0 12px;
+    font-size: 12.5px; font-weight: 400; color: #c9a96e; background: none; border: 1px solid rgba(201,169,110,0.4); border-radius: 6px; }
+  html[data-skin="standard"] #cmd-bar #reload-btn::before { content: "↻ "; }
+  html[data-skin="standard"] #cmd-bar #reload-btn::after { content: "にする"; }
+  html[data-skin="standard"] #panel-log:not([hidden]) ~ #cmd-bar #reload-btn { display: none; } /* 持ち出しログの見出しの右は年の選択なので出さない */
   html[data-skin="standard"] #cmd-bar .sep, html[data-skin="standard"] #cmd-bar .sep + button { display: none; } /* 終了はヘッダーのログアウトと同じなので出さない */
   html[data-skin="standard"] .tab-panel { flex: 1; }
-  html[data-skin="standard"] .panel-head { padding: 9px 18px; background: rgba(201,169,110,0.07); border-bottom: 1px solid rgba(201,169,110,0.2); }
+  html[data-skin="standard"] .panel-head { height: 44px; padding: 0 18px; background: rgba(201,169,110,0.07); border-bottom: 1px solid rgba(201,169,110,0.2); }
+  html[data-skin="standard"] #panel-current .panel-head { justify-content: flex-start; padding-right: 140px; } /* 右側は「最新にする」の場所として空けておく */
   html[data-skin="standard"] .panel-head .ttl { font-size: 13px; letter-spacing: 0; color: #e8e4d8; }
   html[data-skin="standard"] .panel-head .cnt { color: #8a92a8; }
   html[data-skin="standard"] .panel-scroll { padding: 8px 18px 24px; }
@@ -335,7 +344,8 @@
   html[data-skin="d"] body { background: #000; color: #fff; font-family: "DotGothic16", "Zen Kaku Gothic New", monospace; font-weight: 400; letter-spacing: .03em; }
   html[data-skin="d"] .win { background: #000; border: 3px solid #fff; border-radius: 8px; box-shadow: 0 0 0 2px #000, inset 0 0 0 2px #000; text-shadow: none; }
   /* ログイン画面 */
-  html[data-skin="d"] .stars, html[data-skin="d"] .gem-row, html[data-skin="d"] .logo { display: none; }
+  html[data-skin="d"] .gem-row, html[data-skin="d"] .logo { display: none; }
+  html[data-skin="d"] .stars i { box-shadow: none; }
   html[data-skin="d"] .sword-row { display: block; margin-bottom: 14px; }
   html[data-skin="d"] #login-screen h1 { color: #fff; font-size: clamp(24px, 9vw, 34px); letter-spacing: .1em; text-shadow: 3px 3px 0 #333; }
   html[data-skin="d"] #login-subtitle { color: #ffe46b; text-shadow: none; letter-spacing: .25em; font-size: 15px; }
@@ -344,7 +354,10 @@
   html[data-skin="d"] .login-panel { margin-top: 18px; border: 0; box-shadow: none; }
   html[data-skin="d"] .login-panel .start { color: #ffe46b; letter-spacing: .1em; font-size: 18px; animation: dblink 1s steps(1) infinite; }
   /* ヘッダー：名前の横は白い枠の頭文字 */
-  html[data-skin="d"] #app-avatar { width: 32px; height: 32px; border: 2px solid #fff; border-radius: 4px; font-size: 17px; }
+  html[data-skin="d"] #app-avatar { position: relative; width: 28px; height: 40px; }
+  /* 名前の横の剣：刃の先が3秒に1回きらりと光る */
+  html[data-skin="d"] #app-avatar::after { content: ""; position: absolute; top: 1px; left: 50%; width: 6px; height: 6px; margin-left: 2px; background: #fff;
+    clip-path: polygon(50% 0, 62% 38%, 100% 50%, 62% 62%, 50% 100%, 38% 62%, 0 50%, 38% 38%); opacity: 0; animation: dGlint 3s infinite; }
   html[data-skin="d"] #app-name { font-size: 18px; }
   html[data-skin="d"] #logout-link { color: #ccc; font-size: 15px; font-weight: 400; }
   /* 一覧・メニュー */
@@ -394,6 +407,55 @@
     html[data-skin="d"] .login-panel .start, html[data-skin="d"] #cmd-bar button.active::before, html[data-skin="d"] .item-row.cur::before,
     html[data-skin="d"] .lg-item.open::before, html[data-skin="d"] #confirm-ok::before { animation: none; }
   }
+  /* ===== TYPE-D のログイン画面の動き（剣が降りてくる）=====
+     剣が落ちて刺さる → 画面が一瞬白く光る → タイトルが1文字ずつ → 説明の窓に1文字ずつ打ち込み（JS）→「冒険を始める」
+     ※Googleのログインボタンは最初から押せる（動きを待たなくてよい） */
+  @keyframes dSwordDrop { 0% { transform: translateY(-420px); } 70% { transform: translateY(8px); } 100% { transform: translateY(0); } }
+  @keyframes dFlash { 0% { opacity: .85; } 100% { opacity: 0; } }
+  @keyframes dGlint { 0%, 80%, 100% { opacity: 0; } 88% { opacity: 1; } }
+  @keyframes dPop { 0% { opacity: 0; transform: translateY(-10px); } 100% { opacity: 1; transform: none; } }
+  @keyframes appearNow { to { opacity: 1; } }
+  html[data-skin="d"] .sword-row { position: relative; }
+  html[data-skin="d"] .sword-row svg { animation: dSwordDrop .9s cubic-bezier(.2,.9,.3,1.2) both; }
+  html[data-skin="d"] .sword-row::after { content: ""; position: absolute; top: 4px; left: 50%; width: 10px; height: 10px; margin-left: 4px; background: #fff;
+    clip-path: polygon(50% 0, 62% 38%, 100% 50%, 62% 62%, 50% 100%, 38% 62%, 0 50%, 38% 38%); opacity: 0; animation: dGlint 2.4s 1.6s infinite; }
+  html[data-skin="d"] #login-screen::after { content: ""; position: absolute; inset: 0; background: #fff; opacity: 0; pointer-events: none; animation: dFlash .5s .85s both; }
+  html[data-skin="d"] #login-title .ch { display: inline-block; opacity: 0; animation: dPop .25s steps(2) both; }
+  html[data-skin="d"] #login-subtitle { opacity: 0; animation: appearNow .01s 1.8s both; }
+  html[data-skin="d"] #login-desc { min-height: 5.6em; }
+  html[data-skin="d"] .login-panel .start { opacity: 0; animation: appearNow .01s 3.6s both, dblink 1s 3.6s steps(1) infinite; }
+
+  /* ===== TYPE-G のログイン画面の動き（起動の手順）=====
+     左上に起動確認の文字 → 黄色の山形が飛び込む → 白い板が横から滑り込む → 3色の線が順に点く → 光の帯が上から下へ流れ続ける */
+  @keyframes gChevIn { 0% { transform: translateY(-60px) scale(.6); opacity: 0; } 100% { transform: none; opacity: 1; } }
+  @keyframes gPlateIn { 0% { transform: translateX(-120%); } 85% { transform: translateX(6px); } 100% { transform: none; } }
+  @keyframes gLineOn { 0% { transform: scaleX(0); } 100% { transform: scaleX(1); } }
+  @keyframes gFade { to { opacity: .25; } }
+  @keyframes gScan { from { top: -60px; } to { top: 100%; } }
+  .g-boot, .g-scan { display: none; }
+  html[data-skin="g"] .g-boot { display: block; position: absolute; left: 16px; top: calc(16px + env(safe-area-inset-top, 0px)); z-index: 2; text-align: left;
+    font: 12px/1.5 "Orbitron", monospace; letter-spacing: .04em; color: #7fffb0; animation: gFade .4s 2.4s both; }
+  html[data-skin="g"] .g-boot div { opacity: 0; animation: appearNow .01s both; }
+  html[data-skin="g"] .g-boot b { color: #ffd23f; font-weight: 700; }
+  html[data-skin="g"] .g-scan { display: block; position: absolute; left: 0; right: 0; height: 60px; top: -60px; pointer-events: none;
+    background: linear-gradient(180deg, transparent, rgba(127,255,176,.12), transparent); animation: gScan 3s 2.4s linear infinite; }
+  html[data-skin="g"] .g-chev { animation: gChevIn .5s 1.1s cubic-bezier(.2,.9,.3,1.3) both; }
+  html[data-skin="g"] #login-title, html[data-skin="g"] #login-subtitle, html[data-skin="g"] .g-stripes { animation: gPlateIn .45s 1.3s cubic-bezier(.2,.9,.3,1.1) both; }
+  html[data-skin="g"] .g-stripes i { transform-origin: left; animation: gLineOn .3s both; }
+  html[data-skin="g"] .g-stripes i:nth-child(1) { animation-delay: 1.8s; }
+  html[data-skin="g"] .g-stripes i:nth-child(2) { animation-delay: 1.95s; }
+  html[data-skin="g"] .g-stripes i:nth-child(3) { animation-delay: 2.1s; }
+  html[data-skin="g"] #login-desc { opacity: 0; animation: appearNow .01s 2.3s both; }
+
+  /* 動きを減らす設定の人には、動かない画面を出す */
+  @media (prefers-reduced-motion: reduce) {
+    html[data-skin="d"] #login-screen *, html[data-skin="d"] #login-screen::after, html[data-skin="d"] .sword-row::after, html[data-skin="d"] #app-avatar::after,
+    html[data-skin="g"] #login-screen *, html[data-skin="g"] #login-screen *::before { animation: none !important; }
+    html[data-skin="d"] #login-title .ch, html[data-skin="d"] #login-subtitle, html[data-skin="d"] .login-panel .start, html[data-skin="g"] #login-desc,
+    html[data-skin="g"] .g-boot div { opacity: 1; }
+    html[data-skin="d"] #login-screen::after, html[data-skin="d"] .sword-row::after, html[data-skin="d"] #app-avatar::after, html[data-skin="g"] .g-scan { display: none; }
+  }
+
   /* ログイン画面の山形の飾り・3色の線は TYPE-G だけ */
   .g-chev, .g-stripes { display: none; }
 
@@ -423,7 +485,7 @@
   html[data-skin="g"] .login-panel { margin-top: 14px; background: none; border: 0; box-shadow: none; }
   /* ヘッダー：白い板＋左に青い帯。名前の横は赤い三角 */
   html[data-skin="g"] #app-header { background: linear-gradient(180deg, #f6f7fa, #d9dee7); color: #1a2030; border: 2px solid #9aa3b5; border-left: 10px solid #2f63d8; box-shadow: inset 0 -3px 0 rgba(0,0,0,.12), 0 4px 10px rgba(0,0,0,.35); }
-  html[data-skin="g"] #app-avatar { width: 32px; height: 30px; background: #e23b3b; color: #fff; font-size: 12px; clip-path: polygon(50% 0, 100% 100%, 0 100%); padding-top: 9px; }
+  html[data-skin="g"] #app-avatar { width: 36px; height: 36px; }
   html[data-skin="g"] #app-role, html[data-skin="g"] #app-name-row .caret { color: #5a6478; }
   html[data-skin="g"] #logout-link { color: #2f63d8; }
   /* 一覧の窓（濃い板） */
@@ -489,6 +551,8 @@
     <div class="gem-row" id="login-gems" aria-hidden="true"></div>
     <div class="sword-row" id="login-sword" aria-hidden="true"></div>
     <div class="g-chev" aria-hidden="true"></div>
+    <div class="g-boot" aria-hidden="true"><div style="animation-delay:0s">SYSTEM BOOT ...</div><div style="animation-delay:.22s">POWER ........ <b>OK</b></div><div style="animation-delay:.44s">SENSOR ....... <b>OK</b></div><div style="animation-delay:.66s">MATERIAL DB .. <b>OK</b></div><div style="animation-delay:.88s">ALL GREEN</div></div>
+    <div class="g-scan" aria-hidden="true"></div>
     <img class="logo" id="login-logo" src="icons/icon-192.png?v=20261202" alt="" width="88" height="88">
     <h1 id="login-title"></h1>
     <div id="login-subtitle"></div>
@@ -549,7 +613,7 @@
   <div id="skin-card" role="dialog" aria-labelledby="skin-ttl">
     <div class="ttl" id="skin-ttl">スキンを選んでください</div>
     <div id="skin-choices"></div>
-    <div class="note">選ぶとすぐに切り替わります。この端末に覚えます。</div>
+    <div class="note">選ぶとすぐに切り替わります。この端末に覚えさせます。</div>
     <button type="button" id="skin-close" onclick="closeSkinDialog()">とじる</button>
   </div>
 </div>
@@ -618,18 +682,20 @@ var GEM_KEY = 'zairyo_gem', GEM_LAST_KEY = 'zairyo_gem_last';
 // ログインしたときに呼ぶ：前回と違う色を選んで控える
 function pickNewGem() {
   var last = -1;
-  try { last = Number(localStorage.getItem(GEM_LAST_KEY)); } catch (e) {}
+  try { var lv = localStorage.getItem(GEM_LAST_KEY); if (lv !== null && lv !== "") last = Number(lv); } catch (e) {} // 記録が無いときは -1 のまま
   var n;
   do { n = Math.floor(Math.random() * GEM_COLORS.length); } while (n === last && GEM_COLORS.length > 1);
   try { sessionStorage.setItem(GEM_KEY, String(n)); } catch (e) {}
   try { localStorage.setItem(GEM_LAST_KEY, String(n)); } catch (e) {}
+  try { sessionStorage.removeItem(G_ICON_KEY); } catch (e) {} // TYPE-G の紋章・盾もログインのたびに選び直す
   return n;
 }
 
 // 今の色（画面を更新したときは、ログインしたときに選んだ色をそのまま使う）
 function currentGem() {
-  var n = NaN;
-  try { n = Number(sessionStorage.getItem(GEM_KEY)); } catch (e) {}
+  var v = null;
+  try { v = sessionStorage.getItem(GEM_KEY); } catch (e) {}
+  var n = (v === null || v === '') ? NaN : Number(v); // まだ選んでいない（null）を 0番目と取り違えないように
   return (n >= 0 && n < GEM_COLORS.length) ? n : pickNewGem();
 }
 
@@ -675,16 +741,75 @@ function applySkin(id) {
 // ログイン画面の文字（スキンごとのタイトル）
 function applySkinTexts() {
   var sk = currentSkin();
-  document.getElementById('login-title').textContent = sk.loginTitle;
+  var title = document.getElementById('login-title');
+  if (sk.id === 'd') {
+    // TYPE-D：1文字ずつ順に出す（CSS の .ch）。読み上げ用に全体の文字も付けておく
+    title.setAttribute('aria-label', sk.loginTitle);
+    title.innerHTML = sk.loginTitle.split('').map(function (ch, i) {
+      return '<span class="ch" aria-hidden="true" style="animation-delay:' + (1.0 + i * 0.12).toFixed(2) + 's">' + escapeHtml(ch) + '</span>';
+    }).join('');
+  } else {
+    title.removeAttribute('aria-label');
+    title.textContent = sk.loginTitle;
+  }
   document.getElementById('login-subtitle').textContent = sk.loginSub;
   document.getElementById('login-start').textContent = sk.start;
 }
 
-// 名前の横：TYPE-F はドット絵のクリスタル、ほかは名前の頭文字（TYPE-D は白い枠付き、TYPE-G は赤い三角）
+// 名前の横：TYPE-F はドット絵のクリスタル、TYPE-D は剣、TYPE-G は紋章か盾（ランダム）、スタンダードは名前の頭文字
 function renderAvatar() {
   var el = document.getElementById('app-avatar');
-  if (currentSkin().id === 'f') el.innerHTML = gemSvg(currentGem(), 34); // 中身は固定のSVG（データは入らない）
+  var id = currentSkin().id;
+  // 中身はどれも固定のSVG（データは入らない）
+  if (id === 'f') el.innerHTML = gemSvg(currentGem(), 34);
+  else if (id === 'd') el.innerHTML = swordSvg(36);
+  else if (id === 'g') el.innerHTML = G_ICONS[currentGIcon()];
   else el.textContent = ((Auth.user && Auth.user.name) || '?').charAt(0);
+}
+
+// TYPE-D のログイン画面：説明の窓に1文字ずつ打ち込む（剣が刺さってタイトルが出たあと＝2秒後から）
+// 読み上げ用に全文を aria-label に入れておく。動きを減らす設定の人には最初から全文を出す
+function typeLoginDesc() {
+  var el = document.getElementById('login-desc'), full = CONFIG.APP_DESC;
+  if (currentSkin().id !== 'd') return;
+  try { if (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) return; } catch (e) {}
+  el.setAttribute('aria-label', full);
+  el.textContent = '';
+  var i = 0;
+  setTimeout(function step() {
+    if (currentSkin().id !== 'd') { el.textContent = full; return; } // 途中でスキンが変わったら全文にする
+    el.textContent = full.slice(0, ++i);
+    if (i < full.length) setTimeout(step, 35);
+  }, 2000);
+}
+
+/* ---------- TYPE-D・TYPE-G の名前の横のアイコン ---------- */
+// TYPE-D：ドット絵の剣（ログイン画面の剣と同じ絵柄）
+var SWORD_ART = ['....11....', '...1221...', '...1221...', '...1221...', '...1221...', '...1221...', '...1221...',
+                 '.11133111.', '1444334441', '.11133111.', '....33....', '....55....', '...5555...', '....55....'];
+var SWORD_PAL = { 1: '#666', 2: '#e8e8e8', 3: '#ffe46b', 4: '#b88a2e', 5: '#8cc8ff' };
+function swordSvg(height) {
+  var r = '';
+  SWORD_ART.forEach(function (line, y) {
+    line.split('').forEach(function (ch, x) { if (SWORD_PAL[ch]) r += '<rect x="' + x + '" y="' + y + '" width="1" height="1" fill="' + SWORD_PAL[ch] + '"/>'; });
+  });
+  return '<svg width="' + Math.round(height * 10 / 14) + '" height="' + height + '" viewBox="0 0 10 14" shape-rendering="crispEdges" role="img" aria-label="剣">' + r + '</svg>';
+}
+// TYPE-G：六角の紋章か山形の盾（ログインのたびにどちらかをランダム。pickNewGem で選ぶ）
+var G_ICONS = [
+  '<svg width="34" height="34" viewBox="0 0 40 40" role="img" aria-label="紋章"><polygon points="20,2 36,11 36,29 20,38 4,29 4,11" fill="#2f63d8" stroke="#1a2030" stroke-width="2"/><polygon points="20,7 32,14 32,26 20,33 8,26 8,14" fill="none" stroke="#9fc0ff" stroke-width="1.2"/><polygon points="9,13 20,22 31,13 31,18 20,27 9,18" fill="#ffd23f" stroke="#1a2030" stroke-width="1"/><polygon points="20,8 21.6,11.4 25,11.8 22.4,14 23.2,17.4 20,15.6 16.8,17.4 17.6,14 15,11.8 18.4,11.4" fill="#e23b3b"/></svg>',
+  '<svg width="34" height="34" viewBox="0 0 40 40" role="img" aria-label="盾"><path d="M6 4 H34 V20 C34 29 27 35 20 38 C13 35 6 29 6 20 Z" fill="#f6f7fa" stroke="#1a2030" stroke-width="2"/><path d="M6 4 H34 V11 H6 Z" fill="#2f63d8"/><path d="M11 15 L20 23 L29 15 L29 20 L20 28 L11 20 Z" fill="#ffd23f" stroke="#1a2030" stroke-width="1"/><rect x="18" y="31" width="4" height="3" fill="#e23b3b"/></svg>'
+];
+var G_ICON_KEY = 'zairyo_gicon';
+function currentGIcon() {
+  var v = null;
+  try { v = sessionStorage.getItem(G_ICON_KEY); } catch (e) {}
+  var n = (v === null || v === '') ? NaN : Number(v); // まだ選んでいない（null）を 0番目と取り違えないように
+  if (!(n >= 0 && n < G_ICONS.length)) {
+    n = Math.floor(Math.random() * G_ICONS.length);
+    try { sessionStorage.setItem(G_ICON_KEY, String(n)); } catch (e) {}
+  }
+  return n;
 }
 
 function openSkinDialog() {
@@ -1092,6 +1217,7 @@ function restoreSession() {
 // 画面の文言をCONFIGから反映
 applySkinTexts(); // ログイン画面のタイトルは、スキンに合わせる（SKINS）
 document.getElementById('login-desc').textContent = CONFIG.APP_DESC;
+typeLoginDesc();
 document.title = CONFIG.APP_TITLE;
 
 // ログイン画面の飾り：画面上部のクリスタル5個（7色から毎回ちがう組み合わせ）と、ドットの星
@@ -1267,7 +1393,7 @@ function doLogout() {
   Auth.token = null; Auth.expMs = 0; Auth.user = null; Auth.started = false;
   clearSession();
   clearView();
-  try { sessionStorage.removeItem(GEM_KEY); } catch (e) {} // 次にログインしたときは新しい色にする
+  try { sessionStorage.removeItem(GEM_KEY); sessionStorage.removeItem(G_ICON_KEY); } catch (e) {} // 次にログインしたときは選び直す
   try { google.accounts.id.disableAutoSelect(); } catch (e) {} // 次回は自動ログインしない
   // 画面の中身を消してから戻る（前の人のデータが残らないように）
   resetAppView();
