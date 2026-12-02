@@ -558,6 +558,56 @@
   }
   .return-acc.open .return-acc-body { max-height: 4000px; }
   .return-acc-body-inner { padding: 12px; }
+
+  /* ★手配番号の折りたたみ：最初は閉じた状態。閉じている間は見出しの下に中身の要約を出す */
+  .return-acc-tools { display: flex; justify-content: flex-end; gap: 8px; margin-bottom: 10px; }
+  .return-acc-tools button {
+    font-family: inherit; font-size: 0.82em; color: #d9b76a; background: none;
+    border: 1px solid rgba(201,169,110,0.4); border-radius: 6px; padding: 4px 12px; cursor: pointer;
+  }
+  .return-acc-sum {
+    display: flex; flex-wrap: wrap; gap: 6px; padding: 0 16px 12px; cursor: pointer;
+    background: linear-gradient(90deg, rgba(232,197,131,0.16), rgba(201,169,110,0.04));
+  }
+  .return-acc.open .return-acc-sum { display: none; }
+  .return-acc-chip { font-size: 0.8em; color: #c7ccd8; background: rgba(0,0,0,0.25); border-radius: 5px; padding: 2px 8px; }
+  .return-acc-chip b { color: #f0d9a0; }
+  .return-acc-done {
+    font-size: 0.78em; font-weight: bold; color: #0c0e16; background: #6cc496;
+    padding: 2px 10px; border-radius: 20px;
+  }
+
+  /* ★端材の複数本返却：長さを入れて「追加」→ 札（1200mm ×）になって並ぶ */
+  .return-row.offcut { flex-wrap: wrap; }
+  .unit-label-short { min-width: 0; }
+  .btn-add-offcut {
+    font-family: inherit; font-size: 13px; font-weight: bold; color: #e0893d;
+    background: rgba(224,137,61,0.12); border: 1px dashed rgba(224,137,61,0.6);
+    border-radius: 6px; padding: 5px 12px; cursor: pointer; white-space: nowrap;
+  }
+  .btn-add-offcut:disabled { color: #5d6375; border-color: #3a3f50; background: none; cursor: not-allowed; }
+  .offcut-chips { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 6px; }
+  .offcut-chips:empty { display: none; }
+  .offcut-chip {
+    display: inline-flex; align-items: center; gap: 6px; font-size: 14px; font-weight: bold; color: #e0893d;
+    background: rgba(224,137,61,0.12); border: 1px solid rgba(224,137,61,0.45); border-radius: 999px; padding: 3px 4px 3px 12px;
+  }
+  .offcut-chip button {
+    width: 22px; height: 22px; border-radius: 50%; border: 1px solid #3a3f50; background: none;
+    color: #8a92a8; cursor: pointer; font-family: inherit; font-size: 12px; line-height: 1;
+  }
+  .return-meter { margin-top: 8px; padding: 7px 12px; border-radius: 6px; background: rgba(0,0,0,0.28); font-size: 13px; color: #c7ccd8; display: flex; flex-wrap: wrap; gap: 4px 14px; }
+  .return-meter b { color: #f0d9a0; }
+  .return-meter-full { color: #6cc496; font-weight: bold; }
+  .return-meter-warn { color: #e0893d; font-weight: bold; }
+
+  /* ★中断保管返却：手配番号のない材料は下の枠にまとめ、グレーアウトして操作できなくする */
+  .return-locked-box { margin-top: 18px; border: 1px dashed rgba(232,118,109,0.5); border-radius: 10px; padding: 12px; }
+  .return-locked-head { display: flex; justify-content: space-between; font-weight: bold; color: #f3c0bb; }
+  .return-locked-head .cnt { font-weight: normal; font-size: 0.85em; }
+  .return-locked-note { font-size: 0.85em; color: #f3c0bb; margin: 4px 0 10px; }
+  .return-card.locked { opacity: 0.45; filter: grayscale(0.7); }
+  .return-card.locked .return-row { pointer-events: none; }
   .return-acc-body-inner .return-card:last-child { margin-bottom: 0; }
 
   /* ★返却画面：専用在庫の分割出庫（手配1000本のうち50本だけ、等）で同じロットが複数ID

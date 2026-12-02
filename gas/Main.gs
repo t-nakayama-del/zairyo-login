@@ -739,7 +739,11 @@ function execReturnToStock(items, jobNumber, category, batchId) {
 
   Object.keys(grouped).forEach(id => {
     const group        = grouped[id];
-    const offcutItem   = group.find(i => i.isReturnOffcut === true);
+    // ★端材は1枚のカードから複数本返却できる。1本目は下のケース2・ケース3で従来どおり扱い、
+    //   2本目以降（extraOffcuts）は最後に appendExtraReturnOffcuts_ で新しいIDの端材行として追加する
+    const offcutItems  = group.filter(i => i.isReturnOffcut === true);
+    const offcutItem   = offcutItems[0];
+    const extraOffcuts = offcutItems.slice(1);
     const standardItem = group.find(i => i.isReturnOffcut === false);
 
     const data = sheet.getDataRange().getValues();
@@ -889,9 +893,65 @@ function execReturnToStock(items, jobNumber, category, batchId) {
         batchId || ""                          // O: 返却バッチID
       ]);
     }
+
+    // 2本目以降の端材（通常返却なので手配番号は外す）
+    appendExtraReturnOffcuts_(sheet, logSheet, targetRow, extraOffcuts, {
+      masterJob: "", logJob: group[0].jobNum || jobNumber,
+      category: category, batchId: batchId, dateStr: formattedNow
+    });
   });
 
   return "返却処理が完了しました。";
+}
+
+/**
+ * 1枚のカードから端材を複数本返却したときの、2本目以降の端材を在庫マスタと持ち出しログに追加する。
+ * （1本目は従来どおり各返却関数のケース2・ケース3の処理で扱い、2本目以降だけをここで扱う）
+ * 2本目以降は必ず新しいIDの端材行として追加する（通常返却ケース3の端材行と同じ書き方）。
+ *
+ * @param {Array}  targetRow    - 返却元の在庫マスタ行（削除・書き換え前に読んだ値）
+ * @param {Array}  extraOffcuts - 2本目以降の端材（returnLength を持つ返却アイテム）
+ * @param {Object} opt
+ *   masterJob     : 在庫マスタJ列に入れる手配番号（通常・寸法出し＝空、中断保管＝維持する手配番号）
+ *   logJob        : 持ち出しログJ列に入れる手配番号
+ *   category      : 持ち出しログN列（区分）
+ *   batchId       : 持ち出しログO列（返却バッチID）
+ *   dateStr       : 返却日（yyyy/MM/dd）
+ *   logIdOriginal : true＝ログのA列に新しいIDではなく元の行のIDを書く（寸法出し返却の書き方に合わせる）
+ * @returns {Array} 追加した端材 [{ id, length }]
+ */
+function appendExtraReturnOffcuts_(sheet, logSheet, targetRow, extraOffcuts, opt) {
+  if (!extraOffcuts || extraOffcuts.length === 0) return [];
+  const originalId = targetRow[12] || targetRow[0];
+  return extraOffcuts.map(off => {
+    const newId  = generateRandomID();
+    const length = Number(off.returnLength);
+    sheet.appendRow([
+      newId,
+      targetRow[1],                          // B: 材質
+      targetRow[2],                          // C: 径
+      length,                                // D: 長さ
+      targetRow[4],                          // E: 公差
+      targetRow[5],                          // F: 厚さ
+      "",                                    // G: 在庫数（端材は空）
+      targetRow[7],                          // H: ロットNo
+      "1",                                   // I: 端材フラグ
+      opt.masterJob || "",                   // J: 手配番号
+      "未",                                  // K: ステータス
+      targetRow[11] || "",                   // L: 担当者
+      originalId,                            // M: 元ID
+      targetRow[13],                         // N: 受入名称
+      targetRow[14]                          // O: ミルシート番号
+    ]);
+    logSheet.appendRow([
+      opt.logIdOriginal ? targetRow[0] : newId, targetRow[1], String(targetRow[2]).replace("φ", ""),
+      length, targetRow[4], targetRow[5], "",
+      targetRow[7], "1", opt.logJob || "", targetRow[11] || "不明", "", opt.dateStr,
+      opt.category || "",                    // N: 区分
+      opt.batchId || ""                      // O: 返却バッチID
+    ]);
+    return { id: newId, length: length };
+  });
 }
 
 /**
@@ -1070,7 +1130,10 @@ function execSuspendReturn(items, jobNumber, pauseInfo, batchId) {
 
   Object.keys(grouped).forEach(id => {
     const group        = grouped[id];
-    const offcutItem   = group.find(i => i.isReturnOffcut === true);
+    // ★端材の複数本返却：1本目は下のケース2・ケース3、2本目以降は最後に appendExtraReturnOffcuts_ で追加
+    const offcutItems  = group.filter(i => i.isReturnOffcut === true);
+    const offcutItem   = offcutItems[0];
+    const extraOffcuts = offcutItems.slice(1);
     const standardItem = group.find(i => i.isReturnOffcut === false);
 
     const data = sheet.getDataRange().getValues();
@@ -1190,6 +1253,14 @@ function execSuspendReturn(items, jobNumber, pauseInfo, batchId) {
       recordSuspendEntry_(suspendSheet, resultRowId, homeJobNum || jobNumber, targetRow, requester, drawingNo, reason, formattedNow);
       recordSuspendEntry_(suspendSheet, newId, homeJobNum || jobNumber, targetRow, requester, drawingNo, reason, formattedNow, Number(offcutItem.returnLength));
     }
+
+    // 2本目以降の端材（中断保管なので手配番号を残し、中断保管シートにも1本ずつ記録する）
+    appendExtraReturnOffcuts_(sheet, logSheet, targetRow, extraOffcuts, {
+      masterJob: homeJobNum, logJob: homeJobNum || jobNumber,
+      category: category, batchId: batchId, dateStr: formattedNow
+    }).forEach(off => {
+      recordSuspendEntry_(suspendSheet, off.id, homeJobNum || jobNumber, targetRow, requester, drawingNo, reason, formattedNow, off.length);
+    });
   });
 
   return "中断保管として返却しました（手配番号を維持したまま在庫に戻しました）。";
@@ -3355,7 +3426,10 @@ function execDimensionReturn(items, batchId) {
 
   Object.keys(grouped).forEach(id => {
     const group        = grouped[id];
-    const offcutItem   = group.find(i => i.isReturnOffcut === true);
+    // ★端材の複数本返却：1本目は下の端材返却の処理、2本目以降は appendExtraReturnOffcuts_ で追加
+    const offcutItems  = group.filter(i => i.isReturnOffcut === true);
+    const offcutItem   = offcutItems[0];
+    const extraOffcuts = offcutItems.slice(1);
     const standardItem = group.find(i => i.isReturnOffcut === false);
 
     const data = sheet.getDataRange().getValues();
@@ -3524,6 +3598,13 @@ function execDimensionReturn(items, batchId) {
     //   ズレないため、ループ開始時に取得したtargetRowIndexをそのまま使って問題ない。
     //   全量出庫で分割していない行（isSplitRow=false）は、上でこの行自身を
     //   書き換え済みなので削除しない。
+    // 2本目以降の端材（寸法出しの書き方に合わせ、ログのIDは元の行のIDにする）。
+    // appendRowは末尾に追加するだけなので、下の分割行の削除に使う targetRowIndex はずれない
+    appendExtraReturnOffcuts_(sheet, logSheet, targetRow, extraOffcuts, {
+      masterJob: "", logJob: "", category: category, batchId: batchId,
+      dateStr: formattedNow, logIdOriginal: true
+    });
+
     if (!isOffcutRow && isSplitRow && (standardItem || offcutItem)) {
       sheet.deleteRow(targetRowIndex + 1);
     }
