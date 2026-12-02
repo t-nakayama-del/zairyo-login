@@ -12,9 +12,9 @@
 <title>材料出庫 使い切り</title>
 <!-- アイコン（元画像：zairyo-login_icon.jpeg の中央を切り出して縮小したもの）
      apple-touch-icon＝iPhoneのホーム画面、192＝Androidのホーム画面、32＝ブラウザのタブ -->
-<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
-<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
-<link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png?v=20261202">
+<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png?v=20261202">
+<link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png?v=20261202">
 <!-- Google Identity Services（Googleログインのライブラリ）。読み込み完了時に window.onGoogleLibraryLoad が呼ばれる -->
 <script src="https://accounts.google.com/gsi/client" async defer></script>
 <!-- 文字（Zen Kaku Gothic New） -->
@@ -172,7 +172,7 @@
 
   <!-- ログイン画面 -->
   <div id="login-screen">
-    <img class="logo" id="login-logo" src="icons/icon-192.png" alt="" width="88" height="88">
+    <img class="logo" id="login-logo" src="icons/icon-192.png?v=20261202" alt="" width="88" height="88">
     <h1 id="login-title"></h1>
     <p id="login-desc"></p>
     <div class="win login-panel">
@@ -232,7 +232,8 @@
 var CONFIG = {
   APP_TITLE: '材料出庫 使い切り',                       // 画面タイトル
   APP_DESC: '出庫中の材料の確認と使い切り報告ができます\n会社のGoogleアカウントでログインしてください', // ログイン画面の説明文
-  // ログイン画面のロゴは画像（icons/icon-192.png）。変えるときは icons フォルダの画像を差し替える
+  // ログイン画面のロゴは画像（icons/icon-192.png）。変えるときは icons フォルダの画像を差し替え、
+  // index.html の「?v=日付」（4か所）も新しい日付に変える（スマホやブラウザが古い画像を使い続けないように）
   // GASのWebアプリURL（…/exec）。デプロイし直してもURLが変わらないよう「デプロイを管理→新バージョン」で更新する
   GAS_URL: 'https://script.google.com/macros/s/AKfycbw_lDUTtmut5m5Phk1wFSsIvH21IgqUzfWXb9enqDdhLpYjN8k2P0VoqoFE5vZOu_sU/exec',
   // OAuthクライアントID（…apps.googleusercontent.com）。GAS側の AUTH_CONFIG.CLIENT_ID と同じ値にする
