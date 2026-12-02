@@ -7,9 +7,9 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="theme-color" content="#0d1754">
-<!-- ホーム画面に追加したときの名前。画面表示中は CONFIG.APP_TITLE で上書きされるが、追加時に読まれることがあるので同じ名前にしておく -->
-<meta name="apple-mobile-web-app-title" content="材料ファンタジー">
-<title>材料ファンタジー</title>
+<!-- ホーム画面に追加したときのアプリ名（iPhone はこの meta、Android とブラウザのタブは title）。CONFIG.APP_TITLE と同じにしておく -->
+<meta name="apple-mobile-web-app-title" content="材料管理">
+<title>材料管理</title>
 <!-- アイコン（元画像：zairyo-login_icon.jpeg の中央を切り出して縮小したもの）
      apple-touch-icon＝iPhoneのホーム画面、192＝Androidのホーム画面、32＝ブラウザのタブ -->
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png?v=20261202">
@@ -17,9 +17,16 @@
 <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png?v=20261202">
 <!-- Google Identity Services（Googleログインのライブラリ）。読み込み完了時に window.onGoogleLibraryLoad が呼ばれる -->
 <script src="https://accounts.google.com/gsi/client" async defer></script>
-<!-- 文字（Zen Kaku Gothic New：アプリ全体／DotGothic16：ログイン画面のドット文字） -->
+<!-- 文字（Zen Kaku Gothic New：アプリ全体／DotGothic16：TYPE-F のログイン画面と TYPE-D／Orbitron：TYPE-G の英字） -->
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@400;500;700;900&family=DotGothic16&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@400;500;700;900&family=DotGothic16&family=Orbitron:wght@700&display=swap">
+<!-- スキン（見た目）：この端末で選んだものを、画面を描く前に当てる（ちらつき防止）。選べるものは下の SKINS -->
+<script>
+  try {
+    var s = localStorage.getItem('zairyo_skin');
+    document.documentElement.setAttribute('data-skin', (s === 'standard' || s === 'f' || s === 'd' || s === 'g') ? s : 'f');
+  } catch (e) { document.documentElement.setAttribute('data-skin', 'f'); }
+</script>
 <style>
   /* ===== テーマ：クリスタル（青いガラスの窓・金色のカーソル） ===== */
   :root {
@@ -225,6 +232,251 @@
   #toast { position: fixed; left: 22px; right: 22px; bottom: calc(22px + env(safe-area-inset-bottom, 0px)); max-width: 436px; margin: 0 auto; padding: 12px 14px; text-align: center; font-size: 14px; font-weight: 700; z-index: 70;
     background: linear-gradient(180deg, #2f8f62, #17583b); border: 1.5px solid #bff0d4; border-radius: 12px; color: #fff; box-shadow: 0 10px 24px rgba(0,0,0,.5); }
   #toast.error { background: linear-gradient(180deg, #a03a3a, #5e1f22); border-color: #ffc7c0; }
+
+  /* ===== 名前の欄・スキンを選ぶ窓（F風の見た目。スタンダードは下で上書き） ===== */
+  #app-who { cursor: pointer; border-radius: 10px; padding: 2px 6px 2px 2px; }
+  #app-who:focus-visible { outline: 2px solid var(--cur); outline-offset: 2px; }
+  #app-name-row { display: flex; align-items: center; gap: 6px; }
+  #app-name-row .caret { font-size: 12px; color: var(--sub); }
+  #skin-overlay { position: fixed; inset: 0; z-index: 65; background: rgba(2,4,20,.55); }
+  #skin-overlay { display: flex; align-items: center; justify-content: center; padding: 0 18px; z-index: 66; }
+  #skin-card { width: 100%; max-width: 420px; padding: 20px 16px 16px; text-align: center; color: #fff;
+    background: linear-gradient(180deg, #3f63cf 0%, #1c3192 55%, #111f68 100%); border: 2px solid #e6eeff; border-radius: 14px; box-shadow: 0 16px 40px rgba(0,0,0,.6); text-shadow: 1px 1px 0 rgba(5,10,40,.8); }
+  #skin-card .ttl { font-size: 17px; font-weight: 900; margin-bottom: 14px; }
+  #skin-choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 12px; }
+  .skin-choice { position: relative; display: flex; flex-direction: column; gap: 8px; align-items: stretch; padding: 8px 8px 10px; border-radius: 12px; cursor: pointer;
+    border: 2px solid rgba(255,255,255,.25); background: rgba(0,0,0,.25); color: #fff; font-size: 16px; font-weight: 700; text-shadow: inherit; }
+  .skin-choice.sel { border-color: var(--cur); box-shadow: 0 0 14px rgba(255,241,184,.45); }
+  .skin-choice:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+  .skin-check { position: absolute; top: -10px; right: -10px; width: 26px; height: 26px; border-radius: 50%; background: var(--cur); color: #241500; font-size: 15px; display: grid; place-items: center; text-shadow: none; }
+  /* スキンの小さな見本 */
+  .skin-mini { display: grid; gap: 5px; height: 110px; padding: 8px; border-radius: 8px; overflow: hidden; }
+  .skin-mini i { display: block; border-radius: 4px; }
+  .skin-mini-standard { background: #14161f; grid-template-rows: 6px 1fr 1fr; }
+  .skin-mini-standard i:first-child { width: 45%; margin: 0 auto; background: #c9a96e; border-radius: 3px; }
+  .skin-mini-standard i { border: 1px solid rgba(201,169,110,.4); background: rgba(255,255,255,.05); }
+  .skin-mini-f { background: radial-gradient(140% 70% at 20% 0%, #2a46b8 0%, #0d1754 55%, #050824 100%); grid-template-columns: 1fr 24px; grid-template-rows: 16px 1fr; }
+  .skin-mini-f i { border: 1px solid rgba(220,232,255,.85); background: rgba(76,120,235,.45); }
+  .skin-mini-f i:first-child { grid-column: 1 / -1; }
+  #skin-card .note { font-size: 13px; color: var(--sub); margin-top: 12px; }
+  #skin-close { width: 100%; margin-top: 12px; padding: 12px 0; min-height: 46px; border-radius: 10px; border: 1px solid rgba(220,232,255,.5); background: rgba(5,12,50,.35); color: #fff; font-size: 16px; font-weight: 700; cursor: pointer; text-shadow: inherit; }
+
+  /* ==========================================================================
+   * スキン：スタンダード（F風にする前のデザイン）
+   *   上の F風 の見た目を、html[data-skin="standard"] のときだけ上書きする
+   * ======================================================================== */
+  html[data-skin="standard"] body { background: #14161f; color: #e8e4d8; font-family: "Noto Sans JP", system-ui, sans-serif; font-weight: 400; }
+  html[data-skin="standard"] .win { background: none; border: 0; border-radius: 0; box-shadow: none; text-shadow: none; }
+  /* ログイン画面：飾りなしの元の画面 */
+  html[data-skin="standard"] #login-screen { font-family: inherit; }
+  html[data-skin="standard"] .stars, html[data-skin="standard"] .gem-row, html[data-skin="standard"] #login-subtitle, html[data-skin="standard"] .login-panel .start { display: none; }
+  html[data-skin="standard"] .logo { width: 88px; height: 88px; border-radius: 22px; border: 0; box-shadow: 0 6px 20px rgba(0,0,0,0.35); margin-bottom: 8px; }
+  html[data-skin="standard"] #login-screen h1 { font-family: inherit; font-weight: 700; font-size: 19px; color: #e8e4d8; letter-spacing: 0; text-shadow: none; white-space: normal; }
+  html[data-skin="standard"] #login-screen p { font-size: 13px; color: #8a92a8; text-shadow: none; }
+  html[data-skin="standard"] .login-panel { margin-top: 18px; padding: 0; }
+  /* ヘッダー */
+  html[data-skin="standard"] #app-header { margin: 0; padding: 16px 18px; border-bottom: 1px solid rgba(201,169,110,0.2); }
+  html[data-skin="standard"] #app-avatar { width: 34px; height: 34px; border-radius: 50%; background: #4a7fa3; color: #fff; font-size: 13px; font-weight: 700; }
+  html[data-skin="standard"] #app-name { font-size: 14px; font-weight: 700; }
+  html[data-skin="standard"] #app-role, html[data-skin="standard"] #app-name-row .caret { color: #8a92a8; }
+  html[data-skin="standard"] #logout-link { font-size: 12px; font-weight: 400; color: #8a92a8; }
+  /* 上にタブ（出庫中・ログ）と「最新にする」、その下に一覧 */
+  html[data-skin="standard"] #app-main { display: flex; flex-direction: column; margin: 0; gap: 0; }
+  html[data-skin="standard"] #cmd-bar { order: -1; flex-direction: row; align-items: stretch; gap: 0; padding: 0; border-bottom: 1px solid rgba(201,169,110,0.2); }
+  html[data-skin="standard"] #cmd-bar button { flex: 1; text-align: center; padding: 13px 0; min-height: 0; border-radius: 0; font-size: 14px; color: #6a7180; border-bottom: 2px solid transparent; }
+  html[data-skin="standard"] #cmd-bar button.active { color: #e8e4d8; background: none; box-shadow: none; border-bottom-color: #c9a96e; }
+  html[data-skin="standard"] #cmd-bar button.active::before { display: none; }
+  html[data-skin="standard"] #reload-btn { flex: 0 0 auto; padding: 0 16px; color: #c9a96e; font-weight: 400; font-size: 13px; }
+  html[data-skin="standard"] #cmd-bar .sep, html[data-skin="standard"] #cmd-bar .sep + button { display: none; } /* 終了はヘッダーのログアウトと同じなので出さない */
+  html[data-skin="standard"] .tab-panel { flex: 1; }
+  html[data-skin="standard"] .panel-head { padding: 9px 18px; background: rgba(201,169,110,0.07); border-bottom: 1px solid rgba(201,169,110,0.2); }
+  html[data-skin="standard"] .panel-head .ttl { font-size: 13px; letter-spacing: 0; color: #e8e4d8; }
+  html[data-skin="standard"] .panel-head .cnt { color: #8a92a8; }
+  html[data-skin="standard"] .panel-scroll { padding: 8px 18px 24px; }
+  /* 出庫中：カード型 */
+  html[data-skin="standard"] .group-title, html[data-skin="standard"] .lg-month { font-size: 12.5px; color: #c9a96e; letter-spacing: 0; padding: 10px 2px 6px; }
+  html[data-skin="standard"] .item-row, html[data-skin="standard"] .lg-item { padding: 12px 14px; background: rgba(255,255,255,0.04); border: 1px solid rgba(201,169,110,0.2); border-radius: 10px; margin-bottom: 8px; box-shadow: none; }
+  html[data-skin="standard"] .item-row.cur, html[data-skin="standard"] .lg-item.open { border-color: rgba(201,169,110,0.55); background: rgba(255,255,255,0.06); }
+  html[data-skin="standard"] .item-row.cur::before, html[data-skin="standard"] .lg-item.open::before { display: none; }
+  html[data-skin="standard"] .item-row .t, html[data-skin="standard"] .lg-mat { font-size: 15px; font-weight: 700; }
+  html[data-skin="standard"] .item-row .pill { display: none; }
+  html[data-skin="standard"] .item-row .s, html[data-skin="standard"] .lg-flow { font-size: 12.5px; color: #8a92a8; }
+  html[data-skin="standard"] .consume-btn { background: rgba(74,169,122,0.15); border: 1px solid rgba(76,169,122,0.5); border-radius: 7px; color: #8fd4ac; font-size: 14px; text-shadow: none; }
+  html[data-skin="standard"] #year-select { background: #1f222e; border-color: rgba(201,169,110,0.45); color: #e8e4d8; }
+  html[data-skin="standard"] .lg-kv dt, html[data-skin="standard"] .lg-line small { color: #8a92a8; }
+  html[data-skin="standard"] .lg-sec { color: #c9a96e; }
+  html[data-skin="standard"] .lg-line { background: rgba(255,255,255,0.04); }
+  /* 確認・再ログイン・メニュー・スキンの窓・知らせ */
+  html[data-skin="standard"] #confirm-overlay, html[data-skin="standard"] #relogin-overlay, html[data-skin="standard"] #skin-overlay { background: rgba(0,0,0,0.55); }
+  html[data-skin="standard"] #confirm-card, html[data-skin="standard"] #relogin-card, html[data-skin="standard"] #skin-card {
+    background: #1f222e; border: 1px solid rgba(201,169,110,0.4); color: #e8e4d8; text-shadow: none; box-shadow: 0 14px 30px rgba(0,0,0,.5); }
+  html[data-skin="standard"] #confirm-card .ttl { font-size: 16px; font-weight: 700; }
+  html[data-skin="standard"] #confirm-line { color: #c7c3b8; border: 1px solid rgba(201,169,110,0.2); border-radius: 8px; padding: 10px 12px; }
+  html[data-skin="standard"] #confirm-card button { padding: 14px 0; color: #e8e4d8; border: 1px solid rgba(201,169,110,0.4); background: transparent; }
+  html[data-skin="standard"] #confirm-ok { background: #4ca97a !important; border-color: #4ca97a !important; color: #fff !important; }
+  html[data-skin="standard"] #confirm-ok::before { display: none; }
+  html[data-skin="standard"] #skin-card .note { color: #8a92a8; }
+  html[data-skin="standard"] .skin-choice { color: #e8e4d8; }
+  html[data-skin="standard"] .skin-choice.sel { border-color: #c9a96e; box-shadow: 0 0 12px rgba(201,169,110,.4); }
+  html[data-skin="standard"] .skin-check { background: #c9a96e; }
+  html[data-skin="standard"] #skin-close { background: transparent; border-color: rgba(201,169,110,0.4); color: #e8e4d8; }
+  html[data-skin="standard"] #toast { background: #2a3a2f; border: 1px solid rgba(76,169,122,0.5); color: #a9e0bd; box-shadow: none; }
+  html[data-skin="standard"] #toast.error { background: #3c181a; border-color: rgba(217,83,79,0.5); color: #f3b5b0; }
+
+  /* ログイン画面の剣のドット絵は TYPE-D だけ */
+  .sword-row { display: none; }
+
+  /* ==========================================================================
+   * スキン：TYPE-D（昔のRPGのコマンド画面風。見やすさ・押しやすさ優先）
+   *   黒地に白い二重枠のウィンドウ、選択中は黄色＋点滅する▶、文字は大きめのドット文字
+   * ======================================================================== */
+  @keyframes dblink { 50% { opacity: 0; } }
+  html[data-skin="d"] { --cur: #ffe46b; --sub: #d8d8d8; }
+  html[data-skin="d"] body { background: #000; color: #fff; font-family: "DotGothic16", "Zen Kaku Gothic New", monospace; font-weight: 400; letter-spacing: .03em; }
+  html[data-skin="d"] .win { background: #000; border: 3px solid #fff; border-radius: 8px; box-shadow: 0 0 0 2px #000, inset 0 0 0 2px #000; text-shadow: none; }
+  /* ログイン画面 */
+  html[data-skin="d"] .stars, html[data-skin="d"] .gem-row, html[data-skin="d"] .logo { display: none; }
+  html[data-skin="d"] .sword-row { display: block; margin-bottom: 14px; }
+  html[data-skin="d"] #login-screen h1 { color: #fff; font-size: clamp(24px, 9vw, 34px); letter-spacing: .1em; text-shadow: 3px 3px 0 #333; }
+  html[data-skin="d"] #login-subtitle { color: #ffe46b; text-shadow: none; letter-spacing: .25em; font-size: 15px; }
+  html[data-skin="d"] #login-screen p { margin-top: 16px; padding: 12px 14px; border: 3px solid #fff; border-radius: 8px; box-shadow: 0 0 0 2px #000, inset 0 0 0 2px #000;
+    color: #fff; font-size: 16px; text-shadow: none; text-align: left; }
+  html[data-skin="d"] .login-panel { margin-top: 18px; border: 0; box-shadow: none; }
+  html[data-skin="d"] .login-panel .start { color: #ffe46b; letter-spacing: .1em; font-size: 18px; animation: dblink 1s steps(1) infinite; }
+  /* ヘッダー：名前の横は白い枠の頭文字 */
+  html[data-skin="d"] #app-avatar { width: 32px; height: 32px; border: 2px solid #fff; border-radius: 4px; font-size: 17px; }
+  html[data-skin="d"] #app-name { font-size: 18px; }
+  html[data-skin="d"] #logout-link { color: #ccc; font-size: 15px; font-weight: 400; }
+  /* 一覧・メニュー */
+  html[data-skin="d"] .panel-head .ttl { color: #fff; letter-spacing: .05em; font-size: 15px; }
+  html[data-skin="d"] .panel-head .cnt { color: #ccc; font-size: 15px; }
+  html[data-skin="d"] #cmd-bar { padding: 12px 6px 10px; }
+  html[data-skin="d"] #cmd-bar button { font-size: 17px; font-weight: 400; padding: 10px 2px 10px 24px; color: #fff; }
+  html[data-skin="d"] #cmd-bar button.active { background: none; box-shadow: none; color: #ffe46b; }
+  html[data-skin="d"] #cmd-bar button.active::before { content: "▶"; border: 0; width: auto; height: auto; left: 4px; filter: none; color: #ffe46b; animation: dblink 1s steps(1) infinite; }
+  html[data-skin="d"] #cmd-bar .sep { border-top: 2px solid #555; }
+  html[data-skin="d"] .group-title, html[data-skin="d"] .lg-month { color: #ffd27a; font-size: 15px; letter-spacing: .03em; }
+  html[data-skin="d"] .item-row, html[data-skin="d"] .lg-item { border-radius: 0; border-bottom: 1px dashed #444; background: none; box-shadow: none; }
+  html[data-skin="d"] .item-row.cur, html[data-skin="d"] .lg-item.open { background: none; box-shadow: none; }
+  html[data-skin="d"] .item-row.cur .t, html[data-skin="d"] .lg-item.open .lg-mat { color: #ffe46b; }
+  html[data-skin="d"] .item-row.cur::before, html[data-skin="d"] .lg-item.open::before { content: "▶"; border: 0; width: auto; height: auto; top: 10px; left: 4px; transform: none; filter: none; color: #ffe46b; animation: dblink 1s steps(1) infinite; }
+  html[data-skin="d"] .item-row .t, html[data-skin="d"] .lg-mat { font-size: 18px; }
+  html[data-skin="d"] .item-row .s, html[data-skin="d"] .lg-flow { font-size: 15px; color: #e6e6e6; }
+  html[data-skin="d"] .pill { background: none !important; border: 2px solid; border-radius: 0; padding: 0 6px; font-weight: 400; }
+  html[data-skin="d"] .pill.out { color: #ffb347; } html[data-skin="d"] .pill.used { color: #7fe39b; }
+  html[data-skin="d"] .pill.ret { color: #8cc8ff; } html[data-skin="d"] .pill.sus { color: #d1a8ff; }
+  html[data-skin="d"] .consume-btn { background: #000; border: 3px solid #7fe39b; border-radius: 0; color: #7fe39b; font-weight: 400; font-size: 17px; text-shadow: none; }
+  html[data-skin="d"] #year-select { background: #000; border: 2px solid #fff; border-radius: 0; color: #fff; font-family: inherit; font-weight: 400; }
+  html[data-skin="d"] .lg-kv dt, html[data-skin="d"] .lg-line small { color: #bbb; }
+  html[data-skin="d"] .lg-sec { color: #ffe46b; }
+  html[data-skin="d"] .lg-line { background: none; border: 2px solid #444; border-radius: 0; }
+  /* 使い切りの確認：下のメッセージ欄のように出す */
+  html[data-skin="d"] #confirm-overlay, html[data-skin="d"] #relogin-overlay, html[data-skin="d"] #skin-overlay { background: rgba(0,0,0,.6); }
+  html[data-skin="d"] #confirm-overlay { align-items: flex-end; padding-bottom: calc(18px + env(safe-area-inset-bottom, 0px)); }
+  html[data-skin="d"] #confirm-card, html[data-skin="d"] #relogin-card, html[data-skin="d"] #skin-card {
+    background: #000; border: 3px solid #fff; border-radius: 8px; box-shadow: 0 0 0 2px #000, inset 0 0 0 2px #000, 0 10px 30px rgba(0,0,0,.7); text-shadow: none; color: #fff; }
+  html[data-skin="d"] #confirm-card { text-align: left; }
+  html[data-skin="d"] #confirm-card .ttl { font-weight: 400; font-size: 19px; }
+  html[data-skin="d"] #confirm-line { color: #fff; font-size: 17px; }
+  html[data-skin="d"] #confirm-card button { background: #000; border: 2px solid #666; border-radius: 0; font-weight: 400; font-size: 19px; color: #fff; text-align: left; padding: 12px 10px 12px 34px; }
+  html[data-skin="d"] #confirm-ok { background: #000 !important; border-color: #ffe46b !important; color: #ffe46b !important; }
+  html[data-skin="d"] #confirm-ok::before { content: "▶"; border: 0; width: auto; height: auto; left: 10px; filter: none; color: #ffe46b; animation: dblink 1s steps(1) infinite; }
+  html[data-skin="d"] #relogin-card p, html[data-skin="d"] #skin-card .note { color: #ccc; }
+  html[data-skin="d"] #relogin-card .ttl, html[data-skin="d"] #skin-card .ttl { font-weight: 400; }
+  html[data-skin="d"] .skin-choice { background: #000; border: 2px solid #666; border-radius: 0; color: #fff; font-weight: 400; }
+  html[data-skin="d"] .skin-choice.sel { border-color: #ffe46b; color: #ffe46b; box-shadow: none; }
+  html[data-skin="d"] .skin-check { background: #ffe46b; border-radius: 0; }
+  html[data-skin="d"] #skin-close { background: #000; border: 2px solid #666; border-radius: 0; font-weight: 400; color: #fff; }
+  /* 知らせ：メッセージ欄のように */
+  html[data-skin="d"] #toast { background: #000; border: 3px solid #fff; border-radius: 8px; box-shadow: 0 0 0 2px #000, inset 0 0 0 2px #000; color: #fff; font-weight: 400; font-size: 17px; text-align: left; }
+  html[data-skin="d"] #toast.error { border-color: #ff8a80; color: #ffb4aa; }
+  @media (prefers-reduced-motion: reduce) {
+    html[data-skin="d"] .login-panel .start, html[data-skin="d"] #cmd-bar button.active::before, html[data-skin="d"] .item-row.cur::before,
+    html[data-skin="d"] .lg-item.open::before, html[data-skin="d"] #confirm-ok::before { animation: none; }
+  }
+  /* ログイン画面の山形の飾り・3色の線は TYPE-G だけ */
+  .g-chev, .g-stripes { display: none; }
+
+  /* ==========================================================================
+   * スキン：TYPE-G（ロボットの装甲の板風）
+   *   鉄灰の地に白い装甲の板、青・赤・黄の差し色。材料のカードは白い板に濃い文字で読みやすく
+   * ======================================================================== */
+  html[data-skin="g"] { --cur: #ffd23f; --sub: #c9d1de; }
+  html[data-skin="g"] body { color: #f4f6fa; font-weight: 700;
+    background: #2a2f37 linear-gradient(135deg, rgba(255,255,255,.03) 25%, transparent 25%, transparent 50%, rgba(255,255,255,.03) 50%, rgba(255,255,255,.03) 75%, transparent 75%) 0 0 / 16px 16px; }
+  html[data-skin="g"] .win { background: #1f242c; border: 2px solid #555d6c; border-radius: 4px; box-shadow: 0 4px 10px rgba(0,0,0,.35); text-shadow: none; }
+  /* ログイン画面：黄色の山形、白い板のタイトル、3色の線 */
+  html[data-skin="g"] .stars, html[data-skin="g"] .gem-row, html[data-skin="g"] .logo, html[data-skin="g"] .login-panel .start { display: none; }
+  html[data-skin="g"] #login-screen { font-family: "Zen Kaku Gothic New", "Noto Sans JP", sans-serif; font-weight: 700; }
+  html[data-skin="g"] .g-chev { display: block; width: 120px; height: 46px; margin-bottom: 6px; background: #ffd23f;
+    clip-path: polygon(0 0, 50% 60%, 100% 0, 100% 30%, 50% 100%, 0 30%); filter: drop-shadow(0 3px 0 #b8901a); }
+  html[data-skin="g"] #login-screen h1 { font-family: inherit; font-weight: 900; color: #1a2030; letter-spacing: .02em; font-size: clamp(22px, 7.6vw, 30px); text-shadow: none;
+    width: 100%; max-width: 340px; padding: 14px 10px 4px; background: linear-gradient(180deg, #f6f7fa, #d9dee7); border: 2px solid #9aa3b5; border-bottom: 0; border-radius: 4px 4px 0 0; }
+  html[data-skin="g"] #login-subtitle { width: 100%; max-width: 340px; margin: -10px 0 0; padding: 0 10px 8px; background: #d9dee7; border: 2px solid #9aa3b5; border-top: 0; border-bottom: 0;
+    font-family: "Orbitron", sans-serif; font-size: 12.5px; letter-spacing: .14em; color: #2f63d8; text-shadow: none; }
+  html[data-skin="g"] .g-stripes { display: flex; gap: 4px; justify-content: center; width: 100%; max-width: 340px; margin-top: -10px; padding: 0 10px 12px;
+    background: #d9dee7; border: 2px solid #9aa3b5; border-top: 0; border-radius: 0 0 4px 4px; box-shadow: inset 0 -3px 0 rgba(0,0,0,.12), 0 4px 10px rgba(0,0,0,.35); }
+  html[data-skin="g"] .g-stripes i { width: 40px; height: 6px; background: #2f63d8; }
+  html[data-skin="g"] .g-stripes i:nth-child(2) { background: #e23b3b; }
+  html[data-skin="g"] .g-stripes i:nth-child(3) { background: #ffd23f; }
+  html[data-skin="g"] #login-screen p { margin-top: 8px; font-size: 15px; color: #f4f6fa; text-shadow: none; }
+  html[data-skin="g"] .login-panel { margin-top: 14px; background: none; border: 0; box-shadow: none; }
+  /* ヘッダー：白い板＋左に青い帯。名前の横は赤い三角 */
+  html[data-skin="g"] #app-header { background: linear-gradient(180deg, #f6f7fa, #d9dee7); color: #1a2030; border: 2px solid #9aa3b5; border-left: 10px solid #2f63d8; box-shadow: inset 0 -3px 0 rgba(0,0,0,.12), 0 4px 10px rgba(0,0,0,.35); }
+  html[data-skin="g"] #app-avatar { width: 32px; height: 30px; background: #e23b3b; color: #fff; font-size: 12px; clip-path: polygon(50% 0, 100% 100%, 0 100%); padding-top: 9px; }
+  html[data-skin="g"] #app-role, html[data-skin="g"] #app-name-row .caret { color: #5a6478; }
+  html[data-skin="g"] #logout-link { color: #2f63d8; }
+  /* 一覧の窓（濃い板） */
+  html[data-skin="g"] .panel-head .ttl { color: #f4f6fa; letter-spacing: .04em; font-size: 15px; }
+  html[data-skin="g"] .panel-head .cnt { color: #ffd23f; }
+  html[data-skin="g"] .group-title, html[data-skin="g"] .lg-month { color: #ffd23f; letter-spacing: .03em; }
+  /* 材料のカード：白い板に濃い文字、左に青い帯。選んだものは黄色の枠 */
+  html[data-skin="g"] .item-row, html[data-skin="g"] .lg-item { margin-bottom: 6px; padding: 9px 10px 10px 14px; color: #1a2030; border-radius: 3px;
+    background: linear-gradient(180deg, #f6f7fa, #dde2ea); border-left: 6px solid #2f63d8; box-shadow: none; }
+  html[data-skin="g"] .item-row.cur, html[data-skin="g"] .lg-item.open { background: linear-gradient(180deg, #f6f7fa, #dde2ea); border-left-color: #ffd23f; box-shadow: 0 0 0 3px #ffd23f; }
+  html[data-skin="g"] .item-row.cur::before, html[data-skin="g"] .lg-item.open::before { display: none; }
+  html[data-skin="g"] .item-row .s, html[data-skin="g"] .lg-flow { color: #364056; }
+  html[data-skin="g"] .pill { border-radius: 2px; }
+  html[data-skin="g"] .pill.out { background: #e23b3b; color: #fff; }
+  html[data-skin="g"] .lg-kv dt, html[data-skin="g"] .lg-line small { color: #5a6478; }
+  html[data-skin="g"] .lg-sec { color: #2f63d8; }
+  html[data-skin="g"] .lg-line { background: rgba(26,32,48,.08); }
+  html[data-skin="g"] .lg-line.ret b { color: #1d5fa8; } html[data-skin="g"] .lg-line.sus b { color: #6a3fb8; }
+  html[data-skin="g"] .consume-btn { background: #2f63d8; border: 0; border-bottom: 4px solid #1d3f91; border-radius: 3px; color: #fff; text-shadow: none; }
+  html[data-skin="g"] #year-select { background: #f6f7fa; color: #1a2030; border: 2px solid #9aa3b5; border-radius: 3px; }
+  /* 右のメニュー：押しボタンのような青い板。選択中は黄、終了は赤 */
+  html[data-skin="g"] #cmd-bar { gap: 6px; }
+  html[data-skin="g"] #cmd-bar button { text-align: center; padding: 11px 4px; color: #fff; background: #2f63d8; border-bottom: 3px solid #1d3f91; border-radius: 3px; }
+  html[data-skin="g"] #cmd-bar button.active { background: #ffd23f; color: #1a2030; border-bottom-color: #b8901a; box-shadow: none; }
+  html[data-skin="g"] #cmd-bar button.active::before { display: none; }
+  html[data-skin="g"] #cmd-bar .sep { border-top: 2px solid #555d6c; }
+  html[data-skin="g"] #cmd-bar .sep + button { background: #e23b3b; border-bottom-color: #9c1f1f; }
+  html[data-skin="g"] #cmd-bar button:disabled { opacity: .5; }
+  /* 確認・再ログイン・スキンの窓：白い板＋上に青い帯 */
+  html[data-skin="g"] #confirm-overlay, html[data-skin="g"] #relogin-overlay, html[data-skin="g"] #skin-overlay { background: rgba(10,12,18,.6); }
+  html[data-skin="g"] #confirm-card, html[data-skin="g"] #relogin-card, html[data-skin="g"] #skin-card {
+    background: linear-gradient(180deg, #f6f7fa, #d9dee7); color: #1a2030; border: 2px solid #9aa3b5; border-top: 10px solid #2f63d8; border-radius: 4px; text-shadow: none; box-shadow: 0 14px 30px rgba(0,0,0,.5); }
+  html[data-skin="g"] #confirm-line, html[data-skin="g"] #relogin-card p, html[data-skin="g"] #skin-card .note { color: #364056; }
+  html[data-skin="g"] #confirm-card button { padding: 13px 0; border-radius: 3px; text-shadow: none; }
+  html[data-skin="g"] #confirm-ok { background: #2f63d8 !important; border: 0 !important; border-bottom: 4px solid #1d3f91 !important; color: #fff !important; }
+  html[data-skin="g"] #confirm-ok::before { display: none; }
+  html[data-skin="g"] #confirm-cancel { background: #e6e9ef; color: #1a2030; border: 2px solid #9aa3b5; }
+  html[data-skin="g"] .skin-choice { background: #fff; border: 2px solid #9aa3b5; border-radius: 4px; color: #1a2030; text-shadow: none; }
+  html[data-skin="g"] .skin-choice.sel { border-color: #ffd23f; box-shadow: 0 0 0 3px #ffd23f; }
+  html[data-skin="g"] .skin-check { background: #ffd23f; }
+  html[data-skin="g"] #skin-close { background: #e6e9ef; border: 2px solid #9aa3b5; border-radius: 3px; color: #1a2030; text-shadow: none; }
+  /* 知らせ：青い板 */
+  html[data-skin="g"] #toast { background: #2f63d8; border: 0; border-bottom: 4px solid #1d3f91; border-radius: 4px; color: #fff; }
+  html[data-skin="g"] #toast.error { background: #e23b3b; border-bottom-color: #9c1f1f; }
+
+  /* スキンの見本（スキンを選ぶ窓） */
+  .skin-mini-g { background: #2a2f37; grid-template-columns: 1fr 24px; grid-template-rows: 14px 1fr 1fr; }
+  .skin-mini-g i { background: linear-gradient(180deg, #f6f7fa, #d9dee7); border-left: 4px solid #2f63d8; border-radius: 2px; }
+  .skin-mini-g i:first-child { grid-column: 1 / -1; }
+  .skin-mini-g i:nth-child(3) { border-left-color: #ffd23f; }
+  .skin-mini-d { background: #000; box-shadow: inset 0 0 0 3px #fff, inset 0 0 0 5px #000, inset 0 0 0 6px #fff; grid-template-columns: 1fr 26px; grid-template-rows: 14px 1fr; padding: 12px; }
+  .skin-mini-d i { border: 2px solid #fff; border-radius: 2px; background: #000; }
+  .skin-mini-d i:first-child { grid-column: 1 / -1; }
 </style>
 </head>
 <body>
@@ -235,12 +487,15 @@
   <div id="login-screen">
     <div class="stars" id="login-stars" aria-hidden="true"></div>
     <div class="gem-row" id="login-gems" aria-hidden="true"></div>
+    <div class="sword-row" id="login-sword" aria-hidden="true"></div>
+    <div class="g-chev" aria-hidden="true"></div>
     <img class="logo" id="login-logo" src="icons/icon-192.png?v=20261202" alt="" width="88" height="88">
     <h1 id="login-title"></h1>
     <div id="login-subtitle"></div>
+    <div class="g-stripes" aria-hidden="true"><i></i><i></i><i></i></div>
     <p id="login-desc"></p>
     <div class="win login-panel">
-      <div class="start" aria-hidden="true">▶ START</div>
+      <div class="start" id="login-start" aria-hidden="true"></div>
       <!-- Googleログインボタン（JSで描画する。クライアントIDはCONFIGの1か所だけで管理） -->
       <div id="gsi-button"></div>
       <div id="login-loading" hidden>読み込み中…</div>
@@ -251,10 +506,11 @@
   <!-- アプリ本体（ログイン後に表示） -->
   <div id="app-shell" hidden>
     <div id="app-header" class="win">
-      <div class="who">
+      <!-- 名前の欄：タップするとスキンを選ぶ窓が開く（ログアウトは右のボタン） -->
+      <div class="who" id="app-who" role="button" tabindex="0" aria-haspopup="dialog" onclick="openSkinDialog()" onkeydown="if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); openSkinDialog(); }">
         <div id="app-avatar"></div>
         <div>
-          <div id="app-name"></div>
+          <div id="app-name-row"><span id="app-name"></span><span class="caret" aria-hidden="true">▾</span></div>
           <div id="app-role"></div>
         </div>
       </div>
@@ -288,6 +544,16 @@
   </div>
 </div>
 
+<!-- スキンを選ぶ窓 -->
+<div id="skin-overlay" hidden onclick="if (event.target === this) closeSkinDialog()">
+  <div id="skin-card" role="dialog" aria-labelledby="skin-ttl">
+    <div class="ttl" id="skin-ttl">スキンを選んでください</div>
+    <div id="skin-choices"></div>
+    <div class="note">選ぶとすぐに切り替わります。この端末に覚えます。</div>
+    <button type="button" id="skin-close" onclick="closeSkinDialog()">とじる</button>
+  </div>
+</div>
+
 <div id="toast" hidden></div>
 
 <script>
@@ -295,7 +561,7 @@
  * 設定：アプリごとに書き換えるのはここだけ
  * ========================================================== */
 var CONFIG = {
-  APP_TITLE: '材料ファンタジー',                         // 画面タイトル（ログイン画面の大きな文字・ブラウザのタブ）
+  APP_TITLE: '材料管理',                                 // アプリ名（ブラウザのタブ・ホーム画面に追加したときの名前）。ログイン画面の大きな文字はスキンごと（SKINS）
   APP_SUBTITLE: '〜ZAIRYO FANTASY〜',                     // ログイン画面のタイトルの下の文字
   APP_DESC: '出庫中の材料の確認と使い切りが出来ます。\n会社のGoogleアカウントでログインしてください。', // ログイン画面の説明文
   // ログイン画面のロゴは画像（icons/icon-192.png）。変えるときは icons フォルダの画像を差し替え、
@@ -378,6 +644,78 @@ function gemSvg(index, height) {
   return '<svg width="' + Math.round(height * 12 / 14) + '" height="' + height + '" viewBox="0 0 12 14" role="img" aria-label="' + g.name + 'のクリスタル"'
        + ' style="filter: drop-shadow(0 0 6px ' + g.c[1] + ')">' + r + '</svg>';
 }
+
+/* ---------- スキン（見た目の切り替え） ----------
+ *  ・名前の欄をタップ → メニュー → 「スキンを変える」で選ぶ。選ぶとすぐに切り替わる
+ *  ・選んだスキンは端末ごとに localStorage に覚える（最初はF風）。ログイン画面もそのスキンになる
+ *  ・見た目は CSS の html[data-skin="…"] で切り替える。中身（一覧・使い切り・ログ）の動きはどのスキンも同じ
+ *  ・スキンを増やすときは、ここに1行足して、CSS に html[data-skin="新しいid"] の見た目を足す
+ *    （<head> の最初のスクリプトの「選べるもの」の判定にも id を足す）
+ */
+var SKINS = [
+  { id: 'standard', name: 'スタンダード', loginTitle: '材料出庫 使い切り', loginSub: '',                  start: '' },
+  { id: 'f',        name: 'TYPE-F',      loginTitle: '材料ファンタジー',   loginSub: '〜ZAIRYO FANTASY〜', start: '▶ START' },
+  { id: 'd',        name: 'TYPE-D',      loginTitle: '材料クエスト',       loginSub: '〜ZAIRYO QUEST〜',   start: '▶ 冒険を始める' },
+  { id: 'g',        name: 'TYPE-G',      loginTitle: '材料オペレーション', loginSub: '〜ZAIRYO OPERATION〜', start: '' }
+];
+var SKIN_KEY = 'zairyo_skin';
+
+function currentSkin() {
+  var id = document.documentElement.getAttribute('data-skin');
+  return SKINS.filter(function (s) { return s.id === id; })[0] || SKINS[1];
+}
+
+function applySkin(id) {
+  document.documentElement.setAttribute('data-skin', id);
+  try { localStorage.setItem(SKIN_KEY, id); } catch (e) {}
+  applySkinTexts();
+  if (Auth.user) renderAvatar();
+}
+
+// ログイン画面の文字（スキンごとのタイトル）
+function applySkinTexts() {
+  var sk = currentSkin();
+  document.getElementById('login-title').textContent = sk.loginTitle;
+  document.getElementById('login-subtitle').textContent = sk.loginSub;
+  document.getElementById('login-start').textContent = sk.start;
+}
+
+// 名前の横：TYPE-F はドット絵のクリスタル、ほかは名前の頭文字（TYPE-D は白い枠付き、TYPE-G は赤い三角）
+function renderAvatar() {
+  var el = document.getElementById('app-avatar');
+  if (currentSkin().id === 'f') el.innerHTML = gemSvg(currentGem(), 34); // 中身は固定のSVG（データは入らない）
+  else el.textContent = ((Auth.user && Auth.user.name) || '?').charAt(0);
+}
+
+function openSkinDialog() {
+  var cur = currentSkin().id;
+  document.getElementById('skin-choices').innerHTML = SKINS.map(function (s) {
+    return '<button type="button" class="skin-choice' + (s.id === cur ? ' sel' : '') + '" data-skin="' + s.id + '" aria-pressed="' + (s.id === cur) + '">'
+         + '<span class="skin-mini skin-mini-' + s.id + '" aria-hidden="true"><i></i><i></i><i></i></span>'
+         + '<b>' + s.name + '</b>' + (s.id === cur ? '<span class="skin-check" aria-hidden="true">✓</span>' : '') + '</button>';
+  }).join('');
+  document.getElementById('skin-overlay').hidden = false;
+}
+
+function closeSkinDialog() {
+  document.getElementById('skin-overlay').hidden = true;
+}
+
+// Esc キーでメニュー・スキンの窓を閉じる
+document.addEventListener('keydown', function (e) {
+  if (e.key !== 'Escape') return;
+  closeSkinDialog();
+});
+
+document.getElementById('skin-choices') && document.getElementById('skin-choices').addEventListener('click', function (e) {
+  var b = e.target.closest('.skin-choice');
+  if (!b) return;
+  var sk = SKINS.filter(function (s) { return s.id === b.getAttribute('data-skin'); })[0];
+  if (!sk) return;
+  applySkin(sk.id);
+  closeSkinDialog();
+  showToast('スキンを「' + sk.name + '」にしました', false);
+});
 
 /* ---------- 画面を更新しても、開いていたタブと選んでいた年を保つ ----------
  *  ログインと同じく sessionStorage に置く（タブを閉じれば消える）。ログアウト時に消す。
@@ -752,8 +1090,7 @@ function restoreSession() {
 }
 
 // 画面の文言をCONFIGから反映
-document.getElementById('login-title').textContent = CONFIG.APP_TITLE;
-document.getElementById('login-subtitle').textContent = CONFIG.APP_SUBTITLE;
+applySkinTexts(); // ログイン画面のタイトルは、スキンに合わせる（SKINS）
 document.getElementById('login-desc').textContent = CONFIG.APP_DESC;
 document.title = CONFIG.APP_TITLE;
 
@@ -770,6 +1107,14 @@ document.title = CONFIG.APP_TITLE;
            + (i % 3 === 0 ? 'width:6px;height:6px;' : '') + '"></i>';
   }
   document.getElementById('login-stars').innerHTML = stars;
+
+  // TYPE-D のログイン画面：剣と結晶のドット絵（ほかのスキンでは CSS で隠す）
+  var SWORD = ['....11....', '...1221...', '...1221...', '...1221...', '...1221...', '...1221...', '...1221...', '.11133111.', '1444334441', '.11133111.', '....33....', '....55....', '...5555...', '....55....'];
+  var SPAL = { 1: '#666', 2: '#e8e8e8', 3: '#ffe46b', 4: '#b88a2e', 5: '#8cc8ff' }, sw = '';
+  SWORD.forEach(function (line, y) {
+    line.split('').forEach(function (ch, x) { if (SPAL[ch]) sw += '<rect x="' + x + '" y="' + y + '" width="1" height="1" fill="' + SPAL[ch] + '"/>'; });
+  });
+  document.getElementById('login-sword').innerHTML = '<svg width="60" height="84" viewBox="0 0 10 14" shape-rendering="crispEdges">' + sw + '</svg>';
 })();
 
 /* ---------- Googleログインの初期化 ---------- */
@@ -896,7 +1241,7 @@ function showAppShell(user) {
   document.getElementById('app-shell').hidden = false;
   document.querySelector('.screen').classList.add('wide'); // タブレットでは横いっぱいに広げる
   document.getElementById('app-name').textContent = (user.name || '') + 'さん';
-  document.getElementById('app-avatar').innerHTML = gemSvg(currentGem(), 34); // 中身は固定のSVG（データは入らない）
+  renderAvatar(); // スキンに合わせた名前の横のしるし（TYPE-F：クリスタル／スタンダード：頭文字）
   document.getElementById('app-role').textContent = user.role || '';
 }
 
@@ -911,6 +1256,7 @@ function resetAppView() {
   Zairyo.ready = false;
   Zairyo.loading = false;
   document.getElementById('confirm-overlay').hidden = true;
+  closeSkinDialog();
   document.getElementById('app-shell').hidden = true;
   document.querySelector('.screen').classList.remove('wide'); // ログイン画面はスマホと同じ幅に戻す
   document.getElementById('login-screen').hidden = false;
