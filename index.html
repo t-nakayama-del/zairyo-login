@@ -22,10 +22,10 @@
   * { box-sizing: border-box; }
   body {
     margin: 0; font-family: "Noto Sans JP", system-ui, sans-serif;
-    background: #14161f; color: #e8e4d8; min-height: 100vh;
+    background: #14161f; color: #e8e4d8; min-height: 100vh; min-height: 100dvh;
     padding-top: env(safe-area-inset-top, 0px); padding-bottom: env(safe-area-inset-bottom, 0px);
   }
-  .screen { max-width: 480px; margin: 0 auto; min-height: 100vh; display: flex; flex-direction: column; position: relative; }
+  .screen { max-width: 480px; margin: 0 auto; display: flex; flex-direction: column; position: relative; }
   [hidden] { display: none !important; }
 
   /* ===== ログイン画面 ===== */
@@ -38,24 +38,30 @@
   #login-error { color: #e8766d; font-size: 12.5px; margin-top: 14px; line-height: 1.6; white-space: pre-line; }
 
   /* ===== アプリ本体の枠 ===== */
-  #app-shell { display: flex; flex-direction: column; min-height: 100vh; }
+  /* 画面の高さぴったりに収め、上部（名前・タブ・ボタン行）は固定、一覧（.panel-scroll）だけをスクロールさせる */
+  #app-shell { display: flex; flex-direction: column;
+    height: calc(100vh - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+    height: calc(100dvh - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)); }
   #app-header { display: flex; align-items: center; justify-content: space-between; padding: 16px 18px; border-bottom: 1px solid rgba(201,169,110,0.2); flex-shrink: 0; }
   #app-header .who { display: flex; align-items: center; gap: 10px; }
   #app-avatar { width: 34px; height: 34px; border-radius: 50%; background: #4a7fa3; display: flex; align-items: center; justify-content: center; font-size: 13px; font-weight: bold; }
   #app-name { font-size: 13px; font-weight: bold; }
   #app-role { font-size: 10.5px; color: #8a92a8; margin-top: 1px; }
   #logout-link { font-size: 11px; color: #8a92a8; cursor: pointer; background: none; border: none; font-family: inherit; padding: 6px; }
-  #app-main { flex: 1; overflow-y: auto; padding: 16px 18px 24px; }
+  #app-main { flex: 1; min-height: 0; overflow: hidden; display: flex; flex-direction: column; padding: 0; }
 
   /* ===== 材料：タブ ===== */
-  #app-main { padding: 0; display: flex; flex-direction: column; }
   #tabs { display: flex; border-bottom: 1px solid rgba(201,169,110,0.2); flex-shrink: 0; }
   .tab-btn { flex: 1; text-align: center; padding: 13px 0; font-size: 13px; font-weight: bold; cursor: pointer; border: none; border-bottom: 2px solid transparent; color: #6a7180; background: none; font-family: inherit; }
   .tab-btn.active { color: #e8e4d8; border-bottom-color: #c9a96e; }
-  .tab-panel { flex: 1; overflow-y: auto; padding: 14px 18px 24px; }
+  .tab-panel { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+  /* 各タブの上部の固定行（出庫中：最新にする／持ち出しログ：年の選択） */
+  .panel-head { flex-shrink: 0; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 9px 18px; background: rgba(201,169,110,0.07); border-bottom: 1px solid rgba(201,169,110,0.2); }
+  .panel-head .ttl { font-size: 13px; font-weight: bold; }
+  /* 一覧：ここだけスクロール。contain＝一覧の端まで来ても画面全体の更新（下スワイプ）につながりにくくする */
+  .panel-scroll { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior-y: contain; -webkit-overflow-scrolling: touch; padding: 8px 18px 24px; }
 
   /* ===== 材料：出庫中 ===== */
-  .panel-head { display: flex; justify-content: flex-end; margin-bottom: 4px; }
   #reload-btn { font-size: 12px; color: #c9a96e; background: none; border: 1px solid rgba(201,169,110,0.4); border-radius: 6px; padding: 6px 12px; cursor: pointer; font-family: inherit; }
   #reload-btn:disabled { opacity: 0.5; }
   .group-title { font-size: 12px; font-weight: bold; color: #c9a96e; padding: 10px 2px 6px; }
@@ -66,9 +72,8 @@
   .empty-note { font-size: 12.5px; color: #8a92a8; text-align: center; padding: 30px 10px; }
 
   /* ===== 材料：持ち出しログ ===== */
-  #log-year-row { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
-  #log-year-row .ttl { font-size: 13px; font-weight: bold; }
-  #year-select { padding: 7px 10px; background: #1f222e; border: 1px solid rgba(201,169,110,0.45); border-radius: 6px; color: #e8e4d8; font-size: 13px; font-weight: bold; font-family: inherit; }
+  .loading-note { font-size: 12.5px; color: #8a92a8; text-align: center; padding: 30px 10px; }
+  #year-select { padding: 5px 10px; background: #1f222e; border: 1px solid rgba(201,169,110,0.45); border-radius: 6px; color: #e8e4d8; font-size: 13px; font-weight: bold; font-family: inherit; }
   /* タイムライン（月ごと）。点の色＝状態：出庫中・使い切り・返却・中断保管 */
   #log-list { --out: #e0a84a; --ret: #6fa8d6; --used: #6cc496; --sus: #b195e0; font-variant-numeric: tabular-nums; }
   .lg-month { font-size: 11.5px; font-weight: bold; color: #c9a96e; letter-spacing: 0.06em; margin: 12px 0 4px; }
@@ -216,7 +221,9 @@ var Zairyo = {
   confirmItem: null, // 確認モーダルで対象にしている行
   selectedYear: null,
   openLogs: {},      // 持ち出しログで開いている行（key → true）
-  busy: false
+  busy: false,
+  ready: false,      // 画面（タブ・一覧の枠）を作り終えたか
+  loading: false     // 画面更新直後で、データがまだ届いていない
 };
 
 /* ---------- 画面を更新しても、開いていたタブと選んでいた年を保つ ----------
@@ -246,14 +253,16 @@ function onAppReady(data) {
     +   '<button type="button" class="tab-btn active" id="tab-btn-current" onclick="showTab(\'current\')">出庫中（<span id="out-count">0</span>）</button>'
     +   '<button type="button" class="tab-btn" id="tab-btn-log" onclick="showTab(\'log\')">持ち出しログ</button>'
     + '</div>'
+    // 各タブ：上の .panel-head は固定、下の .panel-scroll（一覧）だけがスクロールする
     + '<div class="tab-panel" id="panel-current">'
-    +   '<div class="panel-head"><button type="button" id="reload-btn" onclick="reloadData()">↻ 最新にする</button></div>'
-    +   '<div id="out-list"></div>'
+    +   '<div class="panel-head"><div class="ttl">出庫中の材料</div><button type="button" id="reload-btn" onclick="reloadData()">↻ 最新にする</button></div>'
+    +   '<div class="panel-scroll" id="out-list"></div>'
     + '</div>'
     + '<div class="tab-panel" id="panel-log" hidden>'
-    +   '<div id="log-year-row"><div class="ttl">持ち出しログ</div><select id="year-select" onchange="pickYear(this.value)"></select></div>'
-    +   '<div id="log-list"></div>'
+    +   '<div class="panel-head"><div class="ttl">持ち出しログ</div><select id="year-select" onchange="pickYear(this.value)"></select></div>'
+    +   '<div class="panel-scroll" id="log-list"></div>'
     + '</div>';
+  Zairyo.ready = true;
 
   // 行のタップはまとめて受ける（IDをHTMLの中のJSに埋め込まない）
   document.getElementById('out-list').addEventListener('click', function (e) {
@@ -283,7 +292,7 @@ function applyData(data) {
   Zairyo.logs = data.logs || [];
   Zairyo.revealedId = null;
   var years = logYears();
-  if (years.indexOf(Zairyo.selectedYear) === -1) {
+  if (!Zairyo.loading && years.indexOf(Zairyo.selectedYear) === -1) {
     var savedYear = Number(loadView().year);
     Zairyo.selectedYear = (Zairyo.selectedYear === null && years.indexOf(savedYear) !== -1)
       ? savedYear  // 画面更新前に選んでいた年
@@ -319,8 +328,13 @@ function showTab(tab) {
 function renderCurrentTab() {
   var list = document.getElementById('out-list');
   var items = Zairyo.outItems;
-  document.getElementById('out-count').textContent = items.length;
+  document.getElementById('out-count').textContent = Zairyo.loading ? '…' : items.length;
+  document.getElementById('reload-btn').disabled = Zairyo.loading;
 
+  if (Zairyo.loading) {
+    list.innerHTML = '<div class="loading-note">最新の情報を読み込み中…</div>';
+    return;
+  }
   if (items.length === 0) {
     list.innerHTML = '<div class="empty-note">現在出庫中の材料はありません。</div>';
     return;
@@ -406,6 +420,12 @@ function logYears() {
 }
 
 function renderLogTab() {
+  if (Zairyo.loading) {
+    var saved = Number(loadView().year) || new Date().getFullYear();
+    document.getElementById('year-select').innerHTML = '<option>' + saved + '年</option>';
+    document.getElementById('log-list').innerHTML = '<div class="loading-note">最新の情報を読み込み中…</div>';
+    return;
+  }
   var years = logYears();
   if (years.indexOf(Zairyo.selectedYear) === -1) years.unshift(Zairyo.selectedYear);
   document.getElementById('year-select').innerHTML = years.map(function (y) {
@@ -526,8 +546,9 @@ var Auth = {
  */
 var SESSION_KEY = 'zairyo_login_session';
 
+// user（サーバーで確認済みの名前など）も控えておき、更新直後にすぐ名前とタブを出すのに使う
 function saveSession() {
-  try { sessionStorage.setItem(SESSION_KEY, JSON.stringify({ token: Auth.token, expMs: Auth.expMs })); } catch (e) {}
+  try { sessionStorage.setItem(SESSION_KEY, JSON.stringify({ token: Auth.token, expMs: Auth.expMs, user: Auth.user })); } catch (e) {}
 }
 
 function clearSession() {
@@ -537,9 +558,12 @@ function clearSession() {
 function restoreSession() {
   try {
     var s = JSON.parse(sessionStorage.getItem(SESSION_KEY) || 'null');
-    if (!s || !s.token || s.expMs - Date.now() <= CONFIG.REFRESH_BEFORE_MS) { clearSession(); return false; }
+    // 期限まで1分を切ったもの（または期限切れ）は使わない。それ以外は、期限が近くても使って再開し、
+    // 裏でトークンを取り直す（以前は残り10分未満で捨てていたため、ログインから50分ほどたつと更新でログイン画面に戻っていた）
+    if (!s || !s.token || s.expMs - Date.now() <= 60 * 1000) { clearSession(); return false; }
     Auth.token = s.token;
     Auth.expMs = s.expMs;
+    Auth.user = s.user || null;
     return true;
   } catch (e) {
     return false;
@@ -556,7 +580,15 @@ document.title = CONFIG.APP_TITLE;
 // （Googleライブラリの初期化より前に判定し、自動ログインの表示が重ならないようにする）
 if (restoreSession()) {
   Auth.started = true;
-  startApp();
+  // データが届くまでの数秒もログイン画面を出さず、名前・タブと「読み込み中…」を先に出しておく
+  if (Auth.user) {
+    showAppShell(Auth.user);
+    Zairyo.loading = true;
+    onAppReady({ outItems: [], logs: [] });
+  }
+  // データの取得は、このスクリプトを最後まで読み終えてから始める
+  // （トークン更新の変数などは、このあとで用意されるため。すぐ呼ぶと残り時間が短いときにエラーになる）
+  setTimeout(startApp, 0);
 }
 
 // ライブラリ読み込み完了時に呼ばれる（GIS公式のフック）
@@ -610,6 +642,7 @@ function handleCredential(res) {
   if (Auth.user && Auth.user.email !== email) {
     Auth.token = res.credential;
     Auth.expMs = (payload.exp || 0) * 1000;
+    Auth.user = null; // 前の人の名前を、更新直後に出さないように
     saveSession();
     location.reload();
     return;
@@ -629,28 +662,58 @@ function handleCredential(res) {
 
 /* ---------- 起動 ---------- */
 function startApp() {
-  document.getElementById('login-loading').hidden = false;
-  document.getElementById('login-error').hidden = true;
+  if (!Zairyo.ready) {
+    document.getElementById('login-loading').hidden = false;
+    document.getElementById('login-error').hidden = true;
+  }
 
   callGas(CONFIG.BOOTSTRAP_FN, []).then(function (data) {
     Auth.user = data.user; // サーバーで確認済みのユーザー情報を正とする
-    document.getElementById('login-loading').hidden = true;
-    document.getElementById('login-screen').hidden = true;
-    document.getElementById('app-shell').hidden = false;
-
-    document.getElementById('app-name').textContent = data.user.name + 'さん';
-    document.getElementById('app-avatar').textContent = (data.user.name || '?').charAt(0);
-    document.getElementById('app-role').textContent = data.user.role || '';
-
-    onAppReady(data);
+    saveSession();         // 名前も控えておく（次に画面を更新したとき、すぐ表示するため）
+    showAppShell(data.user);
+    Zairyo.loading = false;
+    if (Zairyo.ready) applyData(data); // 更新直後に枠だけ先に出していた場合は、中身を入れるだけ
+    else onAppReady(data);
   }).catch(function (err) {
+    // ログイン画面に戻す（更新直後に枠を先に出していた場合は、それも片付ける）
+    resetAppView();
+    document.getElementById('relogin-overlay').hidden = true;
     document.getElementById('login-loading').hidden = true;
     showLoginError(err.message + '\n（うまくいかない場合は、画面を再読み込みしてください）');
     Auth.started = false; // もう一度ログインをやり直せるようにする
-    Auth.token = null;
-    clearSession();
-    if (Auth.gsiReady) { try { google.accounts.id.prompt(); } catch (e) {} }
+    Auth.user = null;
+    // 電波が悪いだけのときはログインを捨てない（電波の良い所で更新すれば、そのまま再開できる）
+    if (err.code !== 'NETWORK') {
+      Auth.token = null;
+      clearSession();
+      if (Auth.gsiReady) { try { google.accounts.id.prompt(); } catch (e) {} }
+    }
   });
+}
+
+// アプリの画面（名前の行）を出す
+function showAppShell(user) {
+  document.getElementById('login-loading').hidden = true;
+  document.getElementById('login-screen').hidden = true;
+  document.getElementById('app-shell').hidden = false;
+  document.getElementById('app-name').textContent = (user.name || '') + 'さん';
+  document.getElementById('app-avatar').textContent = (user.name || '?').charAt(0);
+  document.getElementById('app-role').textContent = user.role || '';
+}
+
+// アプリの画面を片付けてログイン画面に戻す（前の人のデータが残らないように中身も消す）
+function resetAppView() {
+  document.getElementById('app-main').innerHTML = '';
+  document.getElementById('app-name').textContent = '';
+  document.getElementById('app-avatar').textContent = '';
+  document.getElementById('app-role').textContent = '';
+  Zairyo.outItems = []; Zairyo.logs = []; Zairyo.revealedId = null; Zairyo.confirmItem = null; Zairyo.busy = false;
+  Zairyo.openLogs = {};
+  Zairyo.ready = false;
+  Zairyo.loading = false;
+  document.getElementById('confirm-overlay').hidden = true;
+  document.getElementById('app-shell').hidden = true;
+  document.getElementById('login-screen').hidden = false;
 }
 
 /* ---------- ログアウト ---------- */
@@ -660,13 +723,8 @@ function doLogout() {
   clearView();
   try { google.accounts.id.disableAutoSelect(); } catch (e) {} // 次回は自動ログインしない
   // 画面の中身を消してから戻る（前の人のデータが残らないように）
-  document.getElementById('app-main').innerHTML = '';
-  Zairyo.outItems = []; Zairyo.logs = []; Zairyo.revealedId = null; Zairyo.confirmItem = null; Zairyo.busy = false;
+  resetAppView();
   Zairyo.selectedYear = null; // 次にログインした人は最新の年から
-  Zairyo.openLogs = {};
-  document.getElementById('confirm-overlay').hidden = true;
-  document.getElementById('app-shell').hidden = true;
-  document.getElementById('login-screen').hidden = false;
 }
 
 /* ============================================================
@@ -754,8 +812,12 @@ function postToGas(fn, args) {
   }).then(function (res) {
     return res.json();
   }).catch(function (err) {
-    if (err && err.name === 'AbortError') throw new Error('サーバーの応答がありません（時間切れ）。電波の良い場所でもう一度お試しください。');
-    throw new Error('サーバーに接続できませんでした。通信状態を確認してください。');
+    // code: NETWORK ＝ 通信の問題（ログインの問題ではない）。起動時にログインを捨てるかどうかの判断に使う
+    var e = new Error(err && err.name === 'AbortError'
+      ? 'サーバーの応答がありません（時間切れ）。電波の良い場所でもう一度お試しください。'
+      : 'サーバーに接続できませんでした。通信状態を確認してください。');
+    e.code = 'NETWORK';
+    throw e;
   }).finally(function () {
     clearTimeout(timer);
   });
