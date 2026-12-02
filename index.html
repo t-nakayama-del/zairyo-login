@@ -10,6 +10,11 @@
 <!-- ホーム画面に追加したときの名前。画面表示中は CONFIG.APP_TITLE で上書きされるが、追加時に読まれることがあるので同じ名前にしておく -->
 <meta name="apple-mobile-web-app-title" content="材料出庫">
 <title>材料出庫 使い切り</title>
+<!-- アイコン（元画像：zairyo-login_icon.jpeg の中央を切り出して縮小したもの）
+     apple-touch-icon＝iPhoneのホーム画面、192＝Androidのホーム画面、32＝ブラウザのタブ -->
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+<link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
 <!-- Google Identity Services（Googleログインのライブラリ）。読み込み完了時に window.onGoogleLibraryLoad が呼ばれる -->
 <script src="https://accounts.google.com/gsi/client" async defer></script>
 <style>
@@ -25,7 +30,7 @@
 
   /* ===== ログイン画面 ===== */
   #login-screen { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 100vh; padding: 32px; gap: 10px; text-align: center; }
-  .logo { width: 72px; height: 72px; border-radius: 20px; background: linear-gradient(135deg,#d9b76a,#c9a96e); display: flex; align-items: center; justify-content: center; font-size: 30px; font-weight: bold; color: #1a1a16; margin-bottom: 8px; }
+  .logo { width: 88px; height: 88px; border-radius: 22px; display: block; margin-bottom: 8px; box-shadow: 0 6px 20px rgba(0,0,0,0.35); }
   #login-screen h1 { font-size: 19px; margin: 0; }
   #login-screen p { font-size: 12.5px; color: #8a92a8; line-height: 1.6; margin: 0; white-space: pre-line; }
   #gsi-button { margin-top: 18px; min-height: 44px; }
@@ -126,7 +131,7 @@
 
   <!-- ログイン画面 -->
   <div id="login-screen">
-    <div class="logo" id="login-logo"></div>
+    <img class="logo" id="login-logo" src="icons/icon-192.png" alt="" width="88" height="88">
     <h1 id="login-title"></h1>
     <p id="login-desc"></p>
     <!-- Googleログインボタン（JSで描画する。クライアントIDはCONFIGの1か所だけで管理） -->
@@ -184,7 +189,7 @@
 var CONFIG = {
   APP_TITLE: '材料出庫 使い切り',                       // 画面タイトル
   APP_DESC: '出庫中の材料の確認と使い切り報告ができます\n会社のGoogleアカウントでログインしてください', // ログイン画面の説明文
-  APP_LOGO_TEXT: '材',                                 // ロゴに出す1文字
+  // ログイン画面のロゴは画像（icons/icon-192.png）。変えるときは icons フォルダの画像を差し替える
   // GASのWebアプリURL（…/exec）。デプロイし直してもURLが変わらないよう「デプロイを管理→新バージョン」で更新する
   GAS_URL: 'https://script.google.com/macros/s/AKfycbw_lDUTtmut5m5Phk1wFSsIvH21IgqUzfWXb9enqDdhLpYjN8k2P0VoqoFE5vZOu_sU/exec',
   // OAuthクライアントID（…apps.googleusercontent.com）。GAS側の AUTH_CONFIG.CLIENT_ID と同じ値にする
@@ -542,7 +547,6 @@ function restoreSession() {
 }
 
 // 画面の文言をCONFIGから反映
-document.getElementById('login-logo').textContent = CONFIG.APP_LOGO_TEXT;
 document.getElementById('login-title').textContent = CONFIG.APP_TITLE;
 document.getElementById('login-desc').textContent = CONFIG.APP_DESC;
 document.title = CONFIG.APP_TITLE;
