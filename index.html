@@ -9,7 +9,7 @@
 <meta name="theme-color" content="#0d1754">
 <!-- ホーム画面に追加したときの名前。画面表示中は CONFIG.APP_TITLE で上書きされるが、追加時に読まれることがあるので同じ名前にしておく -->
 <meta name="apple-mobile-web-app-title" content="材料出庫">
-<title>材料出庫 使い切り</title>
+<title>材料ファンタジー</title>
 <!-- アイコン（元画像：zairyo-login_icon.jpeg の中央を切り出して縮小したもの）
      apple-touch-icon＝iPhoneのホーム画面、192＝Androidのホーム画面、32＝ブラウザのタブ -->
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png?v=20261202">
@@ -17,9 +17,9 @@
 <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png?v=20261202">
 <!-- Google Identity Services（Googleログインのライブラリ）。読み込み完了時に window.onGoogleLibraryLoad が呼ばれる -->
 <script src="https://accounts.google.com/gsi/client" async defer></script>
-<!-- 文字（Zen Kaku Gothic New） -->
+<!-- 文字（Zen Kaku Gothic New：アプリ全体／DotGothic16：ログイン画面のドット文字） -->
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@400;500;700;900&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@400;500;700;900&family=DotGothic16&display=swap">
 <style>
   /* ===== テーマ：クリスタル（青いガラスの窓・金色のカーソル） ===== */
   :root {
@@ -32,6 +32,7 @@
   * { box-sizing: border-box; }
   body {
     margin: 0; font-family: "Zen Kaku Gothic New", "Noto Sans JP", system-ui, sans-serif;
+    font-weight: 700; /* 文字はすべて太字（もともと太字のものはそのまま） */
     color: #fff; min-height: 100vh; min-height: 100dvh;
     background: #050824 radial-gradient(140% 70% at 20% 0%, #2a46b8 0%, #0d1754 55%, #050824 100%) fixed;
     padding-top: env(safe-area-inset-top, 0px); padding-bottom: env(safe-area-inset-bottom, 0px);
@@ -58,82 +59,100 @@
   @keyframes nudge { 50% { transform: translate(2px, -50%); } }
   @media (prefers-reduced-motion: reduce) { .cur::before { animation: none; } }
   /* 状態の札 */
-  .pill { font-size: 10.5px; font-weight: 700; padding: 1px 8px; border-radius: 10px; white-space: nowrap; text-shadow: none; flex-shrink: 0; }
+  .pill { display: inline-block; font-size: 12px; font-weight: 700; padding: 1px 9px; border-radius: 10px; white-space: nowrap; text-shadow: none; flex-shrink: 0; }
   .pill.out { background: var(--out); color: #241500; } .pill.used { background: var(--used); color: #052012; }
   .pill.ret { background: var(--ret); color: #04192b; } .pill.sus { background: var(--sus); color: #1a0d33; }
 
   /* ===== ログイン画面 ===== */
-  #login-screen { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 100vh; min-height: 100dvh; padding: 32px 22px; gap: 10px; text-align: center; }
-  .logo { width: 104px; height: 104px; border-radius: 24px; display: block; margin-bottom: 14px; border: 2px solid #e6eeff; box-shadow: 0 0 30px rgba(120,170,255,.55), 0 8px 20px rgba(0,0,0,.5); }
-  #login-screen h1 { font-size: 24px; font-weight: 900; letter-spacing: .2em; margin: 0; background: linear-gradient(180deg, #fff, #a8c6ff); -webkit-background-clip: text; background-clip: text; color: transparent; }
-  #login-screen p { font-size: 12.5px; color: var(--sub); line-height: 1.7; margin: 0; white-space: pre-line; }
-  .login-panel { margin-top: 26px; padding: 18px 16px; width: 100%; max-width: 340px; display: flex; flex-direction: column; align-items: center; gap: 10px; }
+  /* ドット文字を前面に出したタイトル画面（DotGothic16）。背景にドットの星、タイトルの両側にクリスタル */
+  #login-screen { position: relative; overflow: hidden; display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 100vh; min-height: 100dvh; padding: 32px 22px; gap: 10px; text-align: center; font-family: "DotGothic16", "Zen Kaku Gothic New", monospace; font-weight: 400; }
+  .stars { position: absolute; inset: 0; pointer-events: none; }
+  .stars i { position: absolute; width: 4px; height: 4px; background: #fff; box-shadow: 0 0 6px #bfe0ff; animation: twinkle 2.4s steps(2) infinite; }
+  @keyframes twinkle { 50% { opacity: .15; } }
+  .logo { position: relative; width: 104px; height: 104px; border-radius: 24px; display: block; margin-bottom: 10px; border: 2px solid #e6eeff; box-shadow: 0 0 30px rgba(120,170,255,.55), 0 8px 20px rgba(0,0,0,.5); }
+  /* 画面上部に並ぶクリスタル（全部ちがう色で、少しずつずれて上下に動く） */
+  .gem-row { position: relative; display: flex; align-items: flex-end; justify-content: center; gap: 16px; margin-bottom: 18px; }
+  .gem-row span { animation: bob 1.6s steps(4) infinite; }
+  @keyframes bob { 50% { transform: translateY(-6px); } }
+  /* タイトルは折り返さない。幅の狭いスマホでは文字を少し小さくして1行に収める */
+  #login-screen h1 { margin: 0; font-family: inherit; font-weight: 400; font-size: clamp(22px, 8.2vw, 32px); white-space: nowrap; line-height: 1.2; letter-spacing: .08em; color: #fff1b8;
+    /* くっきりした段の影（ドット絵の文字のように） */
+    text-shadow: 2px 0 0 #0b1a4a, -2px 0 0 #0b1a4a, 0 2px 0 #0b1a4a, 0 -2px 0 #0b1a4a, 3px 4px 0 #2346b8, 0 0 18px rgba(255,241,184,.45); }
+  #login-subtitle { position: relative; margin: 2px 0 6px; font-size: 15px; letter-spacing: .22em; color: #9fd8ff; text-shadow: 2px 2px 0 #0b1a4a; }
+  #login-screen p { position: relative; font-size: 15px; color: #e6eeff; line-height: 1.8; margin: 0; white-space: pre-line; text-shadow: 2px 2px 0 #0b1a4a; }
+  .login-panel { position: relative; margin-top: 22px; padding: 14px 16px 18px; width: 100%; max-width: 340px; display: flex; flex-direction: column; align-items: center; gap: 10px; }
+  .login-panel .start { font-size: 16px; letter-spacing: .3em; color: #fff1b8; animation: twinkle 1.2s steps(2) infinite; }
   #gsi-button { min-height: 44px; }
-  #login-loading { font-size: 12.5px; color: var(--sub); }
-  #login-error { color: #ffb4aa; font-size: 12.5px; line-height: 1.6; white-space: pre-line; }
+  #login-loading { font-size: 15px; color: var(--sub); }
+  #login-error { color: #ffb4aa; font-size: 15px; line-height: 1.6; white-space: pre-line; }
+  @media (prefers-reduced-motion: reduce) { .stars i, .gem-row span, .login-panel .start { animation: none; } }
 
   /* ===== アプリ本体の枠 ===== */
-  /* 画面の高さぴったりに収め、上の名前の窓・各タブの見出しと下のコマンドバーは固定、一覧（.panel-scroll）だけをスクロールさせる */
+  /* 画面の高さぴったりに収め、上の名前の窓・一覧の見出し・右のメニューは固定、一覧（.panel-scroll）だけをスクロールさせる */
   #app-shell { display: flex; flex-direction: column;
     height: calc(100vh - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
     height: calc(100dvh - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)); }
-  #app-header { margin: 12px 12px 0; padding: 10px 12px; display: flex; align-items: center; gap: 10px; flex-shrink: 0; }
+  #app-header { margin: 12px 12px 0; padding: 8px 12px; display: flex; align-items: center; gap: 10px; flex-shrink: 0; }
   #app-header .who { display: flex; align-items: center; gap: 10px; min-width: 0; }
-  #app-avatar { width: 40px; height: 40px; border-radius: 50%; border: 2px solid #e8efff; background: radial-gradient(circle at 35% 30%, #9cc2ff, #2c4bb5); display: grid; place-items: center; font-size: 15px; font-weight: 900; flex-shrink: 0; }
-  #app-name { font-size: 15.5px; font-weight: 700; }
-  #app-role { font-size: 11px; color: var(--sub); }
-  #logout-link { margin-left: auto; font-size: 12px; color: var(--sub); cursor: pointer; background: none; border: none; padding: 6px; }
-  #app-main { flex: 1; min-height: 0; overflow: hidden; display: flex; flex-direction: column; }
+  /* 名前の横：ドット絵のクリスタル（色はログインごとに変わる。gemSvg 参照） */
+  #app-avatar { width: 36px; height: 40px; display: grid; place-items: center; flex-shrink: 0; }
+  #app-avatar svg { display: block; shape-rendering: crispEdges; }
+  #app-name { font-size: 17px; }
+  #app-role { font-size: 12px; color: var(--sub); }
+  #logout-link { margin-left: auto; font-size: 13px; font-weight: 700; color: var(--sub); cursor: pointer; background: none; border: none; padding: 6px; }
+  /* 左に一覧、右にメニュー */
+  #app-main { flex: 1; min-height: 0; overflow: hidden; display: grid; grid-template-columns: minmax(0, 1fr) 88px; gap: 8px; margin: 10px 12px 12px; }
 
   /* 各タブ：一覧の窓（見出しは固定・中身だけスクロール） */
-  .tab-panel { flex: 1; min-height: 0; margin: 10px 12px; display: flex; flex-direction: column; overflow: hidden; }
-  .panel-head { flex-shrink: 0; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 14px 6px; }
-  .panel-head .ttl { font-size: 12.5px; letter-spacing: .12em; color: var(--cur); }
-  .panel-head .cnt { font-size: 12px; color: var(--sub); }
+  .tab-panel { grid-column: 1; grid-row: 1; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
+  .panel-head { flex-shrink: 0; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 12px 6px; }
+  .panel-head .ttl { font-size: 14px; letter-spacing: .1em; color: var(--cur); }
+  .panel-head .cnt { font-size: 13px; color: var(--sub); }
   /* contain＝一覧の端まで来ても画面全体の更新（下スワイプ）につながりにくくする */
-  .panel-scroll { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior-y: contain; -webkit-overflow-scrolling: touch; padding: 0 8px 12px; }
+  .panel-scroll { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior-y: contain; -webkit-overflow-scrolling: touch; padding: 0 6px 12px; }
 
-  /* 下のコマンドバー（出庫中・ログ・最新・終了） */
-  #cmd-bar { flex-shrink: 0; display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin: 0 12px 12px; padding: 6px; }
-  #cmd-bar button { background: none; border: 0; color: #fff; text-align: center; padding: 9px 0 7px; border-radius: 9px; font-size: 12px; font-weight: 700; cursor: pointer; text-shadow: inherit; }
-  #cmd-bar button i { display: block; font-style: normal; font-size: 17px; line-height: 1; margin-bottom: 3px; }
+  /* 右のメニュー（出庫中・ログ・最新／終了） */
+  #cmd-bar { grid-column: 2; grid-row: 1; align-self: start; display: flex; flex-direction: column; gap: 4px; padding: 8px 6px; }
+  #cmd-bar button { position: relative; background: none; border: 0; color: #fff; text-align: left; padding: 11px 4px 11px 22px; border-radius: 8px; font-size: 15px; font-weight: 700; cursor: pointer; text-shadow: inherit; min-height: 44px; }
   #cmd-bar button.active { background: rgba(255,241,184,.18); box-shadow: inset 0 0 0 1px rgba(255,241,184,.7); color: var(--cur); }
+  #cmd-bar button.active::before { content: ""; position: absolute; left: 6px; top: 50%; transform: translateY(-50%); border-left: 10px solid var(--cur); border-top: 6.5px solid transparent; border-bottom: 6.5px solid transparent; filter: drop-shadow(0 0 6px var(--cur)); }
+  #cmd-bar .sep { border-top: 1px solid rgba(220,232,255,.35); margin: 4px 2px; }
   #cmd-bar button:disabled { opacity: .45; }
   #cmd-bar button:focus-visible { outline: 2px solid var(--cur); outline-offset: 1px; }
 
-  /* ===== 材料：出庫中 ===== */
-  .group-title { font-size: 11px; color: var(--grp); letter-spacing: .1em; padding: 10px 6px 3px; }
-  .item-row { position: relative; padding: 9px 8px 9px 26px; border-radius: 8px; cursor: pointer; }
+  /* ===== 材料：出庫中（案A：材料名17px・補足14px・手配番号は金の太字） ===== */
+  .group-title { font-size: 14px; color: #f6d98a; letter-spacing: .04em; padding: 10px 6px 2px; }
+  .item-row { position: relative; padding: 8px 6px 8px 24px; border-radius: 8px; cursor: pointer; }
   .item-row.cur { background: linear-gradient(90deg, rgba(255,241,184,.22), rgba(255,241,184,0)); box-shadow: inset 2px 0 0 var(--cur); }
-  .item-row.cur::before { top: 19px; }
-  .item-row .t { display: flex; justify-content: space-between; align-items: center; gap: 6px; font-size: 14.5px; font-weight: 700; }
-  .item-row .s { font-size: 11.5px; color: var(--sub); margin-top: 1px; }
-  .consume-btn { width: 100%; margin-top: 10px; padding: 12px; background: linear-gradient(180deg, #2f8f62, #17583b); border: 1.5px solid #bff0d4; border-radius: 9px; color: #fff; font-weight: 700; font-size: 14px; cursor: pointer; text-shadow: 1px 1px 0 rgba(0,30,10,.6); }
-  .empty-note, .loading-note { font-size: 12.5px; color: var(--sub); text-align: center; padding: 30px 10px; }
+  .item-row.cur::before { left: 7px; top: 20px; }
+  .item-row .t { font-size: 17px; line-height: 1.35; }
+  .item-row .pill { margin-top: 3px; }
+  .item-row .s { font-size: 14px; color: #eef3ff; margin-top: 2px; }
+  .consume-btn { width: 100%; margin-top: 8px; padding: 12px 4px; background: linear-gradient(180deg, #2f8f62, #17583b); border: 1.5px solid #bff0d4; border-radius: 9px; color: #fff; font-weight: 700; font-size: 16px; cursor: pointer; text-shadow: 1px 1px 0 rgba(0,30,10,.6); }
+  .empty-note, .loading-note { font-size: 14px; color: var(--sub); text-align: center; padding: 30px 10px; }
 
   /* ===== 材料：持ち出しログ ===== */
-  #year-select { padding: 4px 8px; background: rgba(5,12,50,.6); border: 1px solid rgba(220,232,255,.6); border-radius: 6px; color: #fff; font-size: 12.5px; font-weight: 700; font-family: inherit; }
+  #year-select { padding: 4px 6px; background: rgba(5,12,50,.6); border: 1px solid rgba(220,232,255,.6); border-radius: 6px; color: #fff; font-size: 14px; font-weight: 700; font-family: inherit; }
   #log-list { font-variant-numeric: tabular-nums; }
-  .lg-month { font-size: 11px; color: var(--grp); letter-spacing: .1em; padding: 10px 6px 3px; }
+  .lg-month { font-size: 14px; color: #f6d98a; letter-spacing: .04em; padding: 10px 6px 2px; }
   .lg-list { display: flex; flex-direction: column; gap: 2px; }
-  .lg-item { position: relative; border-radius: 8px; padding: 9px 8px 9px 26px; cursor: pointer; }
+  .lg-item { position: relative; border-radius: 8px; padding: 8px 6px 8px 24px; cursor: pointer; }
   .lg-item:focus-visible { outline: 2px solid var(--cur); outline-offset: 1px; }
   .lg-item.open { background: linear-gradient(90deg, rgba(255,241,184,.22), rgba(255,241,184,0)); box-shadow: inset 2px 0 0 var(--cur); }
-  .lg-item.open::before { content: ""; position: absolute; left: 8px; top: 19px; transform: translateY(-50%); border-left: 10px solid var(--cur); border-top: 6.5px solid transparent; border-bottom: 6.5px solid transparent; filter: drop-shadow(0 0 6px var(--cur)); }
-  .lg-row { display: flex; justify-content: space-between; align-items: center; gap: 6px; }
-  .lg-mat { font-size: 14.5px; font-weight: 700; }
-  .lg-mat small { font-weight: 400; color: var(--sub); font-size: 11px; margin-left: 4px; }
-  .lg-flow { font-size: 11.5px; color: var(--sub); margin-top: 1px; }
+  .lg-item.open::before { content: ""; position: absolute; left: 7px; top: 20px; transform: translateY(-50%); border-left: 10px solid var(--cur); border-top: 6.5px solid transparent; border-bottom: 6.5px solid transparent; filter: drop-shadow(0 0 6px var(--cur)); }
+  .lg-mat { font-size: 17px; line-height: 1.35; }
+  .lg-item .pill { margin-top: 3px; }
+  .lg-flow { font-size: 14px; color: #eef3ff; margin-top: 2px; }
   .lg-acc { display: none; margin-top: 6px; }
   .lg-item.open .lg-acc { display: block; }
-  .lg-kv { display: grid; grid-template-columns: 4.6em 1fr; gap: 3px 10px; font-size: 12.5px; margin: 0; }
+  .lg-kv { display: grid; grid-template-columns: 4.4em 1fr; gap: 3px 8px; font-size: 14px; margin: 0; }
   .lg-kv dt { color: var(--sub); }
   .lg-kv dd { margin: 0; }
-  .lg-sec { font-size: 11px; color: var(--cur); letter-spacing: .08em; margin: 8px 0 4px; }
+  .lg-sec { font-size: 13px; color: var(--cur); letter-spacing: .06em; margin: 8px 0 4px; }
   .lg-box { display: flex; flex-direction: column; gap: 4px; }
-  .lg-line { display: flex; justify-content: space-between; align-items: baseline; font-size: 12.5px; border-radius: 6px; padding: 5px 9px; background: rgba(5,12,50,.35); }
-  .lg-line b { font-size: 13px; }
-  .lg-line small { color: var(--sub); font-size: 11px; display: block; }
+  .lg-line { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 0 8px; font-size: 14px; border-radius: 6px; padding: 5px 9px; background: rgba(5,12,50,.35); }
+  .lg-line b { font-size: 14.5px; }
+  .lg-line small { color: var(--sub); font-size: 12.5px; display: block; }
   .lg-line.ret b { color: var(--ret); } .lg-line.sus b { color: var(--sus); }
 
   /* ===== 使い切り確認：画面中央・透けない窓 ===== */
@@ -145,7 +164,7 @@
     box-shadow: 0 0 0 1px #0a1240, inset 0 1px 0 rgba(255,255,255,.55), 0 16px 40px rgba(0,0,0,.6); text-shadow: 1px 1px 0 rgba(5,10,40,.8);
   }
   #confirm-card .ttl { font-size: 17px; font-weight: 900; }
-  #confirm-line { font-size: 12.5px; line-height: 1.6; color: var(--sub); margin: 8px 0 14px; }
+  #confirm-line { font-size: 14px; line-height: 1.6; color: var(--sub); margin: 8px 0 14px; }
   #confirm-card .btns { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
   #confirm-card button { position: relative; font-size: 15px; padding: 12px 0 12px 18px; border-radius: 10px; cursor: pointer; font-weight: 700; color: #fff; border: 1px solid rgba(220,232,255,.5); background: rgba(5,12,50,.35); text-shadow: inherit; }
   #confirm-ok { background: rgba(255,241,184,.2) !important; border-color: var(--cur) !important; }
@@ -157,11 +176,11 @@
   #relogin-card { width: 100%; max-width: 400px; padding: 20px 16px; text-align: center;
     background: linear-gradient(180deg, #3f63cf 0%, #1c3192 55%, #111f68 100%); border: 2px solid #e6eeff; border-radius: 14px; box-shadow: 0 16px 40px rgba(0,0,0,.6); }
   #relogin-card .ttl { font-size: 16px; font-weight: 900; margin-bottom: 8px; }
-  #relogin-card p { font-size: 12.5px; color: var(--sub); line-height: 1.6; margin: 0 0 14px; }
+  #relogin-card p { font-size: 14px; color: var(--sub); line-height: 1.6; margin: 0 0 14px; }
   #gsi-button-relogin { display: flex; justify-content: center; min-height: 44px; }
 
-  /* ===== 知らせ（下のコマンドバーの上に出す） ===== */
-  #toast { position: fixed; left: 22px; right: 22px; bottom: calc(96px + env(safe-area-inset-bottom, 0px)); max-width: 436px; margin: 0 auto; padding: 12px 14px; text-align: center; font-size: 14px; font-weight: 700; z-index: 70;
+  /* ===== 知らせ（画面の下に出す） ===== */
+  #toast { position: fixed; left: 22px; right: 22px; bottom: calc(22px + env(safe-area-inset-bottom, 0px)); max-width: 436px; margin: 0 auto; padding: 12px 14px; text-align: center; font-size: 14px; font-weight: 700; z-index: 70;
     background: linear-gradient(180deg, #2f8f62, #17583b); border: 1.5px solid #bff0d4; border-radius: 12px; color: #fff; box-shadow: 0 10px 24px rgba(0,0,0,.5); }
   #toast.error { background: linear-gradient(180deg, #a03a3a, #5e1f22); border-color: #ffc7c0; }
 </style>
@@ -172,10 +191,14 @@
 
   <!-- ログイン画面 -->
   <div id="login-screen">
+    <div class="stars" id="login-stars" aria-hidden="true"></div>
+    <div class="gem-row" id="login-gems" aria-hidden="true"></div>
     <img class="logo" id="login-logo" src="icons/icon-192.png?v=20261202" alt="" width="88" height="88">
     <h1 id="login-title"></h1>
+    <div id="login-subtitle"></div>
     <p id="login-desc"></p>
     <div class="win login-panel">
+      <div class="start" aria-hidden="true">▶ START</div>
       <!-- Googleログインボタン（JSで描画する。クライアントIDはCONFIGの1か所だけで管理） -->
       <div id="gsi-button"></div>
       <div id="login-loading" hidden>読み込み中…</div>
@@ -230,8 +253,9 @@
  * 設定：アプリごとに書き換えるのはここだけ
  * ========================================================== */
 var CONFIG = {
-  APP_TITLE: '材料出庫 使い切り',                       // 画面タイトル
-  APP_DESC: '出庫中の材料の確認と使い切り報告ができます\n会社のGoogleアカウントでログインしてください', // ログイン画面の説明文
+  APP_TITLE: '材料ファンタジー',                         // 画面タイトル（ログイン画面の大きな文字・ブラウザのタブ）
+  APP_SUBTITLE: '〜ZAIRYO FANTASY〜',                     // ログイン画面のタイトルの下の文字
+  APP_DESC: '出庫中の材料の確認と使い切りが出来ます。\n会社のGoogleアカウントでログインしてください。', // ログイン画面の説明文
   // ログイン画面のロゴは画像（icons/icon-192.png）。変えるときは icons フォルダの画像を差し替え、
   // index.html の「?v=日付」（4か所）も新しい日付に変える（スマホやブラウザが古い画像を使い続けないように）
   // GASのWebアプリURL（…/exec）。デプロイし直してもURLが変わらないよう「デプロイを管理→新バージョン」で更新する
@@ -265,6 +289,54 @@ var Zairyo = {
   loading: false     // 画面更新直後で、データがまだ届いていない
 };
 
+/* ---------- 名前の横のドット絵のクリスタル（ログインするたびに色が変わる） ----------
+ *  ・ログインしたときに7色からランダムに選ぶ（前回ログインしたときと同じ色は避ける）
+ *  ・画面を更新しただけでは変わらない（選んだ色は sessionStorage に置く。タブを閉じれば消える）
+ *  ・前回の色は localStorage に置く（同じ色が続かないようにするためだけの控え）
+ */
+var GEM_ART = ['.....11.....', '....1621....', '...122341...', '..12223441..', '.1222334451.', '122233344551', '122233344551',
+               '123333444551', '133334445551', '.1334445551.', '..13445551..', '...134551...', '....1451....', '.....11.....'];
+var GEM_COLORS = [ // [明るい→暗い の4段階, 輪郭]
+  { name: 'サファイア', c: ['#e8f4ff', '#9fd8ff', '#4a8cf0', '#2346b8'], o: '#0b1a4a' },
+  { name: 'ルビー',     c: ['#ffe6ea', '#ff9aa8', '#e8395a', '#9c1233'], o: '#3a0612' },
+  { name: 'エメラルド', c: ['#e6fff0', '#93f0b8', '#2fbf6e', '#127a44'], o: '#062a17' },
+  { name: 'アメジスト', c: ['#f3e9ff', '#cfa8ff', '#9457e8', '#5a24a8'], o: '#1f0a3d' },
+  { name: 'トパーズ',   c: ['#fff8e0', '#ffe08a', '#f2b233', '#b87a0e'], o: '#3d2604' },
+  { name: 'ローズ',     c: ['#ffeef8', '#ffb3dc', '#ee63ad', '#a8287a'], o: '#3a0a29' },
+  { name: 'アクア',     c: ['#e8fffd', '#9ff3ec', '#2fcfc4', '#118a84'], o: '#05302d' }
+];
+var GEM_KEY = 'zairyo_gem', GEM_LAST_KEY = 'zairyo_gem_last';
+
+// ログインしたときに呼ぶ：前回と違う色を選んで控える
+function pickNewGem() {
+  var last = -1;
+  try { last = Number(localStorage.getItem(GEM_LAST_KEY)); } catch (e) {}
+  var n;
+  do { n = Math.floor(Math.random() * GEM_COLORS.length); } while (n === last && GEM_COLORS.length > 1);
+  try { sessionStorage.setItem(GEM_KEY, String(n)); } catch (e) {}
+  try { localStorage.setItem(GEM_LAST_KEY, String(n)); } catch (e) {}
+  return n;
+}
+
+// 今の色（画面を更新したときは、ログインしたときに選んだ色をそのまま使う）
+function currentGem() {
+  var n = NaN;
+  try { n = Number(sessionStorage.getItem(GEM_KEY)); } catch (e) {}
+  return (n >= 0 && n < GEM_COLORS.length) ? n : pickNewGem();
+}
+
+// クリスタルのSVG（1マス＝1ピクセルで描き、拡大してもぼやけないようにする）
+function gemSvg(index, height) {
+  var g = GEM_COLORS[index], pal = { 1: g.o, 2: g.c[0], 3: g.c[1], 4: g.c[2], 5: g.c[3], 6: '#ffffff' }, r = '';
+  GEM_ART.forEach(function (line, y) {
+    line.split('').forEach(function (ch, x) {
+      if (pal[ch]) r += '<rect x="' + x + '" y="' + y + '" width="1" height="1" fill="' + pal[ch] + '"/>';
+    });
+  });
+  return '<svg width="' + Math.round(height * 12 / 14) + '" height="' + height + '" viewBox="0 0 12 14" role="img" aria-label="' + g.name + 'のクリスタル"'
+       + ' style="filter: drop-shadow(0 0 6px ' + g.c[1] + ')">' + r + '</svg>';
+}
+
 /* ---------- 画面を更新しても、開いていたタブと選んでいた年を保つ ----------
  *  ログインと同じく sessionStorage に置く（タブを閉じれば消える）。ログアウト時に消す。
  */
@@ -297,12 +369,13 @@ function onAppReady(data) {
     +   '<div class="panel-head"><div class="ttl">持ち出しログ</div><select id="year-select" onchange="pickYear(this.value)"></select></div>'
     +   '<div class="panel-scroll" id="log-list"></div>'
     + '</div>'
-    // 下のコマンドバー（親指で押しやすい位置）
+    // 右のメニュー（縦に並べる。「終了」だけ線で区切る）
     + '<nav id="cmd-bar" class="win">'
-    +   '<button type="button" id="tab-btn-current" class="active" onclick="showTab(\'current\')"><i>◆</i>出庫中</button>'
-    +   '<button type="button" id="tab-btn-log" onclick="showTab(\'log\')"><i>✦</i>ログ</button>'
-    +   '<button type="button" id="reload-btn" onclick="reloadData()"><i>↻</i>最新</button>'
-    +   '<button type="button" onclick="doLogout()"><i>⏻</i>終了</button>'
+    +   '<button type="button" id="tab-btn-current" class="active" onclick="showTab(\'current\')">出庫中</button>'
+    +   '<button type="button" id="tab-btn-log" onclick="showTab(\'log\')">ログ</button>'
+    +   '<button type="button" id="reload-btn" onclick="reloadData()">最新</button>'
+    +   '<div class="sep"></div>'
+    +   '<button type="button" onclick="doLogout()">終了</button>'
     + '</nav>';
   Zairyo.ready = true;
 
@@ -396,8 +469,10 @@ function renderCurrentTab() {
     rows.forEach(function (it) {
       var revealed = Zairyo.revealedId === it.id;
       html += '<div class="item-row' + (revealed ? ' cur' : '') + '" data-id="' + escapeHtml(it.id) + '">'
-            +   '<div class="t"><span>' + escapeHtml(outItemTitle(it)) + '</span><span class="pill out">出庫中</span></div>'
-            +   '<div class="s num">' + escapeHtml(outItemSub(it)) + '</div>'
+            // 一覧の幅が狭いので、材料名・状態の札・補足（長さ×本数／ロット）を縦に積む
+            +   '<div class="t">' + escapeHtml(outItemTitle(it)) + '</div>'
+            +   '<span class="pill out">出庫中</span>'
+            +   '<div class="s num">' + outItemSub(it).split(' ／ ').map(escapeHtml).join('<br>') + '</div>'
             +   (revealed
                   ? '<button type="button" class="consume-btn" data-id="' + escapeHtml(it.id) + '">この材料を使い切る</button>'
                   : '')
@@ -537,8 +612,8 @@ function logItemHtml(l) {
   var qty = l.isOffcut
     ? '端材 ' + escapeHtml(l.length) + 'mm'
     : escapeHtml(l.length) + 'mm' + (l.count ? ' × ' + l.count + '本' : '');
-  // 2行目：「11/05 出庫 2200mm × 40本 → 11/27（定尺15本＋端材1本）」。状態そのものは右上の札で示す
-  var flow = escapeHtml(shortDate(l.outDate)) + ' 出庫 ' + qty;
+  // 補足：「手配 5.20-22 ／ 11/05 出庫 2200mm × 40本 → 11/27（定尺15本＋端材1本）」。状態そのものは札で示す
+  var flow = job + ' ／ ' + escapeHtml(shortDate(l.outDate)) + ' 出庫 ' + qty;
   if (l.statusDate) flow += ' → ' + escapeHtml(shortDate(l.statusDate));
 
   var returned = l.returned || [];
@@ -569,7 +644,7 @@ function logItemHtml(l) {
   }
 
   return '<div class="lg-item' + (open ? ' open' : '') + '" role="button" tabindex="0" data-key="' + escapeHtml(l.key) + '" aria-expanded="' + open + '">'
-       +   '<div class="lg-row"><div class="lg-mat">' + title + '<small>' + job + '</small></div><span class="pill ' + l.status + '">' + LOG_STATUS[l.status] + '</span></div>'
+       +   '<div class="lg-mat">' + title + '</div><span class="pill ' + l.status + '">' + LOG_STATUS[l.status] + '</span>'
        +   '<div class="lg-flow">' + flow + '</div>'
        +   '<div class="lg-acc">' + acc + '</div>'
        + '</div>';
@@ -636,8 +711,24 @@ function restoreSession() {
 
 // 画面の文言をCONFIGから反映
 document.getElementById('login-title').textContent = CONFIG.APP_TITLE;
+document.getElementById('login-subtitle').textContent = CONFIG.APP_SUBTITLE;
 document.getElementById('login-desc').textContent = CONFIG.APP_DESC;
 document.title = CONFIG.APP_TITLE;
+
+// ログイン画面の飾り：画面上部のクリスタル5個（7色から毎回ちがう組み合わせ）と、ドットの星
+(function () {
+  var order = GEM_COLORS.map(function (_, i) { return i; }).sort(function () { return Math.random() - 0.5; });
+  var sizes = [22, 28, 34, 28, 22]; // 真ん中を大きく
+  document.getElementById('login-gems').innerHTML = sizes.map(function (h, i) {
+    return '<span style="animation-delay:' + (i * 0.3).toFixed(1) + 's">' + gemSvg(order[i], h) + '</span>';
+  }).join('');
+  var stars = '';
+  for (var i = 0; i < 26; i++) {
+    stars += '<i style="left:' + (Math.random() * 100).toFixed(1) + '%;top:' + (Math.random() * 100).toFixed(1) + '%;animation-delay:' + (Math.random() * 2.4).toFixed(2) + 's;'
+           + (i % 3 === 0 ? 'width:6px;height:6px;' : '') + '"></i>';
+  }
+  document.getElementById('login-stars').innerHTML = stars;
+})();
 
 /* ---------- Googleログインの初期化 ---------- */
 // 画面更新の場合：保存済みのログインが有効なら、ログイン操作なしでそのまま始める
@@ -720,6 +811,7 @@ function handleCredential(res) {
 
   if (!Auth.started) {
     Auth.started = true;
+    pickNewGem(); // ログインしたので、名前の横のクリスタルの色を新しく選ぶ（トークンの取り直しでは変えない）
     startApp();
   }
 }
@@ -761,7 +853,7 @@ function showAppShell(user) {
   document.getElementById('login-screen').hidden = true;
   document.getElementById('app-shell').hidden = false;
   document.getElementById('app-name').textContent = (user.name || '') + 'さん';
-  document.getElementById('app-avatar').textContent = (user.name || '?').charAt(0);
+  document.getElementById('app-avatar').innerHTML = gemSvg(currentGem(), 34); // 中身は固定のSVG（データは入らない）
   document.getElementById('app-role').textContent = user.role || '';
 }
 
@@ -785,6 +877,7 @@ function doLogout() {
   Auth.token = null; Auth.expMs = 0; Auth.user = null; Auth.started = false;
   clearSession();
   clearView();
+  try { sessionStorage.removeItem(GEM_KEY); } catch (e) {} // 次にログインしたときは新しい色にする
   try { google.accounts.id.disableAutoSelect(); } catch (e) {} // 次回は自動ログインしない
   // 画面の中身を消してから戻る（前の人のデータが残らないように）
   resetAppView();
