@@ -38,6 +38,8 @@
     padding-top: env(safe-area-inset-top, 0px); padding-bottom: env(safe-area-inset-bottom, 0px);
   }
   .screen { max-width: 480px; margin: 0 auto; display: flex; flex-direction: column; position: relative; }
+  /* ログイン後の画面は、タブレットでは横いっぱいに広げる（ログイン画面はスマホと同じ幅のまま） */
+  .screen.wide { max-width: 1280px; }
   [hidden] { display: none !important; }
   button { font-family: inherit; }
   .num { font-variant-numeric: tabular-nums; }
@@ -178,6 +180,46 @@
   #relogin-card .ttl { font-size: 16px; font-weight: 900; margin-bottom: 8px; }
   #relogin-card p { font-size: 14px; color: var(--sub); line-height: 1.6; margin: 0 0 14px; }
   #gsi-button-relogin { display: flex; justify-content: center; min-height: 44px; }
+
+  /* ===== タブレット（画面の幅が700px以上）：ログイン後の画面を広げ、一覧をカードの段組みにする ===== */
+  @media (min-width: 700px) {
+    #app-header { margin: 16px 18px 0; padding: 10px 16px; }
+    #app-avatar { width: 44px; height: 48px; }
+    #app-avatar svg { width: 36px; height: 42px; }
+    #app-name { font-size: 20px; }
+    #logout-link { font-size: 15px; }
+    #app-main { grid-template-columns: minmax(0, 1fr) 150px; gap: 14px; margin: 14px 18px 18px; }
+    .panel-head { padding: 14px 18px 8px; }
+    .panel-head .ttl { font-size: 16px; }
+    .panel-head .cnt, #year-select { font-size: 15px; }
+    .panel-scroll { padding: 0 14px 18px; }
+    /* 右のメニュー：幅と文字を大きく */
+    #cmd-bar { padding: 10px 8px; gap: 6px; }
+    #cmd-bar button { font-size: 18px; padding: 14px 8px 14px 28px; min-height: 52px; }
+    #cmd-bar button.active::before { left: 9px; }
+    /* 出庫中：手配番号の見出しは横いっぱい、材料はカードにして2〜3列に並べる */
+    #out-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 8px 12px; align-content: start; }
+    #out-list .group-title, #out-list .empty-note, #out-list .loading-note { grid-column: 1 / -1; }
+    .group-title { font-size: 16px; padding: 12px 4px 0; }
+    .item-row { background: rgba(5,12,50,.28); border: 1px solid rgba(220,232,255,.22); padding: 12px 12px 12px 28px; }
+    .item-row .t { font-size: 19px; }
+    .item-row .s { font-size: 15.5px; }
+    .item-row .pill, .lg-item .pill { font-size: 13px; }
+    .consume-btn { font-size: 17px; padding: 14px 4px; }
+    /* 持ち出しログ：月の見出しは横いっぱい、記録はカードにして2〜3列に並べる */
+    .lg-month { font-size: 16px; padding: 12px 4px 4px; }
+    .lg-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 8px 12px; align-items: start; }
+    .lg-item { background: rgba(5,12,50,.28); border: 1px solid rgba(220,232,255,.22); padding: 12px 12px 12px 28px; }
+    .lg-mat { font-size: 19px; }
+    .lg-flow, .lg-kv, .lg-line { font-size: 15.5px; }
+    .empty-note, .loading-note { font-size: 16px; }
+    /* 確認の窓・知らせも少し大きく */
+    #confirm-card { max-width: 480px; padding: 26px 22px 20px; }
+    #confirm-card .ttl { font-size: 21px; }
+    #confirm-line { font-size: 16px; }
+    #confirm-card button { font-size: 18px; padding: 15px 0 15px 18px; }
+    #toast { max-width: 520px; font-size: 16px; }
+  }
 
   /* ===== 知らせ（画面の下に出す） ===== */
   #toast { position: fixed; left: 22px; right: 22px; bottom: calc(22px + env(safe-area-inset-bottom, 0px)); max-width: 436px; margin: 0 auto; padding: 12px 14px; text-align: center; font-size: 14px; font-weight: 700; z-index: 70;
@@ -852,6 +894,7 @@ function showAppShell(user) {
   document.getElementById('login-loading').hidden = true;
   document.getElementById('login-screen').hidden = true;
   document.getElementById('app-shell').hidden = false;
+  document.querySelector('.screen').classList.add('wide'); // タブレットでは横いっぱいに広げる
   document.getElementById('app-name').textContent = (user.name || '') + 'さん';
   document.getElementById('app-avatar').innerHTML = gemSvg(currentGem(), 34); // 中身は固定のSVG（データは入らない）
   document.getElementById('app-role').textContent = user.role || '';
@@ -869,6 +912,7 @@ function resetAppView() {
   Zairyo.loading = false;
   document.getElementById('confirm-overlay').hidden = true;
   document.getElementById('app-shell').hidden = true;
+  document.querySelector('.screen').classList.remove('wide'); // ログイン画面はスマホと同じ幅に戻す
   document.getElementById('login-screen').hidden = false;
 }
 
