@@ -1,0 +1,18 @@
+# 材料入出庫システム：clasp push で送らないファイル
+# （GAS側に入っているのは Main / Acceptance / appsscript.json / 画面の .html だけ）
+
+# バックアップ・古いコピー
+backups/**
+**/*.bak
+**/*.bak2
+Main.js
+Acceptance.js
+
+# このGASプロジェクトに入っていないもの
+Zairyou.gs
+ConsumeApp.gs
+consume_app/**
+
+# clasp の設定ファイル
+.clasp.json
+.claspignore

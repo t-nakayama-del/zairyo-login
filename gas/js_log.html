@@ -123,17 +123,21 @@ function applyOutOnlyFilter() {
   let displayData = _logData;
 
   if (cb && cb.checked && _logData.length > 0) {
-    // 返却済みID（返却日時が記録されている行のID）
-    const returnedIds = new Set(
-      _logData
-        .filter(row => String(row[12] || "").trim() !== "")
-        .map(row => String(row[0]))
-    );
-    // 出庫行かつ未返却のみ
+    // IDごとに「一番新しい記録」を調べ、それが返却されていない出庫の行のものだけを出す
+    // （Main.gs の buildLatestPendingCheckoutById_ と同じ考え方）。
+    // ★以前は「一度でも返却記録があるID」をまるごと除外していたため、端材のように
+    //   同じIDのまま 出庫→返却→再出庫 を繰り返す材料が、再出庫中でも出てこなかった。
+    // ※_logData は getCheckoutLogs() が新しい順（シートの下の行が先）で返すので、
+    //   IDごとに最初に出てくる行がそのIDの最新の記録になる。
+    const latestRowById = new Map();
+    _logData.forEach(row => {
+      const id = String(row[0] || "").trim();
+      if (id && !latestRowById.has(id)) latestRowById.set(id, row);
+    });
     displayData = _logData.filter(row =>
-      String(row[11] || "").trim() !== "" &&
-      String(row[12] || "").trim() === "" &&
-      !returnedIds.has(String(row[0]))
+      latestRowById.get(String(row[0] || "").trim()) === row &&
+      String(row[11] || "").trim() !== "" &&  // L列: 出庫日時あり（出庫の行）
+      String(row[12] || "").trim() === ""     // M列: 返却日時なし（返却・使い切りされていない）
     );
   }
 

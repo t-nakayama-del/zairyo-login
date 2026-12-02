@@ -7,7 +7,9 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="theme-color" content="#14161f">
-<title>社内アプリ（ログイン雛形）</title>
+<!-- ホーム画面に追加したときの名前。画面表示中は CONFIG.APP_TITLE で上書きされるが、追加時に読まれることがあるので同じ名前にしておく -->
+<meta name="apple-mobile-web-app-title" content="材料出庫">
+<title>材料出庫 使い切り</title>
 <!-- Google Identity Services（Googleログインのライブラリ）。読み込み完了時に window.onGoogleLibraryLoad が呼ばれる -->
 <script src="https://accounts.google.com/gsi/client" async defer></script>
 <style>
@@ -62,10 +64,39 @@
   #log-year-row { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
   #log-year-row .ttl { font-size: 13px; font-weight: bold; }
   #year-select { padding: 7px 10px; background: #1f222e; border: 1px solid rgba(201,169,110,0.45); border-radius: 6px; color: #e8e4d8; font-size: 13px; font-weight: bold; font-family: inherit; }
-  .log-row { padding: 10px 12px; background: rgba(255,255,255,0.03); border: 1px solid rgba(201,169,110,0.15); border-radius: 8px; margin-bottom: 8px; }
-  .log-row .spec { font-size: 13px; font-weight: bold; line-height: 1.5; }
-  .log-row .job { font-size: 11px; color: #9aa0b4; margin-top: 2px; }
-  .log-row .dates { font-size: 11.5px; margin-top: 4px; color: #aab0c0; }
+  /* タイムライン（月ごと）。点の色＝状態：出庫中・使い切り・返却・中断保管 */
+  #log-list { --out: #e0a84a; --ret: #6fa8d6; --used: #6cc496; --sus: #b195e0; font-variant-numeric: tabular-nums; }
+  .lg-month { font-size: 11.5px; font-weight: bold; color: #c9a96e; letter-spacing: 0.06em; margin: 12px 0 4px; }
+  .lg-month:first-child { margin-top: 0; }
+  .lg-list { position: relative; display: flex; flex-direction: column; gap: 4px; padding-left: 18px; }
+  .lg-list::before { content: ""; position: absolute; left: 5px; top: 10px; bottom: 10px; width: 2px; background: #2a2e3c; }
+  .lg-item { position: relative; border: 1px solid transparent; border-radius: 8px; padding: 8px 10px; margin-left: -8px; cursor: pointer; }
+  .lg-item:focus-visible { outline: 2px solid #c9a96e; outline-offset: 1px; }
+  .lg-item.open { background: #1b1e29; border-color: rgba(201,169,110,0.2); }
+  .lg-dot { position: absolute; left: -10px; top: 13px; width: 12px; height: 12px; border-radius: 50%; border: 2px solid #14161f; }
+  .lg-dot.out { background: var(--out); } .lg-dot.ret { background: var(--ret); } .lg-dot.used { background: var(--used); } .lg-dot.sus { background: var(--sus); }
+  .lg-row { display: flex; justify-content: space-between; align-items: flex-start; gap: 6px; }
+  .lg-mat { font-size: 14px; font-weight: bold; }
+  .lg-mat small { font-weight: normal; color: #8a92a8; font-size: 11.5px; margin-left: 4px; }
+  .lg-chev { color: #4d5366; font-size: 11px; transition: transform .15s; margin-top: 3px; }
+  .lg-item.open .lg-chev { transform: rotate(90deg); color: #c9a96e; }
+  .lg-flow { display: flex; align-items: center; gap: 6px; font-size: 12px; margin-top: 3px; flex-wrap: wrap; }
+  .lg-flow .arrow { color: #4d5366; }
+  .lg-flow .sub { color: #8a92a8; font-size: 11px; }
+  .lg-st { font-weight: bold; }
+  .lg-st.out { color: var(--out); } .lg-st.ret { color: var(--ret); } .lg-st.used { color: var(--used); } .lg-st.sus { color: var(--sus); }
+  .lg-acc { display: none; margin-top: 8px; padding-top: 8px; border-top: 1px dashed rgba(201,169,110,0.2); }
+  .lg-item.open .lg-acc { display: block; }
+  .lg-kv { display: grid; grid-template-columns: 4.5em 1fr; gap: 4px 12px; font-size: 12px; margin: 0; }
+  .lg-kv dt { color: #8a92a8; }
+  .lg-kv dd { margin: 0; }
+  .lg-sec { font-size: 11px; font-weight: bold; color: #c9a96e; letter-spacing: 0.06em; margin: 10px 0 5px; }
+  .lg-box { display: flex; flex-direction: column; gap: 5px; }
+  .lg-line { display: flex; justify-content: space-between; align-items: baseline; font-size: 12.5px; border-radius: 6px; padding: 6px 9px; }
+  .lg-line b { font-size: 13px; }
+  .lg-line small { color: #8a92a8; font-size: 11px; display: block; }
+  .lg-line.ret { background: rgba(111,168,214,0.14); } .lg-line.ret b { color: var(--ret); }
+  .lg-line.sus { background: rgba(177,149,224,0.14); } .lg-line.sus b { color: var(--sus); }
 
   /* ===== 材料：使い切り確認モーダル ===== */
   #confirm-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.55); display: flex; align-items: center; justify-content: center; padding: 0 24px; z-index: 50; }
@@ -179,8 +210,30 @@ var Zairyo = {
   revealedId: null,  // 「使い切る」ボタンを出している行
   confirmItem: null, // 確認モーダルで対象にしている行
   selectedYear: null,
+  openLogs: {},      // 持ち出しログで開いている行（key → true）
   busy: false
 };
+
+/* ---------- 画面を更新しても、開いていたタブと選んでいた年を保つ ----------
+ *  ログインと同じく sessionStorage に置く（タブを閉じれば消える）。ログアウト時に消す。
+ */
+var VIEW_KEY = 'zairyo_view';
+
+function loadView() {
+  try { return JSON.parse(sessionStorage.getItem(VIEW_KEY) || 'null') || {}; } catch (e) { return {}; }
+}
+
+function saveView(patch) {
+  try {
+    var v = loadView();
+    for (var k in patch) v[k] = patch[k];
+    sessionStorage.setItem(VIEW_KEY, JSON.stringify(v));
+  } catch (e) {}
+}
+
+function clearView() {
+  try { sessionStorage.removeItem(VIEW_KEY); } catch (e) {}
+}
 
 function onAppReady(data) {
   document.getElementById('app-main').innerHTML =
@@ -204,8 +257,19 @@ function onAppReady(data) {
     var row = e.target.closest('.item-row');
     if (row) toggleReveal(row.getAttribute('data-id'));
   });
+  // 持ち出しログ：行のタップ（またはEnter／スペース）で詳細を開閉する
+  var logList = document.getElementById('log-list');
+  logList.addEventListener('click', function (e) {
+    var item = e.target.closest('.lg-item');
+    if (item) toggleLog(item);
+  });
+  logList.addEventListener('keydown', function (e) {
+    var item = e.target.closest('.lg-item');
+    if (item && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); toggleLog(item); }
+  });
 
   applyData(data);
+  showTab(loadView().tab === 'log' ? 'log' : 'current');
 }
 
 // GASから受け取ったデータを画面に反映する
@@ -215,7 +279,10 @@ function applyData(data) {
   Zairyo.revealedId = null;
   var years = logYears();
   if (years.indexOf(Zairyo.selectedYear) === -1) {
-    Zairyo.selectedYear = years.length ? years[0] : new Date().getFullYear();
+    var savedYear = Number(loadView().year);
+    Zairyo.selectedYear = (Zairyo.selectedYear === null && years.indexOf(savedYear) !== -1)
+      ? savedYear  // 画面更新前に選んでいた年
+      : (years.length ? years[0] : new Date().getFullYear());
   }
   renderCurrentTab();
   renderLogTab();
@@ -240,6 +307,7 @@ function showTab(tab) {
   document.getElementById('tab-btn-log').classList.toggle('active', tab === 'log');
   document.getElementById('panel-current').hidden = (tab !== 'current');
   document.getElementById('panel-log').hidden = (tab !== 'log');
+  saveView({ tab: tab });
 }
 
 /* ---------- 出庫中タブ ---------- */
@@ -345,18 +413,92 @@ function renderLogTab() {
     list.innerHTML = '<div class="empty-note">この年の持ち出しログはありません。</div>';
     return;
   }
-  list.innerHTML = filtered.map(function (l) {
-    var returnText = l.returnDate || '（まだ返却・使い切りされていません）';
-    return '<div class="log-row">'
-         +   '<div class="spec">' + escapeHtml(l.spec) + '</div>'
-         +   '<div class="job">手配番号 ' + escapeHtml(l.jobNum) + '</div>'
-         +   '<div class="dates">出庫 <b>' + escapeHtml(l.outDate || '－') + '</b>　→　返却/使い切り <b>' + escapeHtml(returnText) + '</b></div>'
-         + '</div>';
-  }).join('');
+
+  // 月ごとにまとめる（新しい順のまま）
+  var html = '', month = null;
+  filtered.forEach(function (l) {
+    var m = Number(String(l.outDate).substring(5, 7)) || 0;
+    if (m !== month) {
+      if (month !== null) html += '</div>';
+      html += '<div class="lg-month">' + (m ? m + '月' : '日付なし') + '</div><div class="lg-list">';
+      month = m;
+    }
+    html += logItemHtml(l);
+  });
+  list.innerHTML = html + '</div>';
+}
+
+function toggleLog(item) {
+  var key = item.getAttribute('data-key');
+  if (Zairyo.openLogs[key]) delete Zairyo.openLogs[key]; else Zairyo.openLogs[key] = true;
+  item.classList.toggle('open', !!Zairyo.openLogs[key]);
+  item.setAttribute('aria-expanded', Zairyo.openLogs[key] ? 'true' : 'false');
+}
+
+var LOG_STATUS = { out: '出庫中', used: '使い切り', ret: '返却', sus: '中断保管' };
+
+// 持ち出しログ1件（最終案：タイムライン＋タップで詳細を開く）
+function logItemHtml(l) {
+  var open = !!Zairyo.openLogs[l.key];
+  var title = escapeHtml(l.material) + (l.diameter ? ' φ' + escapeHtml(l.diameter) : '');
+  var job = l.jobNum ? '手配 ' + escapeHtml(l.jobNum) : 'フリー出庫';
+
+  // 一覧の行：「12/01 出庫 1000mm × 10本 → 出庫中」
+  var qty = l.isOffcut
+    ? '端材 ' + escapeHtml(l.length) + 'mm'
+    : escapeHtml(l.length) + 'mm' + (l.count ? ' × ' + l.count + '本' : '');
+  var st = (l.statusDate ? escapeHtml(shortDate(l.statusDate)) + ' ' : '') + LOG_STATUS[l.status];
+  var flow = '<span>' + escapeHtml(shortDate(l.outDate)) + ' 出庫 ' + qty + '</span>'
+           + '<span class="arrow">→</span><span class="lg-st ' + l.status + '">' + st + '</span>';
+
+  var returned = l.returned || [];
+  var showReturned = (l.status === 'ret' || l.status === 'sus') && returned.length > 0;
+  if (showReturned) {
+    var std = 0, off = 0;
+    returned.forEach(function (r) { if (r.offcut) off++; else std += r.count; });
+    var parts = [];
+    if (std) parts.push('定尺' + std + '本');
+    if (off) parts.push('端材' + off + '本');
+    flow += '<span class="sub">' + parts.join('＋') + '</span>';
+  }
+
+  // 詳細：どの状態でも「公差 → 厚さ → ロットNo」。値が無い項目は「—」
+  var acc = '<dl class="lg-kv">'
+          +   '<dt>公差</dt><dd>' + dash(l.tolerance) + '</dd>'
+          +   '<dt>厚さ</dt><dd>' + (l.thickness ? escapeHtml(l.thickness) + 'mm' : '—') + '</dd>'
+          +   '<dt>ロットNo</dt><dd>' + dash(l.lot) + '</dd>'
+          + '</dl>';
+  if (showReturned) {
+    acc += '<div class="lg-sec">' + (l.status === 'sus' ? '中断保管したもの' : '返却したもの') + '</div><div class="lg-box">';
+    returned.forEach(function (r) {
+      acc += r.offcut
+        ? '<div class="lg-line ' + l.status + '"><span>端材<small>ロット ' + dash(r.lot) + '</small></span><b>' + escapeHtml(r.length) + 'mm × 1本</b></div>'
+        : '<div class="lg-line ' + l.status + '"><span>定尺 ' + escapeHtml(r.length) + 'mm</span><b>' + r.count + '本</b></div>';
+    });
+    acc += '</div>';
+  }
+
+  return '<div class="lg-item' + (open ? ' open' : '') + '" role="button" tabindex="0" data-key="' + escapeHtml(l.key) + '" aria-expanded="' + open + '">'
+       +   '<span class="lg-dot ' + l.status + '"></span>'
+       +   '<div class="lg-row"><div class="lg-mat">' + title + '<small>' + job + '</small></div><span class="lg-chev">▶</span></div>'
+       +   '<div class="lg-flow">' + flow + '</div>'
+       +   '<div class="lg-acc">' + acc + '</div>'
+       + '</div>';
+}
+
+// 「2026/12/01」→「12/01」
+function shortDate(d) {
+  var m = String(d || '').match(/^\d{4}\/(\d{1,2}\/\d{1,2})/);
+  return m ? m[1] : String(d || '');
+}
+
+function dash(v) {
+  return (v === '' || v == null) ? '—' : escapeHtml(v);
 }
 
 function pickYear(y) {
   Zairyo.selectedYear = Number(y);
+  saveView({ year: Zairyo.selectedYear });
   renderLogTab();
 }
 
@@ -366,12 +508,38 @@ function pickYear(y) {
 
 /* ---------- ログイン状態 ---------- */
 var Auth = {
-  token: null,     // IDトークン（約1時間有効）。メモリにだけ保持し、localStorage等には保存しない
+  token: null,     // IDトークン（約1時間有効）。画面更新に備えて sessionStorage にだけ控える（localStorageには保存しない）
   expMs: 0,        // トークンの有効期限（ミリ秒）
   user: null,      // GASが返したユーザー情報（サーバーで確認済みのもの）
   started: false,  // 起動処理を1回だけにするためのフラグ
   gsiReady: false  // Googleライブラリの初期化済みフラグ
 };
+
+/* ---------- 画面を更新してもログインを保つ ----------
+ *  トークンを sessionStorage（そのタブ／アプリを開いている間だけ残る保存場所）に置く。
+ *  タブやアプリを閉じれば消えるので、端末に長く残らない。期限が近いものは使わず、通常のログインに回す。
+ */
+var SESSION_KEY = 'zairyo_login_session';
+
+function saveSession() {
+  try { sessionStorage.setItem(SESSION_KEY, JSON.stringify({ token: Auth.token, expMs: Auth.expMs })); } catch (e) {}
+}
+
+function clearSession() {
+  try { sessionStorage.removeItem(SESSION_KEY); } catch (e) {}
+}
+
+function restoreSession() {
+  try {
+    var s = JSON.parse(sessionStorage.getItem(SESSION_KEY) || 'null');
+    if (!s || !s.token || s.expMs - Date.now() <= CONFIG.REFRESH_BEFORE_MS) { clearSession(); return false; }
+    Auth.token = s.token;
+    Auth.expMs = s.expMs;
+    return true;
+  } catch (e) {
+    return false;
+  }
+}
 
 // 画面の文言をCONFIGから反映
 document.getElementById('login-logo').textContent = CONFIG.APP_LOGO_TEXT;
@@ -380,6 +548,13 @@ document.getElementById('login-desc').textContent = CONFIG.APP_DESC;
 document.title = CONFIG.APP_TITLE;
 
 /* ---------- Googleログインの初期化 ---------- */
+// 画面更新の場合：保存済みのログインが有効なら、ログイン操作なしでそのまま始める
+// （Googleライブラリの初期化より前に判定し、自動ログインの表示が重ならないようにする）
+if (restoreSession()) {
+  Auth.started = true;
+  startApp();
+}
+
 // ライブラリ読み込み完了時に呼ばれる（GIS公式のフック）
 window.onGoogleLibraryLoad = initGsi;
 // すでに読み込み済みだった場合に備えて、こちらからも呼んでおく（二重初期化はフラグで防止）
@@ -404,7 +579,8 @@ function initGsi() {
   google.accounts.id.renderButton(document.getElementById('gsi-button-relogin'), btnOpt);
 
   // 自動ログイン（One Tap）を試す。出なければボタンを押してもらう
-  google.accounts.id.prompt();
+  // （画面更新で保存済みのログインから再開している場合は不要）
+  if (!Auth.started) google.accounts.id.prompt();
 }
 
 /* ---------- ログイン成功時（トークン更新時もここに来る） ---------- */
@@ -426,13 +602,18 @@ function handleCredential(res) {
   }
 
   // 再ログインで別のアカウントに切り替わった場合は、表示中のデータが混ざらないよう最初から読み込み直す
+  // （先に新しいログインを保存しておかないと、更新後に前の人のログインで再開してしまう）
   if (Auth.user && Auth.user.email !== email) {
+    Auth.token = res.credential;
+    Auth.expMs = (payload.exp || 0) * 1000;
+    saveSession();
     location.reload();
     return;
   }
 
   Auth.token = res.credential;
   Auth.expMs = (payload.exp || 0) * 1000;
+  saveSession();
   document.getElementById('relogin-overlay').hidden = true;
   finishRefresh(true);
 
@@ -463,16 +644,22 @@ function startApp() {
     showLoginError(err.message + '\n（うまくいかない場合は、画面を再読み込みしてください）');
     Auth.started = false; // もう一度ログインをやり直せるようにする
     Auth.token = null;
+    clearSession();
+    if (Auth.gsiReady) { try { google.accounts.id.prompt(); } catch (e) {} }
   });
 }
 
 /* ---------- ログアウト ---------- */
 function doLogout() {
   Auth.token = null; Auth.expMs = 0; Auth.user = null; Auth.started = false;
+  clearSession();
+  clearView();
   try { google.accounts.id.disableAutoSelect(); } catch (e) {} // 次回は自動ログインしない
   // 画面の中身を消してから戻る（前の人のデータが残らないように）
   document.getElementById('app-main').innerHTML = '';
   Zairyo.outItems = []; Zairyo.logs = []; Zairyo.revealedId = null; Zairyo.confirmItem = null; Zairyo.busy = false;
+  Zairyo.selectedYear = null; // 次にログインした人は最新の年から
+  Zairyo.openLogs = {};
   document.getElementById('confirm-overlay').hidden = true;
   document.getElementById('app-shell').hidden = true;
   document.getElementById('login-screen').hidden = false;

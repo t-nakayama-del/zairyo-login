@@ -53,6 +53,7 @@ function getMaterialList() { return loadMasterList(); }
  * 【修正履歴】
  *   - 今回修正：金額登録(price_getPendingByVendor)と同様に、
  *               startDate/endDateを指定すると出庫日（L列）で期間絞り込みできるよう変更。
+ *   - 今回修正：期間絞り込みを「出庫日（L列）か返却日（M列）が期間内」に変更（返却の行も出るように）。
  *               両方未指定の場合は従来どおり全件を返す。
  *   - 今回修正：持ち出しログの列構成変更（在庫マスタに合わせ径→長さ→公差→厚さの並びに、
  *               厚さ列を新設）に伴い列番号を全面的に見直し。
@@ -73,17 +74,22 @@ function getCheckoutLogs(startDate, endDate) {
     const start = startDate ? new Date(startDate).getTime() : null;
     const end   = endDate   ? new Date(endDate).getTime()   : null;
 
-    const filtered = (start && end) ? values.filter(row => {
-      const cellValue = row[11]; // L列：出庫日時
-      let rowTime = 0;
+    // ★出庫日（L列）か返却日（M列）のどちらかが期間内の行を読み込む。
+    //   返却の行は出庫日が空（返却日だけが入る）ため、以前のように出庫日だけで絞ると
+    //   期間指定時に返却の記録が1件も出ず、「出庫中のみ」で返却済みの材料まで出庫中に見えていた。
+    //   M列が「使い切り」の行は日付ではないので、出庫日のほうで判定される。
+    const toTime = cellValue => {
       if (cellValue instanceof Date) {
-        rowTime = new Date(Utilities.formatDate(cellValue, "JST", "yyyy-MM-dd")).getTime();
-      } else {
-        const dStr = String(cellValue || "").substring(0, 10).replace(/\//g, '-');
-        rowTime = new Date(dStr).getTime();
+        return new Date(Utilities.formatDate(cellValue, "JST", "yyyy-MM-dd")).getTime();
       }
-      return rowTime >= start && rowTime <= end;
-    }) : values;
+      const dStr = String(cellValue || "").substring(0, 10).replace(/\//g, '-');
+      return new Date(dStr).getTime(); // 空欄・「使い切り」は NaN になり、期間外として扱われる
+    };
+    const inRange = t => t >= start && t <= end;
+    const filtered = (start && end) ? values.filter(row =>
+      inRange(toTime(row[11])) || // L列：出庫日時
+      inRange(toTime(row[12]))    // M列：返却日時
+    ) : values;
 
     return filtered.map(row => {
       return row.map((cell, index) => {

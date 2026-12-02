@@ -375,7 +375,8 @@ function sha256Hex_(s) {
  *   材料システム側の列構成を変えた場合は、こちらも合わせて直すこと。
  *
  *   在庫マスタ  ：A ID / B 材質 / C 径 / D 長さ / E 公差 / F 厚さ / H ロットNo / J 手配番号 / K ステータス / L 最終出庫者
- *   持ち出しログ：A ID / B 材質 / C 径 / D 長さ / E 公差 / F 厚さ / H ロットNo / J 手配番号 / K 名前 / L 出庫日時 / M 返却日時
+ *   持ち出しログ：A ID / B 材質 / C 径 / D 長さ / E 公差 / F 厚さ / G 本数 / H ロットNo / I 端材フラグ / J 手配番号 /
+ *                 K 名前 / L 出庫日時 / M 返却日時 / N 区分 / O バッチID
  *   中断保管    ：B 在庫ID
  * ========================================================== */
 function getZairyoSheet_(name) {
@@ -413,60 +414,139 @@ function getOutItemsFor_(name) {
   return items;
 }
 
-// 本人の持ち出しログ（新しい順）。返却の行は、元の出庫の行の「返却日時」としてまとめる
+// 本人の持ち出しログ（新しい順）。返却・中断保管の行は、元の出庫の行にまとめる
+//   status：out＝出庫中 / used＝使い切り / ret＝返却 / sus＝中断保管
+//   returned：返却・中断保管で戻したもの（定尺の本数、端材の長さとロットNo）
 function getCheckoutLogsFor_(name) {
+  var keyCount = {};
   return buildCheckoutHistory_()
     .filter(function (h) { return h.name === name; })
     .map(function (h) {
+      // 同じIDを同じ日に2回出庫しても開閉の目印がぶつからないよう、出てきた順の番号を付ける
+      var baseKey = h.id + '|' + h.outDate;
+      keyCount[baseKey] = (keyCount[baseKey] || 0) + 1;
+      var status = !h.returnDate ? 'out'
+                 : h.returnDate === '使い切り' ? 'used'
+                 : h.returnCategory === '中断保管' ? 'sus'
+                 : 'ret';
       return {
+        key: baseKey + '|' + keyCount[baseKey], // 画面で開閉状態を覚えるための目印
+        seq: h.seq,
         year: parseInt(h.outDate.substring(0, 4), 10) || new Date().getFullYear(),
-        spec: h.spec,
-        jobNum: h.jobNum,
+        material: h.material,
+        diameter: h.diameter,
+        length: h.length,
+        count: h.count,
+        isOffcut: h.isOffcut,
+        tolerance: fmtTolerance_(h.tolerance),
+        thickness: h.thickness,
+        lot: h.lot,
+        jobNum: h.freeOut ? '' : h.jobNum, // 空＝フリー出庫
         outDate: h.outDate,
-        returnDate: h.returnDate
+        status: status,
+        statusDate: (status === 'ret' || status === 'sus') ? h.returnDate : '',
+        returned: h.returned
       };
     })
-    .sort(function (a, b) { return b.outDate.localeCompare(a.outDate); });
+    // 新しい順。同じ日の中では、後から出庫したもの（シートで下の行）を上にする
+    .sort(function (a, b) { return b.outDate.localeCompare(a.outDate) || b.seq - a.seq; })
+    .map(function (l) { delete l.seq; return l; });
 }
 
 /*
  * 持ち出しログを「出庫1回＝1件」の履歴にまとめる（全員分・古い順）
+ *   列：A ID / B 材質 / C 径 / D 長さ / E 公差 / F 厚さ / G 本数 / H ロットNo / I 端材フラグ /
+ *       J 手配番号 / K 名前 / L 出庫日時 / M 返却日時 / N 区分 / O バッチID
  *   持ち出しログの書き方（gas/Main.gs）：
  *   ・出庫      → 出庫の行を追加（L列＝出庫日、M列＝空）
  *   ・使い切り  → その出庫の行のM列に「使い切り」を書く
- *   ・返却      → 出庫の行はそのままで、返却の行を別に追加（L列＝空、M列＝返却日）
+ *   ・返却／中断保管 → 出庫の行はそのままで、返却の行を別に追加（L列＝空、M列＝返却日、N列＝区分）
+ *     定尺は G列＝本数、端材は I列＝1・D列＝端材の長さ
  *   そのため、返却の行は「同じIDで、まだ返却されていない一番新しい出庫の行」に結び付ける。
- *   結び付け先がない返却の行（返却時に新しく出来た端材など）は、出庫履歴ではないので含めない。
+ *   定尺＋端材の返却では、端材は新しいIDの行として定尺の行の直後に書かれるので、
+ *   直前に結び付けた出庫に（同じ日・同じ人・同じロット・同じバッチなら）一緒にまとめる。
  */
+// 1回のリクエストの中では結果を使い回す（getBootstrap で出庫中一覧と持ち出しログの両方が使うため、
+// シートの読み込みを1回で済ませる）。GASはリクエストごとに変数が初期化されるので、古いデータは残らない
+var checkoutHistoryMemo_ = null;
+
 function buildCheckoutHistory_() {
+  if (checkoutHistoryMemo_) return checkoutHistoryMemo_;
   var data = getZairyoSheet_('持ち出しログ').getDataRange().getValues();
   var history = [], openById = {};
+  var last = null; // 直前に結び付けた返却の行 { h, row }
 
-  data.slice(1).forEach(function (row) {
+  data.slice(1).forEach(function (row, idx) {
     var id = String(row[0] || '').trim();
-    if (!id) return;
+    if (!id) { last = null; return; }
     var outDate = fmtDate_(row[11]);
     var returnDate = fmtDate_(row[12]);
 
     if (outDate) {
+      var jobNum = String(row[9] || '').trim();
       var h = {
+        seq: idx,
         id: id,
         name: String(row[10] || '').trim(),
-        spec: buildSpecLine_(row[1], row[2], row[4], row[3], row[5], row[7]),
-        jobNum: String(row[9] || '').trim() || '（フリー出庫）',
+        material: String(row[1] || ''),
+        diameter: String(row[2] || '').replace('φ', ''),
+        length: String(row[3] === '' || row[3] == null ? '' : row[3]),
+        tolerance: String(row[4] || ''),
+        thickness: String(row[5] || ''),
+        count: Number(row[6]) || 0,
+        isOffcut: String(row[8]) === '1',
         lot: String(row[7] || ''),
+        spec: buildSpecLine_(row[1], row[2], row[4], row[3], row[5], row[7]),
+        jobNum: jobNum || '（フリー出庫）',
+        freeOut: !jobNum,
         outDate: outDate,
-        returnDate: returnDate
+        returnDate: returnDate,
+        returnCategory: '',
+        returned: []
       };
       history.push(h);
       if (!returnDate) openById[id] = h; else delete openById[id];
-    } else if (returnDate && openById[id]) {
-      openById[id].returnDate = returnDate;
-      delete openById[id];
+      last = null;
+    } else if (returnDate) {
+      var target = openById[id] || null;
+      if (target) {
+        target.returnDate = returnDate;
+        target.returnCategory = String(row[13] || '').trim();
+        delete openById[id];
+      } else if (last && isSameReturn_(last.row, row) && String(row[8]) === '1') {
+        target = last.h; // 定尺＋端材の返却で、新しいIDになった端材
+      }
+      if (target) {
+        target.returned.push(String(row[8]) === '1'
+          ? { offcut: true, length: String(row[3] || ''), lot: String(row[7] || '') }
+          : { offcut: false, length: String(row[3] || ''), count: Number(row[6]) || 0 });
+        last = { h: target, row: row };
+      } else {
+        last = null; // 結び付け先がない返却の行は、出庫履歴ではないので含めない
+      }
+    } else {
+      last = null;
     }
   });
 
+  checkoutHistoryMemo_ = history;
   return history;
+}
+
+// 同じ返却操作で書かれた行か（返却日・名前・材質・ロット・手配番号・区分・バッチIDが同じ）
+function isSameReturn_(a, b) {
+  return [12, 10, 1, 7, 9, 13, 14].every(function (c) {
+    return fmtDate_(a[c]) === fmtDate_(b[c]);
+  });
+}
+
+// 公差の表記をそろえる（「0-0.03」→「0 ／ -0.03」）
+//   zeroIfNoUpper：上の値が無いとき「0」を補う（「-0.05」→「0 ／ -0.05」。出庫中一覧の表記）。
+//   持ち出しログは最終案どおり補わない（「-0.05」のまま）
+function fmtTolerance_(tolerance, zeroIfNoUpper) {
+  var tolM = String(tolerance || '').match(/^(.*?)(-[\d.]+)$/);
+  if (!tolM || (!tolM[1] && !zeroIfNoUpper)) return String(tolerance || '');
+  return (tolM[1] || '0') + ' ／ ' + tolM[2];
 }
 
 // 使い切り：在庫マスタから行を削除し、中断保管の記録を消し、持ち出しログの返却日時に「使い切り」を記録する
@@ -500,7 +580,13 @@ function consumeStockItem_(name, stockId) {
     // 在庫マスタに行が無い（既に削除済み）：持ち出しログに「使い切り」を記録するだけにする
   }
 
-  if (row) sheet.deleteRow(rowIndex + 1);
+  if (row) {
+    // 材料システム側の操作とはロックが別なので、読み込んでから今までに行がずれていないか、削除の直前にIDを確かめる
+    if (String(sheet.getRange(rowIndex + 1, 1).getValue()) !== id) {
+      throw appError_('BUSY', '在庫マスタが他の操作で更新されたため中止しました。「最新にする」を押してから、もう一度お試しください。');
+    }
+    sheet.deleteRow(rowIndex + 1);
+  }
   removeSuspendEntry_(id);
 
   var logData = logSheet.getDataRange().getValues();
@@ -529,8 +615,7 @@ function removeSuspendEntry_(stockId) {
 // 1行表記（材質 / φ径 / 公差 / 長さ / 厚さ / ロット）。gas/Main.gs の buildConsumeSpecLineSlash_ と同じ
 function buildSpecLine_(material, diameter, tolerance, length, thickness, lotNo) {
   var parts = [String(material || ''), 'φ' + String(diameter || '').replace('φ', '')];
-  var tolM = String(tolerance || '').match(/^(.*?)(-[\d.]+)$/);
-  var tol = tolM ? (tolM[1] || '0') + ' ／ ' + tolM[2] : String(tolerance || '');
+  var tol = fmtTolerance_(tolerance, true);
   if (tol) parts.push(tol);
   parts.push(length + 'mm');
   if (thickness) parts.push(thickness + 'mm');
@@ -540,9 +625,4 @@ function buildSpecLine_(material, diameter, tolerance, length, thickness, lotNo)
 
 function fmtDate_(v) {
   return v instanceof Date ? Utilities.formatDate(v, 'Asia/Tokyo', 'yyyy/MM/dd') : String(v || '');
-}
-
-function testOutItems() {
-  var name = '中山 智宏';
-  Logger.log(JSON.stringify(getOutItemsFor_(name), null, 2));
 }
