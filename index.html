@@ -785,6 +785,15 @@
   .skin-mini-d { background: #000; box-shadow: inset 0 0 0 3px #fff, inset 0 0 0 5px #000, inset 0 0 0 6px #fff; grid-template-columns: 1fr 26px; grid-template-rows: 14px 1fr; padding: 12px; }
   .skin-mini-d i { border: 2px solid #fff; border-radius: 2px; background: #000; }
   .skin-mini-d i:first-child { grid-column: 1 / -1; }
+  /* ===== ログイン後の窓を半透明にする（後ろの背景を透かす。全スキン共通の方針） =====
+     ・対象はログイン後の画面の窓（一覧・メニュー #app-main の中、名前の欄 #app-header）だけ。ログイン画面の窓は変えない
+     ・名前の欄に専用の板があるスキン（TYPE-G の白・TYPE-K の銀）は、名前の欄はそのまま（一覧とメニューだけ）
+     ・スタンダードはもともと窓に色がないので指定なし */
+  html[data-skin="f"] #app-main .win, html[data-skin="f"] #app-header { background: linear-gradient(180deg, rgba(76,120,235,.28), rgba(18,34,110,.40)); }
+  html[data-skin="d"] #app-main .win, html[data-skin="d"] #app-header { background: rgba(0,0,0,.5); }
+  html[data-skin="g"] #app-main .win { background: rgba(24,28,35,.55); border-color: rgba(120,130,150,.8); }
+  html[data-skin="e"] #app-main .win, html[data-skin="e"] #app-header { background: rgba(20,10,0,.5); }
+  html[data-skin="k"] #app-main .win { background: rgba(10,2,3,.5); }
 </style>
 </head>
 <body>
