@@ -60,10 +60,13 @@
      <button class="tab-btn" onclick="openTab('tab-price', event)">金額登録</button>
      <button class="tab-btn" onclick="openTab('tab-millsheet', event)">ミルシート登録</button>
      <button class="tab-btn" onclick="openTab('tab-latestprice', event)">最新単価取得</button>
+     <!-- システムロック（ロック／解除の切り替え。js_lock.html） -->
+     <button type="button" class="sys-lock-btn" id="sys-lock-btn" onclick="onSystemLockButton()">🔒<span>システムロック<small>棚卸しなどで入出庫を止める</small></span></button>
    </nav>
 
    <div class="app-main">
 
+   <div id="sys-lock-band"></div>
    <div id="global-notice-bar"></div>
 
    <div id="tab-out" class="tab-content">
@@ -252,6 +255,7 @@
    <?!= include('js_millsheet'); ?>
    <?!= include('js_latestprice'); ?>
    <?!= include('js_notice'); ?>
+   <?!= include('js_lock'); ?>
 
    <script>
      function openTab(tabId, event) {
@@ -280,6 +284,7 @@
        }
 
        localStorage.setItem('activeInventoryTab', tabId);
+       if (typeof onTabOpenedForLock === 'function') onTabOpenedForLock(tabId); // システムロック中ならポップアップ（js_lock.html）
 
        try {
          if (tabId === 'tab-price') {

@@ -337,6 +337,7 @@ function getStockByJob(selectedJob) {
  * appendRowの並び順は変えず、在庫マスタ側の読み取りindexだけを新列に合わせている。
  */
 function execCheckOut(id, userName, outCount, jobNumber, batchId) {
+  assertSystemUnlocked_(); // システムロック中は止める
   const sheet = getTargetSheet("在庫マスタ");
   const data  = sheet.getDataRange().getValues();
   const now   = new Date();
@@ -761,6 +762,7 @@ function getCompletedStockByJob(jobNum) {
  * 返却実行
  */
 function execReturnToStock(items, jobNumber, category, batchId) {
+  assertSystemUnlocked_(); // システムロック中は止める
   category = category || "";
   const sheet    = getTargetSheet("在庫マスタ");
   const logSheet = getTargetSheet("持ち出しログ");
@@ -1144,6 +1146,7 @@ function removeSuspendEntryById_(stockId) {
  * @param {Object} pauseInfo - { requester, drawingNo, reason }
  */
 function execSuspendReturn(items, jobNumber, pauseInfo, batchId) {
+  assertSystemUnlocked_(); // システムロック中は止める
   const sheet    = getTargetSheet("在庫マスタ");
   const logSheet = getTargetSheet("持ち出しログ");
   if (!sheet)    throw new Error("在庫マスタシートが見つかりません。");
@@ -2565,6 +2568,7 @@ function createMillSheetObj(row, vendor, idToLot) {
  * @param {Object} data - { id, vendor, millSheet }
  */
 function millsheet_updateMillSheet(data) {
+  assertSystemUnlocked_(); // システムロック中は止める
   const sheet = getTargetSheet(data.vendor);
   if (!sheet) return { success: false, msg: "対象の会社シートが見つかりません。" };
 
@@ -2733,6 +2737,69 @@ function include(filename) {
 }
 
 // =========================================================
+// システムロック（棚卸しなどで入出庫を止める）
+// =========================================================
+/**
+ * ロックの印は、スプレッドシート全体に付ける「デベロッパー メタデータ」（シートやセルには出ない隠しメモ）に置く。
+ *   キー: SYSTEM_LOCK_KEY、値: {"since":"yyyy/MM/dd HH:mm"}。印があればロック中。
+ * ★材料管理アプリ（login-gas/Code.js）も同じキーを読んで、使い切り・棚卸しを判断する。キーを変えるときは両方直すこと。
+ * ★ロック／解除のパスワードは、このGASのスクリプトプロパティ LOCK_PASSWORD に入れておく（コードには書かない）。
+ */
+const SYSTEM_LOCK_KEY = "zairyo_system_lock";
+
+function readSystemLock_() {
+  const ss = SpreadsheetApp.openById(SPREADSHEET_ID);
+  const found = ss.createDeveloperMetadataFinder().withKey(SYSTEM_LOCK_KEY).find();
+  if (!found.length) return { locked: false, since: "" };
+  let since = "";
+  try { since = String(JSON.parse(found[0].getValue() || "{}").since || ""); } catch (e) {}
+  return { locked: true, since: since };
+}
+
+/** 画面用：今ロック中かどうか */
+function getSystemLockState() {
+  return readSystemLock_();
+}
+
+/**
+ * 画面用：ロックする（lock=true）／解除する（lock=false）。どちらもパスワードが必要。
+ * @returns {{success:boolean, msg?:string, state?:Object}}
+ */
+function setSystemLock(password, lock) {
+  const expected = PropertiesService.getScriptProperties().getProperty("LOCK_PASSWORD");
+  if (!expected) {
+    return { success: false, msg: "ロック用のパスワードがまだ設定されていません。\nGASの「プロジェクトの設定」→「スクリプト プロパティ」に LOCK_PASSWORD を追加してください。" };
+  }
+  if (String(password || "") !== expected) return { success: false, msg: "パスワードが違います。" };
+
+  const lk = LockService.getScriptLock();
+  if (!lk.tryLock(10000)) return { success: false, msg: "ただいま混み合っています。少し待ってからもう一度お試しください。" };
+  try {
+    const ss = SpreadsheetApp.openById(SPREADSHEET_ID);
+    const found = ss.createDeveloperMetadataFinder().withKey(SYSTEM_LOCK_KEY).find();
+    if (lock) {
+      if (!found.length) {
+        const since = Utilities.formatDate(new Date(), "JST", "yyyy/MM/dd HH:mm");
+        ss.addDeveloperMetadata(SYSTEM_LOCK_KEY, JSON.stringify({ since: since }),
+          SpreadsheetApp.DeveloperMetadataVisibility.DOCUMENT);
+      }
+    } else {
+      found.forEach(m => m.remove());
+    }
+    return { success: true, state: readSystemLock_() };
+  } finally {
+    lk.releaseLock();
+  }
+}
+
+/** 在庫マスタなどを書き換える処理の最初に呼ぶ。ロック中なら止める */
+function assertSystemUnlocked_() {
+  if (readSystemLock_().locked) {
+    throw new Error("現在システムロック中です（棚卸しのため、入出庫などの操作を止めています）。");
+  }
+}
+
+// =========================================================
 // 使い切りシートへの退避
 // =========================================================
 
@@ -2803,6 +2870,7 @@ function archiveStockRowToConsumed_(stockSheet, rowNumber, how) {
  *   cutLength指定時  : 対象1本／1端材から指定長さだけ切り出して客先送付
  */
 function execDirectCheckOut(params) {
+  assertSystemUnlocked_(); // システムロック中は止める
   const { id, outCount, cutLength } = params;
   const sheet    = getTargetSheet("在庫マスタ");
   const logSheet = getTargetSheet("持ち出しログ");
@@ -3031,6 +3099,7 @@ function getLatestLotNo() {
  * @param {Array<string>} ids - 削除対象の在庫マスタID一覧
  */
 function execDeleteExhaustedStock(ids) {
+  assertSystemUnlocked_(); // システムロック中は止める
   const sheet = getTargetSheet("在庫マスタ");
   if (!sheet) throw new Error("在庫マスタシートが見つかりません。");
   const logSheet = getTargetSheet("持ち出しログ");
@@ -3102,6 +3171,7 @@ function execDeleteExhaustedStock(ids) {
  *   （Chat通知・使い切りリンクは廃止したため現在は未使用。記録だけ残している）。
  */
 function execDimensionCheckOut(params) {
+  assertSystemUnlocked_(); // システムロック中は止める
   const { id, userName, outCount, batchId } = params;
   const sheet    = getTargetSheet("在庫マスタ");
   const logSheet = getTargetSheet("持ち出しログ");
@@ -3268,6 +3338,7 @@ function getDimensionCheckOutsByName(name) {
  *             targetRowを変更せず、新規IDで端材行を追加してログ記録する（従来通り）。
  */
 function execDimensionReturn(items, batchId) {
+  assertSystemUnlocked_(); // システムロック中は止める
   const sheet    = getTargetSheet("在庫マスタ");
   const logSheet = getTargetSheet("持ち出しログ");
   if (!sheet)    throw new Error("在庫マスタシートが見つかりません。");
@@ -3482,6 +3553,7 @@ function execDimensionReturn(items, batchId) {
  *   シート上にずっと残り続け、材料整理タブにも出てこない掃除漏れになってしまう。
  */
 function execDimensionConsumed(items) {
+  assertSystemUnlocked_(); // システムロック中は止める
   const sheet    = getTargetSheet("在庫マスタ");
   const logSheet = getTargetSheet("持ち出しログ");
   if (!sheet)    throw new Error("在庫マスタシートが見つかりません。");
@@ -3518,6 +3590,7 @@ function execDimensionConsumed(items) {
  * 在庫マスタから該当行を削除し、持ち出しログの返却日時に「使い切り」を記録する。
  */
 function execConsumed(items, jobNumber) {
+  assertSystemUnlocked_(); // システムロック中は止める
   const sheet    = getTargetSheet("在庫マスタ");
   const logSheet = getTargetSheet("持ち出しログ");
   if (!sheet)    throw new Error("在庫マスタシートが見つかりません。");
@@ -3555,6 +3628,7 @@ function execConsumed(items, jobNumber) {
  * 単体手配：フリー在庫1行に手配番号を付与
  */
 function allocateExistingStock(params) {
+  assertSystemUnlocked_(); // システムロック中は止める
   const { id, allocateCount, jobNum } = params;
   const sheet = getTargetSheet("在庫マスタ");
   if (!sheet) throw new Error("在庫マスタシートが見つかりません。");
@@ -3644,6 +3718,7 @@ function allocateExistingStock(params) {
  * 一括手配：複数行（定尺・端材混在可）に同一手配番号を付与
  */
 function allocateBulkStock(params) {
+  assertSystemUnlocked_(); // システムロック中は止める
   const { items, jobNum } = params;
   const sheet = getTargetSheet("在庫マスタ");
   if (!sheet) throw new Error("在庫マスタシートが見つかりません。");
@@ -3810,6 +3885,7 @@ function getReceivedMaterialNameForJob(jobNum, vendorName, material, diameter) {
  * @param {Object} params - { id, extractCount, newJobNum }
  */
 function execExtractFromAllocated(params) {
+  assertSystemUnlocked_(); // システムロック中は止める
   const id                = params.id;
   const extractCount      = Number(params.extractCount);
   const newJobNum         = String(params.newJobNum || "").trim();

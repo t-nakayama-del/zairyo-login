@@ -447,6 +447,7 @@ function getOrCreateVendorMaterialSheet(vendorName) {
  *                       1行だけ登録し、在庫マスタには内訳の件数分の行を作る（同じロットNoを共有）。
  */
 function execInbound(formData) {
+  assertSystemUnlocked_(); // システムロック中は止める（Main.gs）
   try {
     const mSheet = getOrCreateVendorMaterialSheet(formData.vendor);
     const sSheet = getTargetSheet("在庫マスタ");
@@ -526,6 +527,9 @@ function execInbound(formData) {
     //   書き込み直後に書式を「プレーンテキスト」に固定したうえで値を再設定することで、
     //   数値への自動変換を防ぎ、常に文字列として左詰め表示にする。
     mSheet.getRange(mSheet.getLastRow(), 4).setNumberFormat('@').setValue(cleanMat); // D列: 材質
+    // ★公差（G列）・厚さ（H列）も文字のまま残す。"+0.03-0" のような公差が数式として計算されたり、
+    //   厚さ "2.0" が数値の 2 になったりしないようにする
+    mSheet.getRange(mSheet.getLastRow(), 7, 1, 2).setNumberFormat('@').setValues([[tolerance, formData.thickness || ""]]);
 
     // ── 在庫マスタへの登録 ──────────────────────────────────
     // ★B列（材質）は材料通称名シートで変換した統一名（stockMaterial）を登録し、
@@ -557,6 +561,7 @@ function execInbound(formData) {
       const sRow = sSheet.getLastRow();
       sSheet.getRange(sRow, 2).setNumberFormat('@').setValue(stockMaterial);  // B列: 材質
       sSheet.getRange(sRow, 14).setNumberFormat('@').setValue(cleanMat);      // N列: 受入名称
+      sSheet.getRange(sRow, 5, 1, 2).setNumberFormat('@').setValues([[tolerance, formData.thickness || ""]]); // E列: 公差・F列: 厚さ（文字のまま）
 
       // ★手配番号に対する未解消の不足があれば、その内訳の本数分だけ自動で充当する
       //   （照合は手配番号のみで行う。受入登録は手配番号が必須のため、これだけで十分に対応関係を特定できる）

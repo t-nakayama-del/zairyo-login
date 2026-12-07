@@ -240,11 +240,11 @@
   #confirm-card button:focus-visible { outline: 2px solid var(--cur); outline-offset: 2px; }
 
   /* ===== 再ログイン（トークン期限切れ時）：中央の窓 ===== */
-  #relogin-overlay { position: fixed; inset: 0; background: rgba(2,4,20,.6); display: flex; align-items: center; justify-content: center; padding: 0 22px; z-index: 60; }
-  #relogin-card { width: 100%; max-width: 400px; padding: 20px 16px; text-align: center;
+  #relogin-overlay, #lock-overlay { position: fixed; inset: 0; background: rgba(2,4,20,.6); display: flex; align-items: center; justify-content: center; padding: 0 22px; z-index: 60; }
+  #relogin-card, #lock-card { width: 100%; max-width: 400px; padding: 20px 16px; text-align: center;
     background: linear-gradient(180deg, #3f63cf 0%, #1c3192 55%, #111f68 100%); border: 2px solid #e6eeff; border-radius: 14px; box-shadow: 0 16px 40px rgba(0,0,0,.6); }
-  #relogin-card .ttl { font-size: 16px; font-weight: 900; margin-bottom: 8px; }
-  #relogin-card p { font-size: 14px; color: var(--sub); line-height: 1.6; margin: 0 0 14px; }
+  #relogin-card .ttl, #lock-card .ttl { font-size: 16px; font-weight: 900; margin-bottom: 8px; }
+  #relogin-card p, #lock-card p { font-size: 14px; color: var(--sub); line-height: 1.6; margin: 0 0 14px; }
   #gsi-button-relogin { display: flex; justify-content: center; min-height: 44px; }
 
   /* ===== タブレット（画面の幅が700px以上）：ログイン後の画面を広げ、一覧をカードの段組みにする ===== */
@@ -318,7 +318,7 @@
   .skin-mini-f i { border: 1px solid rgba(220,232,255,.85); background: rgba(76,120,235,.45); }
   .skin-mini-f i:first-child { grid-column: 1 / -1; }
   #skin-card .note { font-size: 13px; color: var(--sub); margin-top: 12px; }
-  #skin-close { width: 100%; margin-top: 12px; padding: 12px 0; min-height: 46px; border-radius: 10px; border: 1px solid rgba(220,232,255,.5); background: rgba(5,12,50,.35); color: #fff; font-size: 16px; font-weight: 700; cursor: pointer; text-shadow: inherit; }
+  #skin-close, #lock-recheck { width: 100%; margin-top: 12px; padding: 12px 0; min-height: 46px; border-radius: 10px; border: 1px solid rgba(220,232,255,.5); background: rgba(5,12,50,.35); color: #fff; font-size: 16px; font-weight: 700; cursor: pointer; text-shadow: inherit; }
 
   /* ==========================================================================
    * スキン：スタンダード（F風にする前のデザイン）
@@ -375,8 +375,8 @@
   html[data-skin="standard"] .lg-sec { color: #c9a96e; }
   html[data-skin="standard"] .lg-line { background: rgba(255,255,255,0.04); }
   /* 確認・再ログイン・メニュー・スキンの窓・知らせ */
-  html[data-skin="standard"] #confirm-overlay, html[data-skin="standard"] #relogin-overlay, html[data-skin="standard"] #skin-overlay { background: rgba(0,0,0,0.55); }
-  html[data-skin="standard"] #confirm-card, html[data-skin="standard"] #relogin-card, html[data-skin="standard"] #skin-card {
+  html[data-skin="standard"] #confirm-overlay, html[data-skin="standard"] #relogin-overlay, html[data-skin="standard"] #skin-overlay, html[data-skin="standard"] #lock-overlay { background: rgba(0,0,0,0.55); }
+  html[data-skin="standard"] #confirm-card, html[data-skin="standard"] #relogin-card, html[data-skin="standard"] #skin-card, html[data-skin="standard"] #lock-card {
     background: #1f222e; border: 1px solid rgba(201,169,110,0.4); color: #e8e4d8; text-shadow: none; box-shadow: 0 14px 30px rgba(0,0,0,.5); }
   html[data-skin="standard"] #confirm-card .ttl { font-size: 16px; font-weight: 700; }
   html[data-skin="standard"] #confirm-line { color: #c7c3b8; border: 1px solid rgba(201,169,110,0.2); border-radius: 8px; padding: 10px 12px; }
@@ -387,7 +387,7 @@
   html[data-skin="standard"] .skin-choice { color: #e8e4d8; }
   html[data-skin="standard"] .skin-choice.sel { border-color: #c9a96e; box-shadow: 0 0 12px rgba(201,169,110,.4); }
   html[data-skin="standard"] .skin-check { background: #c9a96e; }
-  html[data-skin="standard"] #skin-close { background: transparent; border-color: rgba(201,169,110,0.4); color: #e8e4d8; }
+  html[data-skin="standard"] #skin-close, html[data-skin="standard"] #lock-recheck { background: transparent; border-color: rgba(201,169,110,0.4); color: #e8e4d8; }
   html[data-skin="standard"] #toast { background: #2a3a2f; border: 1px solid rgba(76,169,122,0.5); color: #a9e0bd; box-shadow: none; }
   html[data-skin="standard"] #toast.error { background: #3c181a; border-color: rgba(217,83,79,0.5); color: #f3b5b0; }
 
@@ -445,9 +445,9 @@
   html[data-skin="d"] .lg-sec { color: #ffe46b; }
   html[data-skin="d"] .lg-line { background: none; border: 2px solid #444; border-radius: 0; }
   /* 使い切りの確認：下のメッセージ欄のように出す */
-  html[data-skin="d"] #confirm-overlay, html[data-skin="d"] #relogin-overlay, html[data-skin="d"] #skin-overlay { background: rgba(0,0,0,.6); }
+  html[data-skin="d"] #confirm-overlay, html[data-skin="d"] #relogin-overlay, html[data-skin="d"] #skin-overlay, html[data-skin="d"] #lock-overlay { background: rgba(0,0,0,.6); }
   html[data-skin="d"] #confirm-overlay { align-items: flex-end; padding-bottom: calc(18px + env(safe-area-inset-bottom, 0px)); }
-  html[data-skin="d"] #confirm-card, html[data-skin="d"] #relogin-card, html[data-skin="d"] #skin-card {
+  html[data-skin="d"] #confirm-card, html[data-skin="d"] #relogin-card, html[data-skin="d"] #skin-card, html[data-skin="d"] #lock-card {
     background: #000; border: 3px solid #fff; border-radius: 8px; box-shadow: 0 0 0 2px #000, inset 0 0 0 2px #000, 0 10px 30px rgba(0,0,0,.7); text-shadow: none; color: #fff; }
   html[data-skin="d"] #confirm-card { text-align: left; }
   html[data-skin="d"] #confirm-card .ttl { font-weight: 400; font-size: 19px; }
@@ -455,12 +455,12 @@
   html[data-skin="d"] #confirm-card button { background: #000; border: 2px solid #666; border-radius: 0; font-weight: 400; font-size: 19px; color: #fff; text-align: left; padding: 12px 10px 12px 34px; }
   html[data-skin="d"] #confirm-ok { background: #000 !important; border-color: #ffe46b !important; color: #ffe46b !important; }
   html[data-skin="d"] #confirm-ok::before { content: "▶"; border: 0; width: auto; height: auto; left: 10px; filter: none; color: #ffe46b; animation: dblink 1s steps(1) infinite; }
-  html[data-skin="d"] #relogin-card p, html[data-skin="d"] #skin-card .note { color: #ccc; }
-  html[data-skin="d"] #relogin-card .ttl, html[data-skin="d"] #skin-card .ttl { font-weight: 400; }
+  html[data-skin="d"] #relogin-card p, html[data-skin="d"] #skin-card .note, html[data-skin="d"] #lock-card p { color: #ccc; }
+  html[data-skin="d"] #relogin-card .ttl, html[data-skin="d"] #skin-card .ttl, html[data-skin="d"] #lock-card .ttl { font-weight: 400; }
   html[data-skin="d"] .skin-choice { background: #000; border: 2px solid #666; border-radius: 0; color: #fff; font-weight: 400; }
   html[data-skin="d"] .skin-choice.sel { border-color: #ffe46b; color: #ffe46b; box-shadow: none; }
   html[data-skin="d"] .skin-check { background: #ffe46b; border-radius: 0; }
-  html[data-skin="d"] #skin-close { background: #000; border: 2px solid #666; border-radius: 0; font-weight: 400; color: #fff; }
+  html[data-skin="d"] #skin-close, html[data-skin="d"] #lock-recheck { background: #000; border: 2px solid #666; border-radius: 0; font-weight: 400; color: #fff; }
   /* 知らせ：メッセージ欄のように */
   html[data-skin="d"] #toast { background: #000; border: 3px solid #fff; border-radius: 8px; box-shadow: 0 0 0 2px #000, inset 0 0 0 2px #000; color: #fff; font-weight: 400; font-size: 17px; text-align: left; }
   html[data-skin="d"] #toast.error { border-color: #ff8a80; color: #ffb4aa; }
@@ -601,12 +601,12 @@
   html[data-skin="e"] #cmd-bar button.active::before { display: none; }
   html[data-skin="e"] #cmd-bar .sep { border-top: 1px solid rgba(255,138,30,.5); }
   /* 確認・再ログイン・スキンの窓 */
-  html[data-skin="e"] #confirm-overlay, html[data-skin="e"] #relogin-overlay, html[data-skin="e"] #skin-overlay { background: rgba(0,0,0,.65); }
-  html[data-skin="e"] #confirm-card, html[data-skin="e"] #relogin-card, html[data-skin="e"] #skin-card {
+  html[data-skin="e"] #confirm-overlay, html[data-skin="e"] #relogin-overlay, html[data-skin="e"] #skin-overlay, html[data-skin="e"] #lock-overlay { background: rgba(0,0,0,.65); }
+  html[data-skin="e"] #confirm-card, html[data-skin="e"] #relogin-card, html[data-skin="e"] #skin-card, html[data-skin="e"] #lock-card {
     background: #140a00; color: #ffe7c8; border: 2px solid #ff8a1e; border-radius: 0; text-shadow: none; box-shadow: 0 14px 30px rgba(0,0,0,.6);
     clip-path: polygon(14px 0, 100% 0, 100% calc(100% - 14px), calc(100% - 14px) 100%, 0 100%, 0 14px); }
-  html[data-skin="e"] #confirm-card .ttl, html[data-skin="e"] #relogin-card .ttl, html[data-skin="e"] #skin-card .ttl { font-family: "Shippori Mincho B1", serif; color: #fff; }
-  html[data-skin="e"] #confirm-line, html[data-skin="e"] #relogin-card p, html[data-skin="e"] #skin-card .note { color: #ffd9a8; }
+  html[data-skin="e"] #confirm-card .ttl, html[data-skin="e"] #relogin-card .ttl, html[data-skin="e"] #skin-card .ttl, html[data-skin="e"] #lock-card .ttl { font-family: "Shippori Mincho B1", serif; color: #fff; }
+  html[data-skin="e"] #confirm-line, html[data-skin="e"] #relogin-card p, html[data-skin="e"] #skin-card .note, html[data-skin="e"] #lock-card p { color: #ffd9a8; }
   html[data-skin="e"] #confirm-card button { border-radius: 0; padding: 13px 0; text-shadow: none; }
   html[data-skin="e"] #confirm-ok { background: #e8452c !important; border: 0 !important; color: #fff !important; }
   html[data-skin="e"] #confirm-ok::before { display: none; }
@@ -614,7 +614,7 @@
   html[data-skin="e"] .skin-choice { background: #000; border: 1.5px solid rgba(255,138,30,.5); border-radius: 0; color: #ffe7c8; text-shadow: none; }
   html[data-skin="e"] .skin-choice.sel { border-color: #ff8a1e; box-shadow: 0 0 12px rgba(255,138,30,.5); }
   html[data-skin="e"] .skin-check { background: #ff8a1e; border-radius: 0; }
-  html[data-skin="e"] #skin-close { background: transparent; border: 1px solid #ff8a1e; border-radius: 0; color: #ff8a1e; text-shadow: none; }
+  html[data-skin="e"] #skin-close, html[data-skin="e"] #lock-recheck { background: transparent; border: 1px solid #ff8a1e; border-radius: 0; color: #ff8a1e; text-shadow: none; }
   /* 知らせ */
   html[data-skin="e"] #toast { background: #140a00; border: 2px solid #ff8a1e; border-radius: 0; color: #ffe7c8; }
   html[data-skin="e"] #toast.error { border-color: #e8452c; color: #ffb4aa; }
@@ -688,11 +688,11 @@
   html[data-skin="k"] #cmd-bar button.active::before { display: none; }
   html[data-skin="k"] #cmd-bar .sep { border-top: 2px solid #5a1a1c; }
   /* 確認・再ログイン・スキンの窓：銀の板＋上に赤い帯 */
-  html[data-skin="k"] #confirm-overlay, html[data-skin="k"] #relogin-overlay, html[data-skin="k"] #skin-overlay { background: rgba(10,0,0,.65); }
-  html[data-skin="k"] #confirm-card, html[data-skin="k"] #relogin-card, html[data-skin="k"] #skin-card {
+  html[data-skin="k"] #confirm-overlay, html[data-skin="k"] #relogin-overlay, html[data-skin="k"] #skin-overlay, html[data-skin="k"] #lock-overlay { background: rgba(10,0,0,.65); }
+  html[data-skin="k"] #confirm-card, html[data-skin="k"] #relogin-card, html[data-skin="k"] #skin-card, html[data-skin="k"] #lock-card {
     background: linear-gradient(180deg, #f2f2f5, #c9c9d0); color: #111; border: 2px solid #1c1c1f; border-top: 10px solid #e0262b; border-radius: 6px; text-shadow: none; box-shadow: 0 14px 30px rgba(0,0,0,.6); }
   html[data-skin="k"] #confirm-card .ttl, html[data-skin="k"] #skin-card .ttl { font-family: "Dela Gothic One", sans-serif; font-weight: 400; }
-  html[data-skin="k"] #confirm-line, html[data-skin="k"] #relogin-card p, html[data-skin="k"] #skin-card .note { color: #333; }
+  html[data-skin="k"] #confirm-line, html[data-skin="k"] #relogin-card p, html[data-skin="k"] #skin-card .note, html[data-skin="k"] #lock-card p { color: #333; }
   html[data-skin="k"] #confirm-card button { border-radius: 4px; padding: 13px 0; text-shadow: none; }
   html[data-skin="k"] #confirm-ok { background: #e0262b !important; border: 0 !important; border-bottom: 4px solid #7a0d10 !important; color: #fff !important; }
   html[data-skin="k"] #confirm-ok::before { display: none; }
@@ -700,7 +700,7 @@
   html[data-skin="k"] .skin-choice { background: #fff; border: 2px solid #8d8d96; border-radius: 6px; color: #111; text-shadow: none; }
   html[data-skin="k"] .skin-choice.sel { border-color: #e0262b; box-shadow: 0 0 0 3px #e0262b; }
   html[data-skin="k"] .skin-check { background: #e0262b; color: #fff; }
-  html[data-skin="k"] #skin-close { background: #fff; border: 2px solid #1c1c1f; border-radius: 4px; color: #111; text-shadow: none; }
+  html[data-skin="k"] #skin-close, html[data-skin="k"] #lock-recheck { background: #fff; border: 2px solid #1c1c1f; border-radius: 4px; color: #111; text-shadow: none; }
   /* 知らせ */
   html[data-skin="k"] #toast { background: #e0262b; border: 0; border-bottom: 4px solid #7a0d10; border-radius: 4px; color: #fff; }
   html[data-skin="k"] #toast.error { background: #3c0a0c; border-bottom-color: #e0262b; }
@@ -818,10 +818,10 @@
   html[data-skin="g"] #cmd-bar .sep + button { background: #e23b3b; border-bottom-color: #9c1f1f; }
   html[data-skin="g"] #cmd-bar button:disabled { opacity: .5; }
   /* 確認・再ログイン・スキンの窓：白い板＋上に青い帯 */
-  html[data-skin="g"] #confirm-overlay, html[data-skin="g"] #relogin-overlay, html[data-skin="g"] #skin-overlay { background: rgba(10,12,18,.6); }
-  html[data-skin="g"] #confirm-card, html[data-skin="g"] #relogin-card, html[data-skin="g"] #skin-card {
+  html[data-skin="g"] #confirm-overlay, html[data-skin="g"] #relogin-overlay, html[data-skin="g"] #skin-overlay, html[data-skin="g"] #lock-overlay { background: rgba(10,12,18,.6); }
+  html[data-skin="g"] #confirm-card, html[data-skin="g"] #relogin-card, html[data-skin="g"] #skin-card, html[data-skin="g"] #lock-card {
     background: linear-gradient(180deg, #f6f7fa, #d9dee7); color: #1a2030; border: 2px solid #9aa3b5; border-top: 10px solid #2f63d8; border-radius: 4px; text-shadow: none; box-shadow: 0 14px 30px rgba(0,0,0,.5); }
-  html[data-skin="g"] #confirm-line, html[data-skin="g"] #relogin-card p, html[data-skin="g"] #skin-card .note { color: #364056; }
+  html[data-skin="g"] #confirm-line, html[data-skin="g"] #relogin-card p, html[data-skin="g"] #skin-card .note, html[data-skin="g"] #lock-card p { color: #364056; }
   html[data-skin="g"] #confirm-card button { padding: 13px 0; border-radius: 3px; text-shadow: none; }
   html[data-skin="g"] #confirm-ok { background: #2f63d8 !important; border: 0 !important; border-bottom: 4px solid #1d3f91 !important; color: #fff !important; }
   html[data-skin="g"] #confirm-ok::before { display: none; }
@@ -829,7 +829,7 @@
   html[data-skin="g"] .skin-choice { background: #fff; border: 2px solid #9aa3b5; border-radius: 4px; color: #1a2030; text-shadow: none; }
   html[data-skin="g"] .skin-choice.sel { border-color: #ffd23f; box-shadow: 0 0 0 3px #ffd23f; }
   html[data-skin="g"] .skin-check { background: #ffd23f; }
-  html[data-skin="g"] #skin-close { background: #e6e9ef; border: 2px solid #9aa3b5; border-radius: 3px; color: #1a2030; text-shadow: none; }
+  html[data-skin="g"] #skin-close, html[data-skin="g"] #lock-recheck { background: #e6e9ef; border: 2px solid #9aa3b5; border-radius: 3px; color: #1a2030; text-shadow: none; }
   /* 知らせ：青い板 */
   html[data-skin="g"] #toast { background: #2f63d8; border: 0; border-bottom: 4px solid #1d3f91; border-radius: 4px; color: #fff; }
   html[data-skin="g"] #toast.error { background: #e23b3b; border-bottom-color: #9c1f1f; }
@@ -859,6 +859,18 @@
   html[data-skin="g"] #app-main .win { background: rgba(24,28,35,.55); border-color: rgba(120,130,150,.8); }
   html[data-skin="e"] #app-main .win, html[data-skin="e"] #app-header { background: rgba(20,10,0,.5); }
   html[data-skin="k"] #app-main .win { background: rgba(10,2,3,.5); }
+  /* システムロック中のポップアップ（材料入出庫システムでロック中のとき） */
+  #lock-card .since { font-size: 13px; margin: 0 0 4px; opacity: .85; }
+  #lock-recheck:disabled { opacity: .6; }
+  /* ログイン画面右上：棚卸し専用画面への入口（スキンの窓の見た目に合わせる） */
+  .tana-btn { position: absolute; top: calc(14px + env(safe-area-inset-top, 0px)); right: 14px; z-index: 6; display: inline-flex; align-items: center; gap: 6px;
+    padding: 9px 14px; min-height: 44px; font-size: 15px; color: inherit; text-decoration: none; cursor: pointer; }
+  .tana-btn:focus-visible { outline: 2px solid var(--cur); outline-offset: 2px; }
+  html[data-skin="standard"] .tana-btn { border: 1px solid rgba(201,169,110,0.5); border-radius: 8px; color: #f0d9a0; font-size: 14px; }
+  html[data-skin="d"] .tana-btn { color: #fff; }
+  html[data-skin="e"] .tana-btn { color: #ffb466; }
+  html[data-skin="k"] .tana-btn { color: #ffd6d7; }
+  html[data-skin="g"] .tana-btn { color: #e8edf5; }
 </style>
 </head>
 <body>
@@ -867,6 +879,8 @@
 
   <!-- ログイン画面 -->
   <div id="login-screen">
+    <!-- 棚卸し専用画面への入口（tana.html。タブレットで使う） -->
+    <a class="win tana-btn" id="tana-link" href="tana.html">📋 棚卸し</a>
     <div class="stars" id="login-stars" aria-hidden="true"></div>
     <div class="gem-row" id="login-gems" aria-hidden="true"></div>
     <div class="sword-row" id="login-sword" aria-hidden="true"></div>
@@ -944,6 +958,16 @@
     <div class="ttl">ログインの有効期限が切れました</div>
     <p>続けるには、もう一度ログインしてください。<br>入力中の内容はそのまま残ります。</p>
     <div id="gsi-button-relogin"></div>
+  </div>
+</div>
+
+<!-- システムロック中のお知らせ：材料入出庫システムでロック中のときに出す（この画面からは解除しない） -->
+<div id="lock-overlay" hidden>
+  <div id="lock-card" role="alertdialog" aria-labelledby="lock-ttl">
+    <div class="ttl" id="lock-ttl">現在システムロック中です</div>
+    <p>棚卸しのため、入出庫などの操作を止めています。</p>
+    <p class="since" id="lock-since"></p>
+    <button type="button" id="lock-recheck" onclick="recheckSystemLock()">最新の状態を確認</button>
   </div>
 </div>
 
@@ -1335,6 +1359,31 @@ function applyData(data) {
   }
   renderCurrentTab();
   renderLogTab();
+  showSystemLock(data.systemLock);
+}
+
+/* ---------- システムロック（材料入出庫システムでロック中のときは、使い切りなどを止めて知らせる） ---------- */
+function showSystemLock(st) {
+  var locked = !!(st && st.locked);
+  document.getElementById('lock-since').textContent = locked && st.since ? 'ロック開始：' + st.since : '';
+  document.getElementById('lock-overlay').hidden = !locked;
+  if (locked) closeConfirm();
+}
+
+function recheckSystemLock() {
+  var btn = document.getElementById('lock-recheck');
+  btn.disabled = true;
+  btn.textContent = '確認中…';
+  callGas('getSystemLock', []).then(function (st) {
+    showSystemLock(st);
+    if (!st.locked) { showToast('ロックが解除されています', false); reloadData(); }
+    else showToast('まだシステムロック中です', true);
+  }).catch(function (err) {
+    showToast(err.message, true);
+  }).finally(function () {
+    btn.disabled = false;
+    btn.textContent = '最新の状態を確認';
+  });
 }
 
 // 他の端末やメインアプリで出庫・返却したときに取り直す（アプリを開いたままにすることが多いため）
@@ -1459,6 +1508,7 @@ function submitConsume() {
     callGas('getBootstrap', []).then(applyData).catch(function () {});
   }).catch(function (err) {
     setConfirmBusy(false);
+    if (/システムロック中/.test(err.message)) { closeConfirm(); showSystemLock({ locked: true, since: '' }); recheckSystemLock(); return; }
     showToast(err.message, true);
   });
 }
@@ -1807,6 +1857,7 @@ function resetAppView() {
   Zairyo.ready = false;
   Zairyo.loading = false;
   document.getElementById('confirm-overlay').hidden = true;
+  document.getElementById('lock-overlay').hidden = true;
   closeSkinDialog();
   document.getElementById('app-shell').hidden = true;
   document.querySelector('.screen').classList.remove('wide'); // ログイン画面はスマホと同じ幅に戻す

@@ -1,0 +1,1056 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>棚卸し</title>
+<link rel="icon" href="icons/icon-192.png?v=20261202">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@500;700;900&display=swap">
+<script src="https://accounts.google.com/gsi/client" async defer></script>
+<style>
+/* 棚卸しアプリ（初年度用）。縦向きのタブレットで使う1画面フォーム（B形式）
+   ・明るい作業向けの配色（白地・濃い文字・青の操作色・緑の完了・橙の注意・赤のプラス公差） */
+:root { color-scheme: light; --page: #eef1f5; --fg: #1b2230; --muted: #5a6475; --line: #d3d9e2; --blue: #2457c5; --blue-d: #173c8c; --ok: #1d8a4e; --warn: #c25e00; --bad: #c62828; --plus: #d9433b; }
+* { box-sizing: border-box; min-width: 0; }
+[hidden] { display: none !important; }
+html, body { margin: 0; background: var(--page); color: var(--fg); }
+body { font: 500 16px/1.55 "Zen Kaku Gothic New", "Noto Sans JP", sans-serif; overflow-x: clip; }
+.app { max-width: 780px; margin: 0 auto; min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column; background: var(--page); }
+.bar { position: sticky; top: 0; z-index: 30; display: flex; align-items: center; gap: 8px; padding: calc(9px + env(safe-area-inset-top, 0px)) 14px 9px; background: var(--fg); color: #fff; font-size: 13px; flex-wrap: wrap; }
+.bar b { font-size: 17px; font-weight: 900; }
+.bar .pill { background: var(--ok); padding: 1px 9px; border-radius: 999px; }
+.bar .pill.ng { background: var(--bad); }
+.bar .sync { margin-left: auto; display: flex; align-items: center; gap: 6px; }
+.bar .dot { width: 10px; height: 10px; border-radius: 50%; background: #5ee08f; }
+.bar .dot.wait { background: #ffb547; } .bar .dot.busy { background: #6fb2ff; animation: pulse .8s infinite alternate; } .bar .dot.err { background: #ff6b6b; }
+@keyframes pulse { to { opacity: .35; } }
+.bar a { color: #cfd8ea; }
+.tabs { position: sticky; top: var(--barh, 44px); z-index: 25; display: grid; grid-template-columns: repeat(4, 1fr); background: #dfe4eb; }
+.tabs button { font: 700 15px/1 inherit; font-family: inherit; color: var(--muted); background: none; border: 0; border-bottom: 3px solid transparent; padding: 14px 0; min-height: 48px; cursor: pointer; }
+.tabs button[aria-selected="true"] { color: var(--fg); background: var(--page); border-bottom-color: var(--blue); }
+.tabs .n { display: inline-block; font-size: 11px; margin-left: 4px; padding: 0 6px; border-radius: 999px; background: #c9d1dc; color: var(--fg); }
+.tabs [aria-selected="true"] .n { background: var(--blue); color: #fff; }
+.pane { flex: 1; padding: 12px 14px 18px; display: flex; flex-direction: column; gap: 10px; }
+.foot { position: sticky; bottom: 0; z-index: 20; padding: 10px 14px calc(12px + env(safe-area-inset-bottom, 0px)); background: #fff; border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: 8px; }
+
+.lbl { font-size: 12.5px; color: var(--muted); font-weight: 700; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.lbl .auto { font-size: 11px; color: var(--blue); background: #eaf0fd; padding: 0 6px; border-radius: 4px; }
+.g2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.g3 { display: grid; grid-template-columns: 1.1fr 1fr; gap: 10px; }
+.f { display: flex; flex-direction: column; gap: 4px; position: relative; }
+input[type="text"], input[type="password"], input:not([type]) { font: 900 18px inherit; font-family: inherit; color: var(--fg); width: 100%; height: 50px; padding: 0 12px; border: 2px solid var(--line); border-radius: 10px; background: #fff; }
+input:focus { outline: none; border-color: var(--blue); box-shadow: 0 0 0 3px rgba(36,87,197,.15); }
+input.auto { border-style: dashed; border-color: #a9b9d8; background: #f3f6fb; }
+input.ng { border-color: var(--bad); background: #fff4f4; }
+input::placeholder { color: #a3abb8; font-weight: 500; font-size: 15px; }
+.drop { position: absolute; left: 0; right: 0; top: 100%; z-index: 40; margin-top: 4px; background: #fff; border: 1.5px solid var(--line); border-radius: 10px; box-shadow: 0 10px 24px rgba(0,0,0,.14); max-height: 300px; overflow: auto; }
+.drop button { display: flex; width: 100%; justify-content: space-between; gap: 8px; text-align: left; font: 700 16px inherit; font-family: inherit; color: var(--fg); background: none; border: 0; border-bottom: 1px solid #eef1f5; padding: 12px; min-height: 46px; cursor: pointer; }
+.drop button small { color: var(--muted); font-weight: 500; font-size: 12px; }
+.drop button.new { color: var(--blue); }
+.drop button:hover, .drop button:focus-visible { background: #eef3ff; outline: none; }
+.sugg { display: flex; flex-wrap: wrap; gap: 6px; }
+.sugg button { font: 900 14px inherit; font-family: inherit; color: var(--fg); padding: 8px 11px; min-height: 40px; border-radius: 9px; background: #eef3ff; border: 1.5px solid #b9c9f0; cursor: pointer; }
+.sugg button small { font-size: 11px; color: var(--muted); font-weight: 700; margin-left: 4px; }
+.sugg button.on { background: var(--blue); color: #fff; border-color: var(--blue); } .sugg button.on small { color: #dbe5ff; }
+.tol { display: grid; grid-template-columns: 1fr auto 1fr; gap: 8px; align-items: center; }
+.tol .sep { font-size: 22px; font-weight: 900; color: var(--muted); }
+.tolbox { display: flex; gap: 6px; align-items: center; }
+.sign { width: 50px; height: 50px; flex-shrink: 0; border-radius: 10px; border: 2px solid var(--line); background: #f3f5f8; font: 900 22px inherit; font-family: inherit; color: var(--fg); cursor: pointer; }
+.sign.plus { color: var(--plus); border-color: var(--plus); background: #fdeceb; }
+.tolnote { font-size: 12px; color: var(--plus); font-weight: 700; }
+.preview { font-size: 13px; color: var(--muted); } .preview b { color: var(--fg); font-size: 15px; }
+.check { display: flex; align-items: center; gap: 8px; font-weight: 700; cursor: pointer; user-select: none; min-height: 40px; }
+.check input { width: 22px; height: 22px; accent-color: var(--blue); }
+.ln { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 8px; align-items: center; padding: 8px 10px; border-radius: 10px; background: #fff; border: 1.5px solid var(--line); }
+.ln .k { font-weight: 700; } .ln .k small { display: block; font-size: 11px; color: var(--muted); font-weight: 500; }
+.ln .k input { height: 44px; font-size: 17px; width: 9em; max-width: 100%; }
+.step { display: flex; align-items: center; gap: 6px; }
+.step button { width: 48px; height: 48px; border-radius: 10px; border: 0; background: #e3e8f0; font: 900 22px inherit; font-family: inherit; color: var(--fg); cursor: pointer; }
+.step input { width: 72px; height: 48px; text-align: center; font-size: 22px; padding: 0 4px; border-color: var(--blue); }
+.del { width: 40px; height: 40px; border-radius: 8px; border: 0; background: none; color: var(--muted); font-size: 18px; cursor: pointer; }
+.add { font: 700 15px inherit; font-family: inherit; padding: 11px 12px; min-height: 46px; border-radius: 10px; border: 2px dashed #9fb2d8; color: var(--blue); background: #f6f8fd; cursor: pointer; }
+.sum { display: flex; justify-content: space-between; font-weight: 700; } .sum b { font-size: 18px; }
+.big { font: 900 17px inherit; font-family: inherit; padding: 14px; min-height: 54px; border-radius: 12px; color: #fff; background: var(--blue); border: 0; border-bottom: 4px solid var(--blue-d); cursor: pointer; }
+.big:disabled { background: #a9b4c6; border-bottom-color: #8b96a8; cursor: default; }
+.big.sub { background: #fff; color: var(--fg); border: 2px solid var(--line); }
+.big.danger { background: #fff; color: var(--bad); border: 2px solid #f0b7b7; }
+.two { display: grid; grid-template-columns: 1fr 2fr; gap: 8px; }
+.msg { min-height: 1.4em; font-size: 13.5px; font-weight: 700; }
+.msg.err { color: var(--bad); } .msg.warn { color: var(--warn); } .msg.ok { color: var(--ok); }
+.hint { padding: 9px 11px; border-radius: 10px; background: #fff4e5; border: 1.5px solid #f0c79a; color: #7a3d00; font-size: 13.5px; }
+.hint.blue { background: #eef3ff; border-color: #b9c9f0; color: #173c8c; }
+.list { display: flex; flex-direction: column; gap: 6px; }
+.it { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px; align-items: center; padding: 10px 11px; border-radius: 10px; background: #fff; border: 1.5px solid var(--line); cursor: pointer; text-align: left; font: inherit; color: inherit; width: 100%; }
+.it.editing { border-color: var(--blue); box-shadow: 0 0 0 2px rgba(36,87,197,.15); }
+.it .t { font-weight: 900; } .it .s { font-size: 12px; color: var(--muted); }
+.st { font-size: 12px; font-weight: 700; padding: 2px 9px; border-radius: 999px; white-space: nowrap; background: #e2f4ea; color: var(--ok); }
+.st.wait { background: #fff1e0; color: var(--warn); } .st.ng { background: #fdeaea; color: var(--bad); }
+.empty { color: var(--muted); font-size: 14px; text-align: center; padding: 14px; }
+table { width: 100%; border-collapse: collapse; font-size: 13px; }
+th { text-align: left; font-size: 11.5px; color: var(--muted); padding: 5px 4px; border-bottom: 2px solid var(--line); white-space: nowrap; }
+td { padding: 6px 4px; border-bottom: 1px solid var(--line); font-weight: 700; }
+td input { height: 44px; font-size: 16px; }
+.mono { font-variant-numeric: tabular-nums; }
+.kpis { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.kpi { background: #fff; border: 1px solid var(--line); border-radius: 10px; padding: 10px; }
+.kpi .n { font-size: 26px; font-weight: 900; line-height: 1.1; } .kpi .l { font-size: 12px; color: var(--muted); font-weight: 700; }
+.scroll { overflow-x: auto; }
+.card { background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 16px; display: flex; flex-direction: column; gap: 10px; }
+.card h2 { margin: 0; font-size: 20px; }
+.card p { margin: 0; color: var(--muted); font-size: 14.5px; }
+.gate { flex: 1; padding: 20px 14px; display: flex; flex-direction: column; gap: 14px; max-width: 560px; width: 100%; margin: 0 auto; }
+#gsi-btn { display: flex; justify-content: center; min-height: 44px; }
+.toast { position: fixed; left: 50%; bottom: calc(96px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); background: var(--fg); color: #fff; padding: 10px 16px; border-radius: 10px; font-weight: 700; font-size: 14px; z-index: 80; max-width: 92vw; text-align: center; white-space: pre-line; }
+.toast.err { background: var(--bad); }
+.ov { position: fixed; inset: 0; background: rgba(15,20,30,.55); display: flex; align-items: center; justify-content: center; padding: 16px; z-index: 70; }
+.dlg { width: min(460px, 100%); background: #fff; border-radius: 16px; padding: 20px; box-shadow: 0 20px 50px rgba(0,0,0,.3); display: flex; flex-direction: column; gap: 10px; }
+.dlg h3 { margin: 0; font-size: 20px; }
+.dlg p { margin: 0; color: var(--muted); font-size: 14.5px; white-space: pre-line; }
+.dlg .row { display: flex; gap: 8px; }
+.dlg .row button { flex: 1; }
+button:focus-visible, input:focus-visible, a:focus-visible { outline: 3px solid rgba(36,87,197,.45); outline-offset: 2px; }
+@media (max-width: 480px) { .g3 { grid-template-columns: 1fr; } .kpi .n { font-size: 22px; } }
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="bar" id="bar"><b>棚卸し</b><span class="pill" id="statePill" hidden></span><span id="whoLbl"></span>
+    <span class="sync" id="syncBox" hidden><span class="dot" id="dot"></span><span id="syncText"></span></span></div>
+
+  <!-- 入口：ログイン → 状態確認 → パスワードで開始／参加 -->
+  <section class="gate" id="gate">
+    <div class="card" id="gLogin">
+      <h2>棚卸し</h2>
+      <p>会社のGoogleアカウントでログインしてください。</p>
+      <div id="gsi-btn"></div>
+      <div class="msg err" id="loginErr"></div>
+      <a href="index.html" style="font-size:14px;color:var(--muted)">← 材料管理アプリに戻る</a>
+    </div>
+    <div class="card" id="gLoading" hidden><p>読み込み中…</p></div>
+    <div class="card" id="gNoLock" hidden>
+      <h2>システムロックがかかっていません</h2>
+      <p>棚卸しを始める前に、材料入出庫システムの左下の「システムロック」でロックしてください。ロック中でないと棚卸しは始められません。</p>
+      <button type="button" class="big" id="gRecheck">ロックしたので、もう一度確認する</button>
+      <a href="index.html" style="font-size:14px;color:var(--muted)">← 材料管理アプリに戻る</a>
+    </div>
+    <div class="card" id="gStart" hidden>
+      <h2 id="gStartTtl">棚卸しを開始</h2>
+      <p id="gStartDesc"></p>
+      <div class="f"><span class="lbl">この端末の名前（例：タブレット1）</span><input id="devName" placeholder="タブレット1" autocomplete="off"></div>
+      <div class="f"><span class="lbl">棚卸しのパスワード</span><input id="startPw" type="password" autocomplete="off"></div>
+      <div class="msg err" id="startErr"></div>
+      <button type="button" class="big" id="startBtn">棚卸しを開始</button>
+      <a href="index.html" style="font-size:14px;color:var(--muted)">← 材料管理アプリに戻る</a>
+    </div>
+    <div class="card" id="gDone" hidden>
+      <h2>棚卸しを確定しました</h2>
+      <p id="gDoneDesc"></p>
+      <div class="hint">システムロックはまだかかったままです。在庫マスタを確かめてから、材料入出庫システムの「ロック解除」で解除してください。</div>
+      <a href="index.html" class="big sub" style="text-align:center;text-decoration:none">材料管理アプリに戻る</a>
+    </div>
+  </section>
+
+  <!-- 入力画面 -->
+  <div id="work" hidden style="display:flex;flex-direction:column;flex:1">
+    <div class="tabs" role="tablist" id="tabs">
+      <button role="tab" aria-selected="true" data-tab="std">定尺<span class="n" id="nStd">0</span></button>
+      <button role="tab" aria-selected="false" data-tab="off">端材<span class="n" id="nOff">0</span></button>
+      <button role="tab" aria-selected="false" data-tab="new">新規<span class="n" id="nNew">0</span></button>
+      <button role="tab" aria-selected="false" data-tab="chk">確認</button>
+    </div>
+
+    <div class="hint" id="lockWarn" hidden style="margin:10px 14px 0">システムロックが解除されています。入力は保存できません。材料入出庫システムでロックし直してください。</div>
+
+    <!-- 定尺・新規（同じ入力欄を使う） -->
+    <section class="pane" id="paneForm">
+      <div class="hint" id="newHint" hidden>会社別シートの受入履歴に<b>ない材料</b>を登録します。材質は新しく追加できます。分からない項目は空欄のままで構いません。</div>
+      <div class="g3">
+        <div class="f"><span class="lbl">材質</span><input id="mat" placeholder="例：SUS304" autocomplete="off" autocapitalize="characters"><div class="drop" id="matDrop" hidden></div></div>
+        <div class="f"><span class="lbl">φ（径）</span><input id="dia" placeholder="例：20" inputmode="decimal" autocomplete="off"><div class="drop" id="diaDrop" hidden></div></div>
+      </div>
+      <div>
+        <div class="lbl" id="histLbl" style="margin-bottom:6px">材質とφを入れると、会社別シートの受入履歴から候補が出ます</div>
+        <div class="sugg" id="hist"></div>
+      </div>
+      <div class="f"><span class="lbl">長さ（mm）<span class="auto" id="aLen" hidden>自動</span></span>
+        <input id="len" placeholder="例：2000" inputmode="decimal" autocomplete="off"><div class="sugg" id="lenSugg" style="margin-top:4px"></div></div>
+      <div class="f"><span class="lbl">公差 <span class="auto" id="aTol" hidden>自動</span></span>
+        <div class="tol">
+          <div class="tolbox"><button type="button" class="sign" id="sMin" aria-label="左の公差の符号">ー</button><input id="tMin" placeholder="0" inputmode="decimal" autocomplete="off" aria-label="公差（左）"></div><span class="sep">／</span>
+          <div class="tolbox"><button type="button" class="sign" id="sMax" aria-label="右の公差の符号">ー</button><input id="tMax" placeholder="0" inputmode="decimal" autocomplete="off" aria-label="公差（右）"></div>
+        </div>
+        <div class="tolnote">※ 基本はマイナス（ー）です。プラスのときはボタンで＋に切り替えてください。片方だけ入れると、もう片方は 0 になります。</div>
+        <div class="preview">在庫マスタに入る公差：<b id="tolPrev">なし</b></div>
+      </div>
+      <div class="f"><label class="check"><input type="checkbox" id="thkOn"> 厚さあり <span class="auto lbl" id="aThk" hidden style="margin-left:4px">自動</span></label>
+        <input id="thk" placeholder="例：2.0 や 5T" autocomplete="off" autocapitalize="characters" hidden></div>
+      <div class="f"><span class="lbl">ロットNo（分からなければ空欄）</span><input id="lot" placeholder="例：260012" autocomplete="off" inputmode="text"></div>
+      <div class="lbl">本数</div>
+      <div id="lines"></div>
+      <button type="button" class="add" id="addJob">＋ 手配番号付きの材料を足す</button>
+      <div class="msg" id="formMsg"></div>
+      <button type="button" class="big danger" id="delEntry" hidden>この入力を消す</button>
+      <div style="height:6px"></div>
+      <div class="lbl" id="savedLbl">この端末で入力した定尺（タップで直す）</div>
+      <div class="list" id="savedList"></div>
+    </section>
+
+    <!-- 端材 -->
+    <section class="pane" id="paneOff" hidden>
+      <div class="g3">
+        <div class="f"><span class="lbl">材質</span><input id="oMat" placeholder="例：A5052" autocomplete="off" autocapitalize="characters"><div class="drop" id="oMatDrop" hidden></div></div>
+        <div class="f"><span class="lbl">φ（径）</span><input id="oDia" placeholder="例：30" inputmode="decimal" autocomplete="off"><div class="drop" id="oDiaDrop" hidden></div></div>
+      </div>
+      <div class="f"><span class="lbl">公差 <span class="auto" id="oaTol" hidden>自動</span></span>
+        <div class="tol">
+          <div class="tolbox"><button type="button" class="sign" id="osMin" aria-label="左の公差の符号">ー</button><input id="otMin" placeholder="0" inputmode="decimal" autocomplete="off" aria-label="公差（左）"></div><span class="sep">／</span>
+          <div class="tolbox"><button type="button" class="sign" id="osMax" aria-label="右の公差の符号">ー</button><input id="otMax" placeholder="0" inputmode="decimal" autocomplete="off" aria-label="公差（右）"></div>
+        </div>
+        <div class="preview">在庫マスタに入る公差：<b id="oTolPrev">なし</b></div>
+      </div>
+      <div class="f"><label class="check"><input type="checkbox" id="oThkOn"> 厚さあり</label><input id="oThk" placeholder="例：2.0 や 5T" autocomplete="off" autocapitalize="characters" hidden></div>
+      <div class="lbl">端材（1本ずつ。ロットNoが分からなければ空欄）</div>
+      <div class="scroll"><table><thead><tr><th>#</th><th>長さ mm</th><th>ロットNo</th><th></th></tr></thead><tbody id="offRows"></tbody></table></div>
+      <button type="button" class="add" id="addOff">＋ 端材を1本足す（ロットNoは前の行を引き継ぐ）</button>
+      <div class="msg" id="offMsg"></div>
+      <button type="button" class="big danger" id="delOff" hidden>この入力を消す</button>
+      <div class="lbl">この端末で入力した端材（タップで直す）</div>
+      <div class="list" id="offList"></div>
+    </section>
+
+    <!-- 確認・確定 -->
+    <section class="pane" id="paneChk" hidden>
+      <div class="hint blue" id="chkNote">全部の端末で送信済みの入力をまとめて表示しています。</div>
+      <div class="kpis"><div class="kpi"><div class="n" id="kRows">-</div><div class="l">在庫マスタに入る行</div></div><div class="kpi"><div class="n" id="kTotal">-</div><div class="l">定尺の合計本数</div></div><div class="kpi"><div class="n" id="kOff">-</div><div class="l">端材</div></div></div>
+      <div class="msg warn" id="kWaitMsg"></div>
+      <div class="lbl">入力した人・端末</div>
+      <div class="list" id="peopleList"></div>
+      <div class="lbl">確定すると在庫マスタに入る形</div>
+      <div class="scroll"><table><thead><tr><th>材質</th><th>径</th><th>長さ</th><th>公差</th><th>厚さ</th><th>在庫数</th><th>ロットNo</th><th>端材</th><th>手配番号</th></tr></thead><tbody id="chkRows"></tbody></table></div>
+      <button type="button" class="big sub" id="chkReload">最新の状態にする</button>
+      <div style="height:8px"></div>
+      <button type="button" class="big" id="confirmBtn">棚卸し確定</button>
+      <p style="margin:0;font-size:13px;color:var(--muted)">確定すると、ここに出ている内容で在庫マスタを作り直します（確定前の在庫マスタはコピーに残っています）。確定してもシステムロックは外れません。</p>
+    </section>
+
+    <div class="foot" id="foot">
+      <div class="sum"><span id="sumLbl">この規格の合計</span><b id="sumVal">0本</b></div>
+      <div class="two"><button type="button" class="big sub" id="clear">クリア</button><button type="button" class="big" id="save" disabled>保存</button></div>
+    </div>
+  </div>
+</div>
+
+<div class="ov" id="ov" hidden><div class="dlg" id="dlg"></div></div>
+<div class="toast" id="toast" hidden></div>
+
+<script>
+(function () {
+'use strict';
+
+/* ============================================================
+ * 設定（index.html の CONFIG と同じ値）
+ * ========================================================== */
+var CONFIG = {
+  GAS_URL: 'https://script.google.com/macros/s/AKfycbw_lDUTtmut5m5Phk1wFSsIvH21IgqUzfWXb9enqDdhLpYjN8k2P0VoqoFE5vZOu_sU/exec',
+  CLIENT_ID: '824468000236-f8m8ove7h69btvtaho1ufrin4pni2kmk.apps.googleusercontent.com',
+  ALLOWED_DOMAIN: 'nishikaru.co.jp',
+  TIMEOUT_MS: 60000,
+  REFRESH_BEFORE_MS: 10 * 60 * 1000
+};
+var SESSION_KEY = 'zairyo_login_session';   // index.html と同じ（同じタブなら、ログインを引き継ぐ）
+var STATE_KEY = 'zairyo_tana_state_v1';     // この端末に保存する入力（送信前の分も含む）
+var DEVICE_KEY = 'zairyo_tana_device';
+var JOB_RE = /^\d{2}\.\d{2}-\d+$/;           // 手配番号「〇〇.〇〇-◯」
+
+var $ = function (id) { return document.getElementById(id); };
+var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
+// 全角→半角（受入登録と同じ考え方）
+var half = function (s) { return String(s || '').replace(/[０-９Ａ-Ｚａ-ｚ]/g, function (c) { return String.fromCharCode(c.charCodeAt(0) - 0xFEE0); }).replace(/[．。]/g, '.').replace(/[－ー―‐]/g, '-').replace(/　/g, ' ').trim(); };
+var numOnly = function (s) { return half(s).replace(/[^0-9.]/g, ''); };
+var alnum = function (s) { return half(s).replace(/[^0-9A-Za-z.]/g, ''); };
+var matNorm = function (s) { return half(s).replace(/\s+/g, ''); };
+var toastTimer;
+function toast(t, isErr) { var el = $('toast'); el.textContent = t; el.className = 'toast' + (isErr ? ' err' : ''); el.hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(function () { el.hidden = true; }, isErr ? 4000 : 2400); }
+
+/* ============================================================
+ * 公差（gas/js_tolerance.html と同じ規則：左右の値を符号付きのまま並べる。左の0は「0」、右の0は「-0」）
+ * ========================================================== */
+function tolNorm(v) { return String(v == null ? '' : v).replace(/[０-９]/g, function (c) { return String.fromCharCode(c.charCodeAt(0) - 0xFEE0); }).replace(/[．]/g, '.').replace(/[＋]/g, '+').replace(/[－ー―−‐‑‒–—]/g, '-').replace(/\s+/g, ''); }
+function tolZero(a) { return a === '' || Number(a) === 0; }
+function tolSigned(sign, a) { return tolZero(a) ? '0' : sign + a; }
+function parseTol(str) {
+  var s = tolNorm(str);
+  if (!s) return { min: '', max: '' };
+  var idx = -1;
+  for (var i = s.length - 1; i > 0; i--) { if ((s[i] === '+' || s[i] === '-') && /[\d.]/.test(s[i - 1])) { idx = i; break; } }
+  if (idx < 0) {
+    if (s[0] === '-') return { min: '0', max: tolSigned('-', s.slice(1)) };
+    if (s[0] === '+') return { min: tolSigned('+', s.slice(1)), max: '0' };
+    return { min: tolSigned('-', s), max: '0' };
+  }
+  var left = s.slice(0, idx), right = s.slice(idx);
+  var hasSign = left[0] === '+' || left[0] === '-';
+  return { min: tolSigned(hasSign ? left[0] : '-', hasSign ? left.slice(1) : left), max: tolSigned(right[0], right.slice(1)) };
+}
+function formatTol(minSigned, maxSigned) {
+  var a = tolNorm(minSigned), b = tolNorm(maxSigned);
+  if (!a && !b) return '';
+  var split = function (v) { return (v[0] === '+' || v[0] === '-') ? { sign: v[0], abs: v.slice(1) } : { sign: '-', abs: v }; };
+  var L = split(a || '0'), R = split(b || '0');
+  return (tolZero(L.abs) ? '0' : L.sign + L.abs) + (tolZero(R.abs) ? '-0' : R.sign + R.abs);
+}
+
+/* ============================================================
+ * ログイン（index.html と同じ仕組みを、この画面用に小さくしたもの）
+ * ========================================================== */
+var Auth = { token: null, expMs: 0, user: null, gsiReady: false, started: false, refreshing: false, waiters: [], timer: null };
+function saveSession() { try { sessionStorage.setItem(SESSION_KEY, JSON.stringify({ token: Auth.token, expMs: Auth.expMs, user: Auth.user })); } catch (e) {} }
+function restoreSession() {
+  try {
+    var s = JSON.parse(sessionStorage.getItem(SESSION_KEY) || 'null');
+    if (!s || !s.token || s.expMs - Date.now() <= 60 * 1000) return false;
+    Auth.token = s.token; Auth.expMs = s.expMs; Auth.user = s.user || null;
+    return true;
+  } catch (e) { return false; }
+}
+function parseJwt(token) {
+  try {
+    var b = token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
+    while (b.length % 4) b += '=';
+    var bin = atob(b), bytes = new Uint8Array(bin.length);
+    for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    return JSON.parse(new TextDecoder('utf-8').decode(bytes));
+  } catch (e) { return null; }
+}
+window.onGoogleLibraryLoad = initGsi;
+if (window.google && google.accounts && google.accounts.id) initGsi();
+function initGsi() {
+  if (Auth.gsiReady) return;
+  Auth.gsiReady = true;
+  google.accounts.id.initialize({
+    client_id: CONFIG.CLIENT_ID, callback: handleCredential, auto_select: true, cancel_on_tap_outside: false,
+    hd: CONFIG.ALLOWED_DOMAIN, use_fedcm_for_prompt: true, itp_support: true
+  });
+  google.accounts.id.renderButton($('gsi-btn'), { type: 'standard', size: 'large', theme: 'filled_blue', shape: 'pill', text: 'signin_with', locale: 'ja' });
+  if (!Auth.started) google.accounts.id.prompt();
+}
+function handleCredential(res) {
+  var p = parseJwt(res.credential);
+  if (!p) { $('loginErr').textContent = 'ログイン情報を読み取れませんでした。'; return; }
+  var email = String(p.email || '').toLowerCase();
+  if (CONFIG.ALLOWED_DOMAIN && !email.endsWith('@' + CONFIG.ALLOWED_DOMAIN)) {
+    $('loginErr').textContent = '会社のGoogleアカウント（@' + CONFIG.ALLOWED_DOMAIN + '）でログインしてください。';
+    try { google.accounts.id.disableAutoSelect(); } catch (e) {}
+    finishRefresh(false);
+    return;
+  }
+  Auth.token = res.credential; Auth.expMs = (p.exp || 0) * 1000;
+  saveSession();
+  finishRefresh(true);
+  if (!Auth.started) { Auth.started = true; boot(); }
+}
+function ensureFreshToken() {
+  if (Auth.token && Auth.expMs - Date.now() > CONFIG.REFRESH_BEFORE_MS) return Promise.resolve(true);
+  return refreshToken();
+}
+function refreshToken() {
+  return new Promise(function (resolve) {
+    Auth.waiters.push(resolve);
+    if (Auth.refreshing) return;
+    Auth.refreshing = true;
+    Auth.timer = setTimeout(function () { finishRefresh(false); }, 10000);
+    try { google.accounts.id.prompt(); } catch (e) { finishRefresh(false); }
+  });
+}
+function finishRefresh(ok) {
+  clearTimeout(Auth.timer);
+  Auth.refreshing = false;
+  var w = Auth.waiters; Auth.waiters = [];
+  w.forEach(function (f) { f(ok); });
+}
+function needLoginError() {
+  var e = new Error('ログインの有効期限が切れました。画面を再読み込みしてログインし直してください（入力はこの端末に残っています）。');
+  e.code = 'AUTH';
+  return e;
+}
+function callGas(fn, args) {
+  return ensureFreshToken().then(function (ok) {
+    if (!ok && (!Auth.token || Auth.expMs < Date.now())) throw needLoginError();
+    return postToGas(fn, args);
+  }).then(function (json) {
+    if (json.ok) return json.result;
+    if (json.code === 'AUTH') {
+      return refreshToken().then(function (ok) {
+        if (!ok) throw needLoginError();
+        return postToGas(fn, args).then(function (j2) {
+          if (j2.ok) return j2.result;
+          var e2 = new Error(j2.error || '不明なエラーが発生しました。'); e2.code = j2.code; throw e2;
+        });
+      });
+    }
+    var e = new Error(json.error || '不明なエラーが発生しました。'); e.code = json.code; throw e;
+  });
+}
+function postToGas(fn, args) {
+  var controller = new AbortController();
+  var timer = setTimeout(function () { controller.abort(); }, CONFIG.TIMEOUT_MS);
+  return fetch(CONFIG.GAS_URL, {
+    method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+    body: JSON.stringify({ fn: fn, args: args || [], token: Auth.token }), signal: controller.signal
+  }).then(function (res) { return res.json(); }).catch(function (err) {
+    var e = new Error(err && err.name === 'AbortError' ? 'サーバーの応答がありません（時間切れ）。' : 'サーバーに接続できませんでした。通信状態を確認してください。');
+    e.code = 'NETWORK';
+    throw e;
+  }).finally(function () { clearTimeout(timer); });
+}
+
+/* ============================================================
+ * 端末と、この端末に保存する入力
+ * ========================================================== */
+var device = (function () {
+  try {
+    var d = JSON.parse(localStorage.getItem(DEVICE_KEY) || 'null');
+    if (d && d.id) return d;
+  } catch (e) {}
+  var d2 = { id: 'd' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8), label: '' };
+  try { localStorage.setItem(DEVICE_KEY, JSON.stringify(d2)); } catch (e) {}
+  return d2;
+})();
+function saveDevice() { try { localStorage.setItem(DEVICE_KEY, JSON.stringify(device)); } catch (e) {} }
+
+var S = { session: '', entries: [], offEntries: [], pending: [] }; // pending: 未送信の入力ID（削除も含む）
+var deleted = {}; // 消した入力（送信が済むまで覚えておく）
+function loadState(sessionKey) {
+  try {
+    var s = JSON.parse(localStorage.getItem(STATE_KEY) || 'null');
+    if (s && s.session === sessionKey) { S = s; deleted = s.deleted || {}; return; }
+  } catch (e) {}
+  S = { session: sessionKey, entries: [], offEntries: [], pending: [] }; deleted = {};
+  persist();
+}
+function persist() { try { S.deleted = deleted; localStorage.setItem(STATE_KEY, JSON.stringify(S)); } catch (e) {} }
+function newId() { return device.id + '-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }
+
+/* ============================================================
+ * 起動：状態を確認して、入口か入力画面を出す
+ * ========================================================== */
+var Status = null, HIST = {};
+function showGate(id) {
+  ['gLogin', 'gLoading', 'gNoLock', 'gStart', 'gDone'].forEach(function (g) { $(g).hidden = g !== id; });
+  $('gate').hidden = false; $('work').hidden = true; $('syncBox').hidden = true;
+}
+function boot() {
+  showGate('gLoading');
+  callGas('tanaStatus', []).then(function (st) {
+    Status = st; Auth.user = st.user; saveSession();
+    $('whoLbl').textContent = (st.user && st.user.name ? st.user.name + 'さん' : '');
+    route();
+  }).catch(function (err) {
+    showGate('gLogin');
+    $('loginErr').textContent = err.message;
+    if (err.code !== 'NETWORK') { Auth.started = false; Auth.token = null; try { sessionStorage.removeItem(SESSION_KEY); } catch (e) {} }
+  });
+}
+function route() {
+  var st = Status;
+  setPill();
+  if (st.session && joinedKey() === st.session.startedAt && st.systemLocked) { enterWork(); return; }
+  if (!st.session && st.last && st.last.confirmedAt && sessionStorage.getItem('zairyo_tana_done') === st.last.confirmedAt) { showDone(st.last); return; }
+  if (!st.systemLocked) { showGate('gNoLock'); return; }
+  showGate('gStart');
+  $('devName').value = device.label || '';
+  if (st.session) {
+    $('gStartTtl').textContent = '棚卸しに参加';
+    $('gStartDesc').textContent = st.session.startedBy + 'さんが ' + st.session.startedAt + ' に棚卸しを開始しています。パスワードを入れて入力に参加してください。';
+    $('startBtn').textContent = '入力に参加する';
+  } else {
+    $('gStartTtl').textContent = '棚卸しを開始';
+    $('gStartDesc').textContent = 'システムロック中です（' + (st.lockSince || '') + '〜）。開始すると、今の在庫マスタのコピーを作ってから入力を始めます。' + (st.last && st.last.confirmedAt ? '\n前回の棚卸し：' + st.last.confirmedAt + ' に確定' : '');
+    $('startBtn').textContent = '棚卸しを開始';
+  }
+}
+function setPill() {
+  var p = $('statePill');
+  if (!Status) { p.hidden = true; return; }
+  p.hidden = false;
+  p.className = 'pill' + (Status.systemLocked ? '' : ' ng');
+  p.textContent = Status.session ? (Status.systemLocked ? '棚卸し中' : 'ロック解除中') : (Status.systemLocked ? 'ロック中' : 'ロックなし');
+}
+function joinedKey() { try { return sessionStorage.getItem('zairyo_tana_joined') || ''; } catch (e) { return ''; } }
+$('gRecheck').addEventListener('click', boot);
+$('startBtn').addEventListener('click', function () {
+  var label = $('devName').value.trim();
+  if (!label) { $('startErr').textContent = 'この端末の名前を入れてください（例：タブレット1）。'; return; }
+  if (!$('startPw').value) { $('startErr').textContent = 'パスワードを入れてください。'; return; }
+  device.label = label; saveDevice();
+  var btn = $('startBtn'); btn.disabled = true; $('startErr').textContent = '';
+  callGas('tanaStart', [$('startPw').value]).then(function (st) {
+    st.user = Status && Status.user; Status = st;
+    try { sessionStorage.setItem('zairyo_tana_joined', st.session.startedAt); } catch (e) {}
+    $('startPw').value = '';
+    enterWork();
+  }).catch(function (err) {
+    $('startErr').textContent = err.message;
+  }).finally(function () { btn.disabled = false; });
+});
+
+function enterWork() {
+  setPill();
+  loadState(Status.session.startedAt);
+  $('gate').hidden = true; $('work').hidden = false; $('syncBox').hidden = false;
+  document.documentElement.style.setProperty('--barh', $('bar').offsetHeight + 'px');
+  try { HIST = JSON.parse(sessionStorage.getItem('zairyo_tana_cand_' + Status.session.startedAt) || 'null') || {}; } catch (e) { HIST = {}; }
+  callGas('tanaCandidates', []).then(function (c) {
+    HIST = c || {};
+    try { sessionStorage.setItem('zairyo_tana_cand_' + Status.session.startedAt, JSON.stringify(HIST)); } catch (e) {}
+    onSpecBase(); onOffBase();
+  }).catch(function (err) { toast('材質の候補を読み込めませんでした：' + err.message, true); });
+  renderLines(); renderOffRows(); onSpecBase(); renderLists(); renderSync();
+  if (S.pending.length) scheduleFlush(1500);
+}
+function showDone(info) {
+  showGate('gDone');
+  $('statePill').hidden = true; $('syncBox').hidden = true;
+  $('gDoneDesc').textContent = info.confirmedAt + ' に ' + info.confirmedBy + 'さんが確定しました。在庫マスタ ' + info.rows + '行（定尺 ' + info.total + '本・端材 ' + info.off + '本）。確定前の在庫マスタは「' + info.copyName + '」、入力の記録は「' + info.inputSheet + '」に残っています。';
+}
+
+// 1分ごとに状態を確認（ほかの端末で確定された・ロックが解除された、に気づくため）
+setInterval(function () {
+  if (!Status || !Status.session || $('work').hidden || document.hidden) return;
+  callGas('tanaStatus', []).then(function (st) {
+    st.user = Status.user; Status = st; setPill();
+    $('lockWarn').hidden = !!st.systemLocked;
+    if (!st.session) {
+      if (st.last && st.last.confirmedAt) { try { sessionStorage.setItem('zairyo_tana_done', st.last.confirmedAt); } catch (e) {} showDone(st.last); }
+      else route();
+    }
+  }).catch(function () {});
+  heartbeat();
+}, 60000);
+
+/* ============================================================
+ * 送信（数件たまるか、少し何もしなければ裏で送る）
+ * ========================================================== */
+var sending = false, lastSyncErr = '', flushTimer = null, rejectedIds = {};
+function renderSync() {
+  var n = S.pending.length;
+  $('dot').className = 'dot' + (sending ? ' busy' : lastSyncErr ? ' err' : n ? ' wait' : '');
+  $('syncText').textContent = sending ? '送信中…' : lastSyncErr ? '送信できません・未送信 ' + n + '件' : (n ? '未送信 ' + n + '件' : '送信済み');
+}
+function queue(id) {
+  if (S.pending.indexOf(id) < 0) S.pending.push(id);
+  delete rejectedIds[id];
+  persist(); renderSync();
+  scheduleFlush(S.pending.length >= 3 ? 0 : 6000);
+}
+function scheduleFlush(ms) { clearTimeout(flushTimer); flushTimer = setTimeout(flush, ms); }
+function itemFor(id) {
+  var e = S.entries.filter(function (x) { return x.id === id; })[0];
+  if (e) return { id: e.id, kind: e.mode, key: e.key, mat: e.mat, dia: e.dia, len: e.len, tol: e.tol, thk: e.thk, lot: e.lot, lines: e.lines };
+  var o = S.offEntries.filter(function (x) { return x.id === id; })[0];
+  if (o) return { id: o.id, kind: 'off', key: o.key, mat: o.mat, dia: o.dia, tol: o.tol, thk: o.thk, rows: o.rows };
+  if (deleted[id]) return { id: id, key: deleted[id], deleted: true };
+  return null;
+}
+function flush() {
+  if (sending || !S.pending.length) return Promise.resolve();
+  var ids = S.pending.slice();
+  var items = ids.map(itemFor).filter(Boolean);
+  sending = true; renderSync();
+  return callGas('tanaSave', [device.id, device.label, items]).then(function (res) {
+    lastSyncErr = '';
+    (res.saved || []).forEach(function (id) { delete deleted[id]; markSent(id, true); });
+    (res.rejected || []).forEach(function (r) { rejectedIds[r.id] = r.msg; toast(r.msg, true); });
+    S.pending = S.pending.filter(function (id) { return ids.indexOf(id) < 0 || rejectedIds[id]; });
+    // 他の台が入力中で保存できなかったものは、未送信のまま残し、少したってから送り直す
+    persist();
+  }).catch(function (err) {
+    lastSyncErr = err.message;
+    if (err.code !== 'NETWORK') toast('送信できませんでした：' + err.message, true);
+  }).finally(function () {
+    sending = false; renderSync(); renderLists();
+    if (S.pending.length) scheduleFlush(lastSyncErr ? 20000 : (Object.keys(rejectedIds).length ? 30000 : 3000));
+  });
+}
+function markSent(id, v) {
+  S.entries.concat(S.offEntries).forEach(function (e) { if (e.id === id) e.sent = v; });
+}
+window.addEventListener('online', function () { scheduleFlush(500); });
+
+/* ============================================================
+ * 同時入力の制御：入力中の規格をサーバーで押さえる（ほかの台では開けない）
+ * ========================================================== */
+var claim = { key: '', state: '', by: '', others: [] }, claimTimer = null, claimedKey = '';
+function wantClaim(key) {
+  if (key === claim.key) return;
+  claim = { key: key, state: key ? 'checking' : '', by: '', others: [] };
+  // サーバーで実際に押さえていた規格だけ外す（打っている途中の規格は押さえていないので送らない）
+  if (claimedKey && claimedKey !== key) { callGas('tanaRelease', [device.id, [claimedKey]]).catch(function () {}); claimedKey = ''; }
+  clearTimeout(claimTimer);
+  if (!key) { revalidate(); return; }
+  claimTimer = setTimeout(function () { doClaim(key); }, 500);
+  revalidate();
+}
+function doClaim(key) {
+  callGas('tanaClaim', [device.id, device.label, key]).then(function (r) {
+    if (r.ok) claimedKey = key;
+    if (claim.key !== key) return;
+    claim.state = r.ok ? 'ok' : 'taken'; claim.by = r.by || ''; claim.others = r.others || [];
+    revalidate();
+  }).catch(function () {
+    if (claim.key !== key) return;
+    claim.state = 'unknown'; // 通信できないときは止めない（保存時にサーバーで確かめる）
+    revalidate();
+  });
+}
+// 保存したら、サーバー側（tanaSave）で押さえが外れるので、手元の記録も消す
+function resetClaimAfterSave() { clearTimeout(claimTimer); claim = { key: '', state: '', by: '', others: [] }; claimedKey = ''; }
+function heartbeat() { if (claim.key && claim.state === 'ok') doClaim(claim.key); }
+function revalidate() { if (curTab === 'off') validateOff(); else validate(); }
+
+/* ============================================================
+ * 公差の入力欄（受入登録と同じ：片方入れるともう片方は0、基本マイナス、＋はボタン）
+ * ========================================================== */
+function makeTol(minIn, maxIn, minBtn, maxBtn, prevEl, onChange) {
+  function setSign(btn, plus) { btn.textContent = plus ? '＋' : 'ー'; btn.classList.toggle('plus', plus); }
+  function value() {
+    var a = minIn.value.trim(), b = maxIn.value.trim();
+    if (a === '' && b === '') return '';
+    return formatTol((minBtn.textContent === '＋' ? '+' : '-') + (a || '0'), (maxBtn.textContent === '＋' ? '+' : '-') + (b || '0'));
+  }
+  function show() { var v = value(); prevEl.textContent = v || 'なし'; if (onChange) onChange(); }
+  function onInput(me, other) {
+    me.value = numOnly(me.value);
+    if (me.value !== '' && other.value === '') other.value = '0';
+    if (me.value === '' && (other.value === '0' || other.value === '')) other.value = '';
+    me.classList.remove('auto'); other.classList.remove('auto'); show();
+  }
+  minIn.addEventListener('input', function () { onInput(minIn, maxIn); });
+  maxIn.addEventListener('input', function () { onInput(maxIn, minIn); });
+  minBtn.addEventListener('click', function () { setSign(minBtn, minBtn.textContent !== '＋'); show(); });
+  maxBtn.addEventListener('click', function () { setSign(maxBtn, maxBtn.textContent !== '＋'); show(); });
+  return {
+    value: value,
+    set: function (str, auto) {
+      var p = parseTol(str);
+      var put = function (inp, btn, v) { setSign(btn, v.charAt(0) === '+'); inp.value = v.replace(/^[+-]/, ''); inp.classList.toggle('auto', !!auto && v !== ''); };
+      put(minIn, minBtn, p.min); put(maxIn, maxBtn, p.max); show();
+    },
+    clear: function () { this.set('', false); }
+  };
+}
+
+/* ============================================================
+ * 候補の出る入力欄（材質・φ）
+ * ========================================================== */
+function combo(input, drop, getItems, onPick) {
+  function open() {
+    var items = getItems(half(input.value));
+    if (!items.length) { drop.hidden = true; return; }
+    drop.innerHTML = items.map(function (it, i) { return '<button type="button" data-i="' + i + '" class="' + (it.cls || '') + '">' + esc(it.label) + (it.sub ? '<small>' + esc(it.sub) + '</small>' : '') + '</button>'; }).join('');
+    drop.hidden = false;
+    drop.onmousedown = function (e) { e.preventDefault(); };
+    drop.onclick = function (e) { var b = e.target.closest('button'); if (!b) return; var it = items[+b.dataset.i]; drop.hidden = true; onPick(it); };
+  }
+  input.addEventListener('focus', open);
+  input.addEventListener('input', open);
+  input.addEventListener('blur', function () { setTimeout(function () { drop.hidden = true; }, 150); });
+}
+function matItems(q, allowNew) {
+  var ql = matNorm(q).toLowerCase();
+  var all = Object.keys(HIST).sort(function (a, b) { return a.localeCompare(b, 'ja'); });
+  var list = all.filter(function (m) { return !ql || m.toLowerCase().indexOf(ql) >= 0 || m.normalize('NFKC').toLowerCase().indexOf(ql.normalize('NFKC')) >= 0; }).slice(0, 60);
+  var out = list.map(function (m) { return { label: m, sub: Object.keys(HIST[m]).length + '径', v: m }; });
+  if (allowNew && ql && !all.some(function (m) { return m.toLowerCase() === ql; })) {
+    out.push({ label: '「' + matNorm(q) + '」を新しい材質として追加', sub: '', v: matNorm(q), cls: 'new', isNew: true });
+  }
+  return out;
+}
+function diaItems(mat, q) {
+  var d = HIST[mat]; if (!d) return [];
+  return Object.keys(d).filter(function (x) { return !q || x.indexOf(q) === 0; })
+    .sort(function (a, b) { return (Number(a) || 0) - (Number(b) || 0); })
+    .map(function (x) { return { label: x === '0' ? '径なし（板など）' : 'φ' + x, sub: d[x].length + '規格', v: x }; });
+}
+
+/* ============================================================
+ * 定尺・新規フォーム
+ * ========================================================== */
+var mode = 'std'; // std / new
+var curTab = 'std';
+var tol = makeTol($('tMin'), $('tMax'), $('sMin'), $('sMax'), $('tolPrev'), function () { validate(); });
+var lines = [{ job: '', count: '' }];
+var editingId = null;
+
+combo($('mat'), $('matDrop'), function (q) { return matItems(q, mode === 'new'); }, function (it) { $('mat').value = it.v; onSpecBase(); $('dia').focus(); });
+combo($('dia'), $('diaDrop'), function (q) { return mode === 'new' ? [] : diaItems(matNorm($('mat').value), numOnly(q)); }, function (it) { $('dia').value = it.v; onSpecBase(); });
+$('mat').addEventListener('input', function () { $('mat').value = $('mat').value.replace(/[０-９Ａ-Ｚａ-ｚ]/g, function (c) { return String.fromCharCode(c.charCodeAt(0) - 0xFEE0); }); onSpecBase(); });
+$('dia').addEventListener('input', function () { $('dia').value = numOnly($('dia').value); onSpecBase(); });
+$('len').addEventListener('input', function () { $('len').value = numOnly($('len').value); $('len').classList.remove('auto'); $('aLen').hidden = true; validate(); });
+$('thkOn').addEventListener('change', function () { $('thk').hidden = !$('thkOn').checked; if (!$('thkOn').checked) $('thk').value = ''; validate(); });
+$('thk').addEventListener('input', function () { $('thk').value = alnum($('thk').value); $('thk').classList.remove('auto'); $('aThk').hidden = true; validate(); });
+$('lot').addEventListener('input', function () { $('lot').value = half($('lot').value).replace(/[^0-9A-Za-z\-]/g, ''); validate(); });
+
+function histFor() { var m = HIST[matNorm($('mat').value)]; return m ? (m[numOnly($('dia').value)] || []) : []; }
+function applyHist(h, auto) {
+  $('len').value = h[0]; $('len').classList.toggle('auto', auto && !!h[0]); $('aLen').hidden = !(auto && h[0]);
+  tol.set(h[1], auto); $('aTol').hidden = !(auto && h[1]);
+  $('thkOn').checked = !!h[2]; $('thk').hidden = !h[2]; $('thk').value = h[2]; $('thk').classList.toggle('auto', auto && !!h[2]); $('aThk').hidden = !(auto && h[2]);
+  validate();
+}
+function onSpecBase() {
+  var hs = mode === 'new' ? [] : histFor();
+  var lbl = $('histLbl'), box = $('hist');
+  if (mode === 'new') { lbl.textContent = '新規の材料は、長さ・公差・厚さを手で入れます（分からなければ空欄）'; box.innerHTML = ''; }
+  else if (!$('mat').value || !$('dia').value) { lbl.textContent = '材質とφを入れると、会社別シートの受入履歴から候補が出ます'; box.innerHTML = ''; }
+  else if (!hs.length) { lbl.textContent = 'この材質・φの受入履歴は会社別シートにありません（長さ・公差・厚さを手で入れてください）'; box.innerHTML = ''; }
+  else {
+    lbl.textContent = '会社別シートの受入履歴からの候補（よく入った順・タップで切り替え）';
+    box.innerHTML = hs.slice(0, 12).map(function (h, i) { return '<button type="button" data-i="' + i + '" class="' + (i === 0 && !editingId ? 'on' : '') + '">' + esc((h[0] ? h[0] + 'mm' : '長さなし') + '・' + (h[1] || '公差なし') + (h[2] ? '・厚さ' + h[2] : '')) + '<small>' + h[3] + '回</small></button>'; }).join('');
+    box.onclick = function (e) { var b = e.target.closest('button'); if (!b) return; box.querySelectorAll('button').forEach(function (x) { x.classList.toggle('on', x === b); }); applyHist(hs[+b.dataset.i], true); };
+    if (!editingId) applyHist(hs[0], true);
+  }
+  var lens = []; hs.forEach(function (h) { if (h[0] && lens.indexOf(h[0]) < 0) lens.push(h[0]); });
+  $('lenSugg').innerHTML = lens.slice(0, 10).map(function (l) { return '<button type="button" data-l="' + esc(l) + '">' + esc(l) + '</button>'; }).join('');
+  $('lenSugg').onclick = function (e) { var b = e.target.closest('button'); if (!b) return; $('len').value = b.dataset.l; $('len').classList.remove('auto'); validate(); };
+  validate();
+}
+
+function renderLines() {
+  $('lines').innerHTML = lines.map(function (l, i) {
+    return '<div class="ln"><div class="k">' + (i === 0 ? '手配番号なし<small>フリー在庫</small>'
+      : '<input data-job="' + i + '" value="' + esc(l.job) + '" placeholder="12.34-1" inputmode="decimal" aria-label="手配番号"' + (l.job && !JOB_RE.test(l.job) ? ' class="ng"' : '') + '><small>札の番号（〇〇.〇〇-◯）</small>') + '</div>'
+      + '<div class="step"><button type="button" data-minus="' + i + '" aria-label="1本へらす">−</button><input data-count="' + i + '" value="' + esc(l.count) + '" inputmode="numeric" aria-label="本数"><button type="button" data-plus="' + i + '" aria-label="1本ふやす">＋</button></div>'
+      + (i === 0 ? '<span></span>' : '<button type="button" class="del" data-del="' + i + '" aria-label="この行を消す">✕</button>') + '</div>';
+  }).join('');
+}
+$('lines').addEventListener('click', function (e) {
+  var t = e.target, l;
+  if (t.dataset.minus) { l = lines[+t.dataset.minus]; l.count = String(Math.max(0, (Number(l.count) || 0) - 1)); }
+  else if (t.dataset.plus) { l = lines[+t.dataset.plus]; l.count = String((Number(l.count) || 0) + 1); }
+  else if (t.dataset.del) { lines.splice(+t.dataset.del, 1); }
+  else return;
+  renderLines(); validate();
+});
+$('lines').addEventListener('input', function (e) {
+  var t = e.target;
+  if (t.dataset.count !== undefined) { t.value = numOnly(t.value).replace(/\./g, ''); lines[+t.dataset.count].count = t.value; }
+  if (t.dataset.job !== undefined) { t.value = half(t.value).replace(/[^0-9.\-]/g, ''); lines[+t.dataset.job].job = t.value; t.classList.toggle('ng', !!t.value && !JOB_RE.test(t.value)); }
+  validate();
+});
+$('addJob').addEventListener('click', function () { lines.push({ job: '', count: '' }); renderLines(); validate(); var ins = $('lines').querySelectorAll('[data-job]'); ins[ins.length - 1].focus(); });
+
+function curDia() { var d = numOnly($('dia').value); return d || (mode === 'new' ? '0' : ''); }
+function specKey() {
+  var mat = matNorm($('mat').value), dia = curDia();
+  if (!mat || !dia) return '';
+  return [mat, dia, numOnly($('len').value), tol.value(), $('thkOn').checked ? alnum($('thk').value) : ''].join('|');
+}
+function total() { return lines.reduce(function (s, l) { return s + (Number(l.count) || 0); }, 0); }
+function claimMsg() {
+  if (claim.state === 'taken') return { block: true, text: 'この規格は ' + claim.by + ' が入力中です。二重に数えないよう、相手が保存してから入れてください。' };
+  if (claim.state === 'checking') return { block: true, text: 'ほかの端末で入力中でないか確認しています…' };
+  if (claim.others && claim.others.length) return { block: false, text: 'この規格はほかの端末で保存済みです（' + claim.others.map(function (o) { return o.name + ' ' + o.count + '本'; }).join('・') + '）。同じ材料を重ねて数えていないか確かめてください（保存すると足し算されます）。' };
+  return null;
+}
+function validate() {
+  if (curTab === 'off' || curTab === 'chk') return;
+  var msg = $('formMsg'), err = '', warn = '';
+  var mat = matNorm($('mat').value), dia = numOnly($('dia').value);
+  if (!mat) err = '材質を入れてください';
+  else if (mode === 'std' && !HIST[mat]) err = '会社別シートの受入履歴にない材質です。「新規」タブで登録してください';
+  else if (mode === 'std' && !dia) err = 'φを入れてください（板などは「径なし」を選ぶ）';
+  else if (lines.some(function (l, i) { return i > 0 && (!l.job || !JOB_RE.test(l.job)); })) err = '手配番号は「12.34-1」の形で入れてください';
+  else if (total() <= 0) err = '本数を入れてください';
+  wantClaim(specKey());
+  var cm = claimMsg(), block = false;
+  if (cm && cm.block && specKey()) { block = true; if (!err || claim.state === 'taken') { err = ''; warn = cm.text; } }
+  else if (cm && !err) warn = cm.text;
+  var dup = S.entries.filter(function (e) { return e.key === specKey() && e.id !== editingId && e.mode === mode; })[0];
+  if (!err && !warn && dup) warn = 'この規格はこの端末で入力済みです（保存すると上書きします）';
+  if (!err && Status && !Status.systemLocked) err = 'システムロックが解除されているため保存できません';
+  msg.className = 'msg ' + (err ? 'err' : warn ? 'warn' : '');
+  msg.textContent = err || warn;
+  $('save').disabled = !!err || block;
+  $('sumVal').textContent = total() + '本';
+}
+
+function clearForm() {
+  editingId = null;
+  $('mat').value = ''; $('dia').value = ''; $('len').value = ''; $('len').classList.remove('auto'); $('aLen').hidden = true;
+  tol.clear(); $('aTol').hidden = true;
+  $('thkOn').checked = false; $('thk').hidden = true; $('thk').value = ''; $('aThk').hidden = true; $('lot').value = '';
+  lines = [{ job: '', count: '' }]; renderLines(); onSpecBase();
+  $('save').textContent = '保存'; $('delEntry').hidden = true;
+  wantClaim('');
+  renderLists();
+}
+$('clear').addEventListener('click', function () { if (curTab === 'off') clearOff(); else clearForm(); });
+$('save').addEventListener('click', function () {
+  if (curTab === 'off') { saveOff(); return; }
+  var key = specKey();
+  var old = S.entries.filter(function (x) { return x.id === editingId || (x.key === key && x.mode === mode); })[0];
+  var e = {
+    id: old ? old.id : newId(), mode: mode, key: key, mat: matNorm($('mat').value), dia: curDia(), len: numOnly($('len').value), tol: tol.value(),
+    thk: $('thkOn').checked ? alnum($('thk').value) : '', lot: $('lot').value.trim(),
+    lines: lines.filter(function (l) { return Number(l.count) > 0; }).map(function (l) { return { job: l.job, count: Number(l.count) }; }),
+    isNewMat: mode === 'new' && !HIST[matNorm($('mat').value)], sent: false
+  };
+  // 編集で規格を変えて、同じ規格の別の入力と重なった場合は、そちらを消してまとめる
+  S.entries = S.entries.filter(function (x) {
+    if (x.id === e.id) return false;
+    if (x.key === key && x.mode === mode) { deleted[x.id] = x.key; queue(x.id); return false; }
+    return true;
+  });
+  S.entries.unshift(e);
+  toast((editingId ? '直しました：' : '保存しました：') + specText(e) + ' ' + total() + '本');
+  queue(e.id);
+  resetClaimAfterSave();
+  clearForm(); $('mat').focus();
+});
+$('delEntry').addEventListener('click', function () {
+  var e = S.entries.filter(function (x) { return x.id === editingId; })[0];
+  if (!e) return;
+  confirmDialog('この入力を消しますか？', specText(e) + '\n' + e.lines.map(function (l) { return (l.job || 'フリー') + ' ' + l.count + '本'; }).join('・'), '消す', function () {
+    S.entries = S.entries.filter(function (x) { return x.id !== e.id; });
+    deleted[e.id] = e.key; queue(e.id);
+    toast('消しました：' + specText(e));
+    clearForm();
+  });
+});
+function specText(e) { return e.mat + (e.dia ? (e.dia === '0' ? ' 径なし' : ' φ' + e.dia) : '') + (e.len ? ' ' + e.len + 'mm' : ''); }
+function stLabel(e, n) {
+  if (rejectedIds[e.id]) return '<span class="st ng">' + n + '本・保存できず</span>';
+  return '<span class="st' + (e.sent ? '' : ' wait') + '">' + n + '本' + (e.sent ? '' : '・未送信') + '</span>';
+}
+function renderLists() {
+  var mine = S.entries.filter(function (e) { return e.mode === mode; });
+  $('savedLbl').textContent = 'この端末で入力した' + (mode === 'new' ? '新規' : '定尺') + '（タップで直す）';
+  $('savedList').innerHTML = mine.length ? mine.map(function (e) {
+    var n = e.lines.reduce(function (s, l) { return s + l.count; }, 0);
+    return '<button type="button" class="it' + (e.id === editingId ? ' editing' : '') + '" data-id="' + esc(e.id) + '"><div><div class="t">' + esc(specText(e)) + (e.isNewMat ? '（新しい材質）' : '') + '</div><div class="s">'
+      + esc((e.tol || '公差なし') + (e.thk ? '・厚' + e.thk : '') + (e.lot ? '・ロット' + e.lot : '') + ' ／ ' + e.lines.map(function (l) { return (l.job || 'フリー') + ' ' + l.count; }).join('・')) + '</div></div>' + stLabel(e, n) + '</button>';
+  }).join('') : '<div class="empty">まだありません</div>';
+  $('offList').innerHTML = S.offEntries.length ? S.offEntries.map(function (e) {
+    return '<button type="button" class="it' + (e.id === offEditingId ? ' editing' : '') + '" data-id="' + esc(e.id) + '"><div><div class="t">' + esc(specText(e)) + '</div><div class="s">' + esc((e.tol || '公差なし') + ' ／ ' + e.rows.map(function (r) { return r.len + 'mm' + (r.lot ? '(' + r.lot + ')' : ''); }).join('・')) + '</div></div>' + stLabel(e, e.rows.length) + '</button>';
+  }).join('') : '<div class="empty">まだありません</div>';
+  $('nStd').textContent = S.entries.filter(function (e) { return e.mode === 'std'; }).length;
+  $('nNew').textContent = S.entries.filter(function (e) { return e.mode === 'new'; }).length;
+  $('nOff').textContent = S.offEntries.length;
+}
+$('savedList').addEventListener('click', function (ev) {
+  var b = ev.target.closest('.it'); if (!b) return;
+  var e = S.entries.filter(function (x) { return x.id === b.dataset.id; })[0]; if (!e) return;
+  editingId = e.id; $('mat').value = e.mat; $('dia').value = e.dia === '0' && mode === 'new' ? '' : e.dia; onSpecBase();
+  $('len').value = e.len; $('len').classList.remove('auto'); $('aLen').hidden = true;
+  tol.set(e.tol, false); $('aTol').hidden = true;
+  $('thkOn').checked = !!e.thk; $('thk').hidden = !e.thk; $('thk').value = e.thk; $('aThk').hidden = true; $('lot').value = e.lot || '';
+  var free = e.lines.filter(function (l) { return !l.job; })[0];
+  lines = [{ job: '', count: free ? String(free.count) : '' }].concat(e.lines.filter(function (l) { return l.job; }).map(function (l) { return { job: l.job, count: String(l.count) }; }));
+  renderLines(); validate(); renderLists();
+  $('save').textContent = '直して保存'; $('delEntry').hidden = false;
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+});
+
+/* ============================================================
+ * 端材
+ * ========================================================== */
+var otol = makeTol($('otMin'), $('otMax'), $('osMin'), $('osMax'), $('oTolPrev'), function () { validateOff(); });
+var offRows = [{ len: '', lot: '' }];
+var offEditingId = null;
+combo($('oMat'), $('oMatDrop'), function (q) { return matItems(q, true); }, function (it) { $('oMat').value = it.v; onOffBase(); $('oDia').focus(); });
+combo($('oDia'), $('oDiaDrop'), function (q) { return diaItems(matNorm($('oMat').value), numOnly(q)); }, function (it) { $('oDia').value = it.v; onOffBase(); });
+$('oMat').addEventListener('input', function () { $('oMat').value = $('oMat').value.replace(/[０-９Ａ-Ｚａ-ｚ]/g, function (c) { return String.fromCharCode(c.charCodeAt(0) - 0xFEE0); }); onOffBase(); });
+$('oDia').addEventListener('input', function () { $('oDia').value = numOnly($('oDia').value); onOffBase(); });
+$('oThkOn').addEventListener('change', function () { $('oThk').hidden = !$('oThkOn').checked; if (!$('oThkOn').checked) $('oThk').value = ''; validateOff(); });
+$('oThk').addEventListener('input', function () { $('oThk').value = alnum($('oThk').value); validateOff(); });
+function onOffBase() {
+  if (offEditingId) { validateOff(); return; }
+  var m = HIST[matNorm($('oMat').value)]; var hs = m ? (m[numOnly($('oDia').value) || '0'] || []) : []; // φ空欄＝径なし（板など）
+  if (hs.length) { var h = hs[0]; otol.set(h[1], true); $('oaTol').hidden = !h[1]; $('oThkOn').checked = !!h[2]; $('oThk').hidden = !h[2]; $('oThk').value = h[2]; }
+  validateOff();
+}
+function renderOffRows() {
+  $('offRows').innerHTML = offRows.map(function (r, i) {
+    return '<tr><td>' + (i + 1) + '</td><td><input data-olen="' + i + '" value="' + esc(r.len) + '" inputmode="decimal" placeholder="長さ" aria-label="長さ"></td>'
+      + '<td><input data-olot="' + i + '" value="' + esc(r.lot) + '" inputmode="text" placeholder="空欄＝不明" aria-label="ロットNo"></td>'
+      + '<td>' + (offRows.length > 1 ? '<button type="button" class="del" data-odel="' + i + '" aria-label="この行を消す">✕</button>' : '') + '</td></tr>';
+  }).join('');
+}
+$('offRows').addEventListener('input', function (e) {
+  var t = e.target;
+  if (t.dataset.olen !== undefined) { t.value = numOnly(t.value); offRows[+t.dataset.olen].len = t.value; }
+  if (t.dataset.olot !== undefined) { t.value = half(t.value).replace(/[^0-9A-Za-z\-]/g, ''); offRows[+t.dataset.olot].lot = t.value; }
+  validateOff();
+});
+$('offRows').addEventListener('click', function (e) {
+  var t = e.target;
+  if (t.dataset.odel !== undefined) { offRows.splice(+t.dataset.odel, 1); renderOffRows(); validateOff(); }
+});
+$('addOff').addEventListener('click', function () { var last = offRows[offRows.length - 1]; offRows.push({ len: '', lot: last ? last.lot : '' }); renderOffRows(); validateOff(); var ins = $('offRows').querySelectorAll('[data-olen]'); ins[ins.length - 1].focus(); });
+function offKey() {
+  var mat = matNorm($('oMat').value), dia = numOnly($('oDia').value) || '0';
+  if (!mat) return '';
+  return 'off|' + [mat, dia, otol.value(), $('oThkOn').checked ? alnum($('oThk').value) : ''].join('|');
+}
+function validateOff() {
+  if (curTab !== 'off') return;
+  var err = '', warn = '';
+  var mat = matNorm($('oMat').value);
+  if (!mat) err = '材質を入れてください';
+  else if (!offRows.some(function (r) { return r.len; })) err = '長さを入れてください';
+  wantClaim(offKey());
+  var cm = claimMsg(), block = false;
+  if (cm && cm.block && offKey()) { block = true; if (!err || claim.state === 'taken') { err = ''; warn = cm.text; } }
+  else if (cm && !err) warn = cm.text.replace('（保存すると足し算されます）', '（保存すると別の端材として追加されます）');
+  if (!err && Status && !Status.systemLocked) err = 'システムロックが解除されているため保存できません';
+  $('offMsg').className = 'msg ' + (err ? 'err' : warn ? 'warn' : ''); $('offMsg').textContent = err || warn;
+  $('save').disabled = !!err || block;
+  $('sumVal').textContent = offRows.filter(function (r) { return r.len; }).length + '本';
+}
+function clearOff() {
+  offEditingId = null;
+  $('oMat').value = ''; $('oDia').value = ''; otol.clear(); $('oaTol').hidden = true; $('oThkOn').checked = false; $('oThk').hidden = true; $('oThk').value = '';
+  offRows = [{ len: '', lot: '' }]; renderOffRows(); $('delOff').hidden = true; $('save').textContent = '保存';
+  wantClaim(''); validateOff(); renderLists();
+}
+function saveOff() {
+  var e = {
+    id: offEditingId || newId(), key: offKey(), mat: matNorm($('oMat').value), dia: numOnly($('oDia').value) || '0', tol: otol.value(),
+    thk: $('oThkOn').checked ? alnum($('oThk').value) : '', rows: offRows.filter(function (r) { return r.len; }).map(function (r) { return { len: r.len, lot: r.lot }; }), sent: false
+  };
+  var was = !!offEditingId;
+  S.offEntries = S.offEntries.filter(function (x) { return x.id !== e.id; });
+  S.offEntries.unshift(e);
+  toast((was ? '直しました：' : '端材を保存しました：') + specText(e) + ' ' + e.rows.length + '本');
+  queue(e.id);
+  resetClaimAfterSave();
+  clearOff();
+}
+$('delOff').addEventListener('click', function () {
+  var e = S.offEntries.filter(function (x) { return x.id === offEditingId; })[0];
+  if (!e) return;
+  confirmDialog('この端材の入力を消しますか？', specText(e) + '\n' + e.rows.map(function (r) { return r.len + 'mm'; }).join('・'), '消す', function () {
+    S.offEntries = S.offEntries.filter(function (x) { return x.id !== e.id; });
+    deleted[e.id] = e.key; queue(e.id);
+    toast('消しました：' + specText(e));
+    clearOff();
+  });
+});
+$('offList').addEventListener('click', function (ev) {
+  var b = ev.target.closest('.it'); if (!b) return;
+  var e = S.offEntries.filter(function (x) { return x.id === b.dataset.id; })[0]; if (!e) return;
+  offEditingId = e.id;
+  $('oMat').value = e.mat; $('oDia').value = e.dia === '0' ? '' : e.dia;
+  otol.set(e.tol, false); $('oaTol').hidden = true;
+  $('oThkOn').checked = !!e.thk; $('oThk').hidden = !e.thk; $('oThk').value = e.thk;
+  offRows = e.rows.map(function (r) { return { len: r.len, lot: r.lot }; });
+  renderOffRows(); $('delOff').hidden = false; $('save').textContent = '直して保存';
+  validateOff(); renderLists();
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+});
+
+/* ============================================================
+ * 確認・確定
+ * ========================================================== */
+function loadSummary() {
+  $('chkRows').innerHTML = '<tr><td colspan="9" class="empty">読み込み中…</td></tr>';
+  var n = S.pending.length;
+  $('kWaitMsg').textContent = n ? 'この端末に未送信の入力が ' + n + '件 あります（送信が済むまで、ここには出ません）。' : '';
+  return callGas('tanaSummary', []).then(function (sm) {
+    $('kRows').textContent = sm.stockRows; $('kTotal').textContent = sm.total; $('kOff').textContent = sm.off.length;
+    $('peopleList').innerHTML = sm.people.length ? sm.people.map(function (p) {
+      return '<div class="it" style="cursor:default"><div><div class="t">' + esc(p.name) + '（' + esc(p.device) + '）</div><div class="s">入力 ' + p.entries + '件</div></div><span class="st">定尺 ' + p.count + '本・端材 ' + p.off + '本</span></div>';
+    }).join('') : '<div class="empty">まだ送信された入力はありません</div>';
+    var rows = sm.std.map(function (x) { return [x.mat, x.dia === '0' ? '' : x.dia, x.len, x.tol, x.thk, x.count, x.lot, '', x.job]; })
+      .concat(sm.off.map(function (x) { return [x.mat, x.dia === '0' ? '' : x.dia, x.len, x.tol, x.thk, '', x.lot, '1', '']; }));
+    var LIMIT = 400;
+    $('chkRows').innerHTML = rows.length ? rows.slice(0, LIMIT).map(function (r) { return '<tr>' + r.map(function (c) { return '<td class="mono">' + esc(c === '' || c == null ? '—' : c) + '</td>'; }).join('') + '</tr>'; }).join('')
+      + (rows.length > LIMIT ? '<tr><td colspan="9" class="empty">ほか ' + (rows.length - LIMIT) + '行</td></tr>' : '')
+      : '<tr><td colspan="9" class="empty">まだ入力がありません</td></tr>';
+    $('confirmBtn').disabled = !rows.length;
+    return sm;
+  }).catch(function (err) {
+    $('chkRows').innerHTML = '<tr><td colspan="9" class="empty">' + esc(err.message) + '</td></tr>';
+  });
+}
+$('chkReload').addEventListener('click', function () { flush().then(loadSummary); });
+$('confirmBtn').addEventListener('click', function () {
+  // 1段目：未送信を送り切ってから、最新の内容で確認画面を出す
+  var btn = $('confirmBtn'); btn.disabled = true;
+  flush().then(function () {
+    if (S.pending.length) { toast('未送信の入力があります。通信できる場所で送信してから確定してください。', true); return null; }
+    return loadSummary();
+  }).then(function (sm) {
+    if (!sm) return;
+    confirmDialog('棚卸しを確定しますか？',
+      '在庫マスタを、全部の端末の入力（' + sm.stockRows + '行・定尺 ' + sm.total + '本・端材 ' + sm.off.length + '本）で作り直します。\nほかの端末で入力中のものがないか確かめてから押してください。\n確定してもシステムロックは外れません。',
+      '確定する', doConfirm);
+  }).finally(function () { btn.disabled = false; });
+});
+function doConfirm() {
+  showBusy('確定しています…（しばらくかかります）');
+  callGas('tanaConfirm', []).then(function (info) {
+    closeDialog();
+    try { sessionStorage.setItem('zairyo_tana_done', info.confirmedAt); } catch (e) {}
+    S = { session: '', entries: [], offEntries: [], pending: [] }; deleted = {}; persist();
+    showDone(info);
+  }).catch(function (err) {
+    closeDialog();
+    toast('確定できませんでした：' + err.message, true);
+  });
+}
+
+/* ============================================================
+ * 確認の窓
+ * ========================================================== */
+function confirmDialog(title, body, okLabel, onOk) {
+  $('dlg').innerHTML = '<h3>' + esc(title) + '</h3><p>' + esc(body) + '</p><div class="row"><button type="button" class="big sub" id="dlgNo">戻る</button><button type="button" class="big" id="dlgOk">' + esc(okLabel) + '</button></div>';
+  $('ov').hidden = false;
+  $('dlgNo').onclick = closeDialog;
+  $('dlgOk').onclick = function () { closeDialog(); onOk(); };
+  $('dlgNo').focus();
+}
+function showBusy(text) { $('dlg').innerHTML = '<h3>' + esc(text) + '</h3><p>画面を閉じずにお待ちください。</p>'; $('ov').hidden = false; }
+function closeDialog() { $('ov').hidden = true; }
+document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && $('dlgNo')) closeDialog(); });
+
+/* ============================================================
+ * タブ
+ * ========================================================== */
+$('tabs').addEventListener('click', function (e) {
+  var b = e.target.closest('[data-tab]'); if (!b) return;
+  var next = b.dataset.tab;
+  if (next === curTab) return;
+  wantClaim('');
+  curTab = next;
+  document.querySelectorAll('#tabs [data-tab]').forEach(function (x) { x.setAttribute('aria-selected', String(x === b)); });
+  $('paneForm').hidden = !(curTab === 'std' || curTab === 'new');
+  $('paneOff').hidden = curTab !== 'off'; $('paneChk').hidden = curTab !== 'chk';
+  $('foot').hidden = curTab === 'chk';
+  if (curTab === 'std' || curTab === 'new') {
+    if (mode !== curTab) { mode = curTab; clearForm(); }
+    $('newHint').hidden = mode !== 'new'; $('sumLbl').textContent = 'この規格の合計'; renderLists(); validate();
+  } else if (curTab === 'off') { $('sumLbl').textContent = 'この材料の端材'; validateOff(); }
+  else { flush().then(loadSummary); }
+  window.scrollTo({ top: 0 });
+});
+
+// 画面を閉じる前に、押さえている規格を外す（外せなくても3分で自動で外れる）
+window.addEventListener('pagehide', function () {
+  if (claimedKey && Auth.token) {
+    try { navigator.sendBeacon && navigator.sendBeacon(CONFIG.GAS_URL, new Blob([JSON.stringify({ fn: 'tanaRelease', args: [device.id, [claimedKey]], token: Auth.token })], { type: 'text/plain' })); } catch (e) {}
+  }
+});
+
+/* ============================================================
+ * 開始
+ * ========================================================== */
+if (restoreSession()) { Auth.started = true; boot(); }
+else showGate('gLogin');
+})();
+</script>
+</body>
+</html>

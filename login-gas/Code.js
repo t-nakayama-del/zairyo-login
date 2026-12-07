@@ -62,16 +62,33 @@ var API = {
     return {
       user: user,
       outItems: getOutItemsFor_(user.name),
-      logs: getCheckoutLogsFor_(user.name)
+      logs: getCheckoutLogsFor_(user.name),
+      systemLock: readSystemLock_() // 材料入出庫システムでロック中なら、画面に「システムロック中」を出す
     };
+  },
+
+  // システムロック中かどうか（画面の「最新の状態を確認」から呼ばれる）
+  getSystemLock: function (user) {
+    return readSystemLock_();
   },
 
   // 使い切り：本人が出庫した材料だけ処理できる
   consumeItem: function (user, stockId) {
     return withLock_(function () {
+      assertSystemUnlocked_(); // システムロック中は使い切りもできない
       return consumeStockItem_(user.name, stockId);
     });
   },
+
+  // ---- 棚卸し（tana.html から呼ばれる。中身は下の「棚卸し」の章） ----
+  tanaStatus: function (user) { var st = tanaStatus_(); st.user = { name: user.name }; return st; },
+  tanaStart: function (user, password) { return tanaStart_(user, password); },
+  tanaCandidates: function (user) { tanaRequireActive_(); return tanaCandidates_(); },
+  tanaClaim: function (user, deviceId, deviceLabel, key) { return tanaClaim_(user, deviceId, deviceLabel, key); },
+  tanaRelease: function (user, deviceId, keys) { return tanaRelease_(deviceId, keys); },
+  tanaSave: function (user, deviceId, deviceLabel, items) { return tanaSave_(user, deviceId, deviceLabel, items); },
+  tanaSummary: function (user) { tanaRequireActive_(); return tanaSummary_(); },
+  tanaConfirm: function (user) { return tanaConfirm_(user); },
 
   // 疎通テスト用（雛形のデモボタンから呼ばれる）
   ping: function (user) {
@@ -95,6 +112,9 @@ var API = {
   //     return { ok: true };
   //   }
 };
+
+// 成功時はアクセスログに残さない関数（棚卸し中に1分ごとなど頻繁に呼ばれるため）
+var QUIET_FNS_ = { tanaStatus: true, tanaClaim: true, tanaRelease: true, tanaSummary: true, getSystemLock: true };
 
 /* ============================================================
  * 入口：画面からのPOST
@@ -129,7 +149,7 @@ function doPost(e) {
   try {
     var args = Array.isArray(req.args) ? req.args : [];
     var result = API[fnName].apply(null, [user].concat(args));
-    writeAccessLog_(user, fnName, 'OK');
+    if (!QUIET_FNS_[fnName]) writeAccessLog_(user, fnName, 'OK');
     return jsonOut_({ ok: true, result: result });
   } catch (err) {
     console.error('[' + fnName + '] ' + user.email + ' : ' + (err && err.stack || err)); // Cloud Logging で確認できる
@@ -701,4 +721,387 @@ function buildSpecLine_(material, diameter, tolerance, length, thickness, lotNo)
 
 function fmtDate_(v) {
   return v instanceof Date ? Utilities.formatDate(v, 'Asia/Tokyo', 'yyyy/MM/dd') : String(v || '');
+}
+
+/* ============================================================
+ * システムロック（材料入出庫システムの左下のボタンで切り替える）
+ *   印は材料入出庫システムのスプレッドシートの「デベロッパー メタデータ」（シートには出ない隠しメモ）。
+ *   キーは gas/Main.gs の SYSTEM_LOCK_KEY と同じ。このアプリはロック／解除はせず、読むだけ。
+ * ========================================================== */
+var SYSTEM_LOCK_KEY = 'zairyo_system_lock';
+
+function readSystemLock_() {
+  var ss = SpreadsheetApp.openById(ZAIRYO_SPREADSHEET_ID);
+  var found = ss.createDeveloperMetadataFinder().withKey(SYSTEM_LOCK_KEY).find();
+  if (!found.length) return { locked: false, since: '' };
+  var since = '';
+  try { since = String(JSON.parse(found[0].getValue() || '{}').since || ''); } catch (e) {}
+  return { locked: true, since: since };
+}
+
+function assertSystemUnlocked_() {
+  if (readSystemLock_().locked) {
+    throw appError_('LOCKED', '現在システムロック中です（棚卸しのため、入出庫などの操作を止めています）。');
+  }
+}
+
+/* ============================================================
+ * 棚卸し（初年度用）
+ *  ・開始：パスワード（スクリプトプロパティ TANA_PASSWORD）＋システムロック中であること。
+ *          最初の1人が開始したときだけ、在庫マスタのコピー（在庫マスタ_yyyyMMdd。同じ名前があれば _2 を付ける。在庫マスタ自体は名前も中身もそのまま）と
+ *          「棚卸し入力」シートを作り、棚卸し中の状態にする。後の人は、そのまま入力に参加するだけ。
+ *  ・入力：各タブレットは手元に保存し、数件ごとに裏で tanaSave_ で「棚卸し入力」シートへ送る。
+ *  ・同時入力：入力中の規格は tanaClaim_ で押さえ、ほかの台では開けない（3分間、操作がなければ自動で外れる）。
+ *  ・確定：tanaConfirm_ で「棚卸し入力」から在庫マスタ（シート名はそのまま）の中身を作り直す。ロックは外さない（材料入出庫システムで手動解除）。
+ * ========================================================== */
+var TANA = {
+  INPUT_SHEET: '棚卸し入力',
+  SESSION_PROP: 'TANA_SESSION',
+  PASSWORD_PROP: 'TANA_PASSWORD',
+  CLAIM_TTL: 180,
+  HEAD: ['入力ID', '行', '種別', 'キー', '材質', '径', '長さ', '公差', '厚さ', '本数', '手配番号', 'ロットNo', '入力者', '端末', '更新日時']
+};
+var TANA_COL = { id: 0, line: 1, kind: 2, key: 3, mat: 4, dia: 5, len: 6, tol: 7, thk: 8, count: 9, job: 10, lot: 11, name: 12, device: 13, at: 14 };
+
+function tanaNow_() { return Utilities.formatDate(new Date(), 'Asia/Tokyo', 'yyyy/MM/dd HH:mm'); }
+
+function tanaSession_() {
+  var v = PropertiesService.getScriptProperties().getProperty(TANA.SESSION_PROP);
+  try { return v ? JSON.parse(v) : null; } catch (e) { return null; }
+}
+
+function tanaStatus_() {
+  var lock = readSystemLock_();
+  var s = tanaSession_();
+  return { systemLocked: lock.locked, lockSince: lock.since, session: s && s.active ? s : null, last: s && !s.active ? s : null };
+}
+
+function tanaRequireActive_() {
+  var st = tanaStatus_();
+  if (!st.systemLocked) throw appError_('ERROR', 'システムロックが解除されています。材料入出庫システムでロックしてから続けてください。');
+  if (!st.session) throw appError_('ERROR', '棚卸しが開始されていません。');
+  return st;
+}
+
+// 全角英数字→半角、空白を除く（受入登録の材質名の扱いと同じ）
+function tanaNormMat_(v) {
+  return String(v == null ? '' : v)
+    .replace(/[Ａ-Ｚａ-ｚ０-９]/g, function (c) { return String.fromCharCode(c.charCodeAt(0) - 0xFEE0); })
+    .replace(/[\s　]/g, '');
+}
+function tanaHalf_(v) {
+  return String(v == null ? '' : v)
+    .replace(/[Ａ-Ｚａ-ｚ０-９]/g, function (c) { return String.fromCharCode(c.charCodeAt(0) - 0xFEE0); })
+    .replace(/[．]/g, '.').replace(/[－ー―‐]/g, '-').trim();
+}
+
+function tanaStart_(user, password) {
+  var expected = PropertiesService.getScriptProperties().getProperty(TANA.PASSWORD_PROP);
+  if (!expected) throw appError_('ERROR', '棚卸しのパスワードがまだ設定されていません（ログイン用GASのスクリプトプロパティ TANA_PASSWORD）。');
+  if (String(password || '') !== expected) throw appError_('ERROR', 'パスワードが違います。');
+  if (!readSystemLock_().locked) throw appError_('ERROR', '先に材料入出庫システムでシステムロックしてから、棚卸しを開始してください。');
+
+  withLock_(function () {
+    var s = tanaSession_();
+    if (s && s.active) return; // 既にほかの人が開始済み：入力に参加するだけ
+    var ss = SpreadsheetApp.openById(ZAIRYO_SPREADSHEET_ID);
+    var copyName = tanaUniqueName_(ss, '在庫マスタ_' + Utilities.formatDate(new Date(), 'Asia/Tokyo', 'yyyyMMdd'));
+    ss.getSheetByName('在庫マスタ').copyTo(ss).setName(copyName); // 在庫マスタはそのまま。コピーを残すだけ
+    tanaInputSheet_(ss);
+    PropertiesService.getScriptProperties().setProperty(TANA.SESSION_PROP, JSON.stringify({
+      active: true, startedAt: tanaNow_(), startedBy: user.name, copyName: copyName
+    }));
+  });
+  return tanaStatus_();
+}
+
+// 同じ名前のシートがあれば _2, _3… を付ける（同じ日に開始し直したときなど）
+function tanaUniqueName_(ss, base) {
+  var name = base, i = 2;
+  while (ss.getSheetByName(name)) name = base + '_' + (i++);
+  return name;
+}
+
+function tanaInputSheet_(ss) {
+  var sh = ss.getSheetByName(TANA.INPUT_SHEET);
+  if (!sh) {
+    sh = ss.insertSheet(TANA.INPUT_SHEET);
+    sh.getRange(1, 1, 1, TANA.HEAD.length).setValues([TANA.HEAD]).setFontWeight('bold');
+    sh.setFrozenRows(1);
+  }
+  return sh;
+}
+
+function tanaReadRows_(sh) {
+  var last = sh.getLastRow();
+  if (last < 2) return [];
+  return sh.getRange(2, 1, last - 1, TANA.HEAD.length).getDisplayValues();
+}
+
+/**
+ * 材質・径の候補と、過去の入庫（会社別シート）からの長さ・公差・厚さの候補。
+ * 戻り値：{ 材質（通称名）: { 径（無ければ"0"）: [[長さ, 公差, 厚さ, 回数], ...よく入った順] } }
+ */
+function tanaCandidates_() {
+  var cache = CacheService.getScriptCache();
+  var hit = cache.get('tana_cand');
+  if (hit) return JSON.parse(hit);
+
+  var ss = SpreadsheetApp.openById(ZAIRYO_SPREADSHEET_ID);
+  var alias = {};
+  var as = ss.getSheetByName('材料通称名');
+  if (as && as.getLastRow() >= 2) {
+    as.getRange(2, 1, as.getLastRow() - 1, 2).getValues().forEach(function (r) {
+      var a = tanaNormMat_(r[0]), b = String(r[1] || '').trim();
+      if (a && b) alias[a] = b;
+    });
+  }
+  var vendors = [];
+  var vs = ss.getSheetByName('業者マスタ');
+  if (vs && vs.getLastRow() >= 2) {
+    vendors = vs.getRange(2, 1, vs.getLastRow() - 1, 1).getValues()
+      .map(function (r) { return String(r[0] || '').trim(); }).filter(function (v) { return v; });
+  }
+  var map = {};
+  vendors.forEach(function (v) {
+    var sh = ss.getSheetByName(v);
+    if (!sh || sh.getLastRow() < 3) return;
+    sh.getRange(3, 4, sh.getLastRow() - 2, 5).getDisplayValues().forEach(function (r) { // D:材質 E:径 F:長さ G:公差 H:厚さ
+      var raw = tanaNormMat_(r[0]);
+      if (!raw) return;
+      var mat = alias[raw] || raw;
+      var dia = tanaHalf_(r[1]).replace('φ', '') || '0';
+      var len = tanaHalf_(r[2]);
+      var tol = fmtTolerance_(r[3]);
+      var thk = tanaHalf_(r[4]).replace(/[^0-9A-Za-z.]/g, '');
+      var k = len + '|' + tol + '|' + thk;
+      map[mat] = map[mat] || {};
+      map[mat][dia] = map[mat][dia] || {};
+      map[mat][dia][k] = (map[mat][dia][k] || 0) + 1;
+    });
+  });
+  var out = {};
+  Object.keys(map).forEach(function (mat) {
+    out[mat] = {};
+    Object.keys(map[mat]).forEach(function (dia) {
+      out[mat][dia] = Object.keys(map[mat][dia]).map(function (k) {
+        var p = k.split('|');
+        return [p[0], p[1], p[2], map[mat][dia][k]];
+      }).sort(function (a, b) { return b[3] - a[3]; });
+    });
+  });
+  var json = JSON.stringify(out);
+  if (json.length < 95000) cache.put('tana_cand', json, 600);
+  return out;
+}
+
+function tanaClaimCacheKey_(key) {
+  return 'tana_claim_' + Utilities.base64EncodeWebSafe(
+    Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, String(key), Utilities.Charset.UTF_8));
+}
+
+/**
+ * 入力しようとしている規格を押さえる（ほかの台で入力中なら押さえられない）。
+ * 戻り値：{ ok, by?（入力中の人・台）, others: [{name, device, count}]（ほかの台で保存済みの同じ規格） }
+ */
+function tanaClaim_(user, deviceId, deviceLabel, key) {
+  tanaRequireActive_();
+  if (!key) return { ok: true, others: [] };
+  var cache = CacheService.getScriptCache();
+  var ck = tanaClaimCacheKey_(key);
+  var res = withLock_(function () {
+    var cur = cache.get(ck);
+    if (cur) {
+      var c = JSON.parse(cur);
+      if (c.device !== deviceId) return { ok: false, by: c.name + '（' + c.label + '）' };
+    }
+    cache.put(ck, JSON.stringify({ device: deviceId, name: user.name, label: deviceLabel || '' }), TANA.CLAIM_TTL);
+    return { ok: true };
+  });
+  if (!res.ok) return res;
+
+  var sh = SpreadsheetApp.openById(ZAIRYO_SPREADSHEET_ID).getSheetByName(TANA.INPUT_SHEET);
+  var others = {};
+  if (sh) {
+    tanaReadRows_(sh).forEach(function (r) {
+      if (r[TANA_COL.key] !== key || r[TANA_COL.device] === deviceId) return;
+      var o = others[r[TANA_COL.device]] = others[r[TANA_COL.device]] || { name: r[TANA_COL.name], count: 0 };
+      o.count += r[TANA_COL.kind] === '端材' ? 1 : (Number(r[TANA_COL.count]) || 0);
+    });
+  }
+  res.others = Object.keys(others).map(function (d) { return others[d]; });
+  return res;
+}
+
+function tanaRelease_(deviceId, keys) {
+  var cache = CacheService.getScriptCache();
+  (keys || []).forEach(function (key) {
+    var ck = tanaClaimCacheKey_(key);
+    var cur = cache.get(ck);
+    if (cur && JSON.parse(cur).device === deviceId) cache.remove(ck);
+  });
+  return { ok: true };
+}
+
+var TANA_KIND_LABEL = { std: '定尺', 'new': '新規', off: '端材' };
+
+/**
+ * タブレットから届いた入力をまとめて「棚卸し入力」シートに反映する（入力IDごとに置き換え。deleted なら消す）。
+ * items: [{ id, kind:'std'|'new'|'off', key, mat, dia, len, tol, thk, lot, lines:[{job,count}], rows:[{len,lot}], deleted }]
+ * 戻り値：{ saved: [id...], rejected: [{id, msg}] }
+ */
+function tanaSave_(user, deviceId, deviceLabel, items) {
+  tanaRequireActive_();
+  var cache = CacheService.getScriptCache();
+  return withLock_(function () {
+    var ss = SpreadsheetApp.openById(ZAIRYO_SPREADSHEET_ID);
+    var sh = tanaInputSheet_(ss);
+    var rows = tanaReadRows_(sh);
+    var saved = [], rejected = [], touched = {}, add = [];
+    var at = tanaNow_();
+
+    (items || []).forEach(function (it) {
+      var id = String(it.id || '');
+      if (!id) return;
+      if (!it.deleted) {
+        var cur = cache.get(tanaClaimCacheKey_(it.key));
+        if (cur && JSON.parse(cur).device !== deviceId) {
+          var c = JSON.parse(cur);
+          rejected.push({ id: id, msg: 'この規格は ' + c.name + '（' + c.label + '）が入力中のため保存できませんでした。' });
+          return;
+        }
+      }
+      touched[id] = true;
+      saved.push(id);
+      if (it.deleted) return;
+      var kind = TANA_KIND_LABEL[it.kind] || '定尺';
+      var base = function (n, len, count, job, lot) {
+        return [id, String(n), kind, String(it.key || ''), tanaNormMat_(it.mat), tanaHalf_(it.dia), tanaHalf_(len),
+          fmtTolerance_(it.tol), tanaHalf_(it.thk), count === '' ? '' : String(count), tanaHalf_(job), tanaHalf_(lot),
+          user.name, deviceLabel || deviceId, at];
+      };
+      if (it.kind === 'off') {
+        (it.rows || []).forEach(function (r, i) { if (tanaHalf_(r.len)) add.push(base(i + 1, r.len, '', '', r.lot)); });
+      } else {
+        (it.lines || []).forEach(function (l, i) {
+          var n = Math.floor(Number(l.count) || 0);
+          if (n > 0) add.push(base(i + 1, it.len, n, l.job, it.lot));
+        });
+      }
+    });
+
+    var keep = rows.filter(function (r) { return !touched[r[TANA_COL.id]]; });
+    var all = keep.concat(add);
+    var last = sh.getLastRow();
+    if (last >= 2) sh.getRange(2, 1, last - 1, TANA.HEAD.length).clearContent();
+    if (all.length) {
+      sh.getRange(2, 1, all.length, TANA.HEAD.length).setNumberFormat('@').setValues(all);
+    }
+    // 保存した規格は、ほかの台でも開けるようにする
+    tanaRelease_(deviceId, (items || []).map(function (it) { return it.key; }));
+    return { saved: saved, rejected: rejected };
+  });
+}
+
+/** 「棚卸し入力」から、在庫マスタに入る行を作る（定尺は同じ規格・手配番号・ロットNoをまとめる） */
+function tanaBuildStockRows_(rows) {
+  var std = {}, order = [], off = [];
+  rows.forEach(function (r) {
+    if (r[TANA_COL.kind] === '端材') {
+      off.push({ mat: r[TANA_COL.mat], dia: r[TANA_COL.dia], len: r[TANA_COL.len], tol: r[TANA_COL.tol], thk: r[TANA_COL.thk], lot: r[TANA_COL.lot] });
+      return;
+    }
+    var k = [r[TANA_COL.mat], r[TANA_COL.dia], r[TANA_COL.len], r[TANA_COL.tol], r[TANA_COL.thk], r[TANA_COL.job], r[TANA_COL.lot]].join('|');
+    if (!std[k]) {
+      std[k] = { mat: r[TANA_COL.mat], dia: r[TANA_COL.dia], len: r[TANA_COL.len], tol: r[TANA_COL.tol], thk: r[TANA_COL.thk],
+        job: r[TANA_COL.job], lot: r[TANA_COL.lot], count: 0 };
+      order.push(k);
+    }
+    std[k].count += Number(r[TANA_COL.count]) || 0;
+  });
+  return { std: order.map(function (k) { return std[k]; }), off: off };
+}
+
+function tanaSummary_() {
+  var sh = SpreadsheetApp.openById(ZAIRYO_SPREADSHEET_ID).getSheetByName(TANA.INPUT_SHEET);
+  var rows = sh ? tanaReadRows_(sh) : [];
+  var b = tanaBuildStockRows_(rows);
+  var people = {};
+  rows.forEach(function (r) {
+    var p = people[r[TANA_COL.device]] = people[r[TANA_COL.device]] || { name: r[TANA_COL.name], device: r[TANA_COL.device], ids: {}, count: 0, off: 0 };
+    p.ids[r[TANA_COL.id]] = true;
+    if (r[TANA_COL.kind] === '端材') p.off++; else p.count += Number(r[TANA_COL.count]) || 0;
+  });
+  return {
+    std: b.std, off: b.off,
+    stockRows: b.std.length + b.off.length,
+    total: b.std.reduce(function (s, x) { return s + x.count; }, 0),
+    people: Object.keys(people).map(function (d) {
+      var p = people[d];
+      return { name: p.name, device: p.device, entries: Object.keys(p.ids).length, count: p.count, off: p.off };
+    })
+  };
+}
+
+function tanaNewId_(used) {
+  var cs = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
+  var id;
+  do {
+    id = '';
+    for (var i = 0; i < 12; i++) id += cs.charAt(Math.floor(Math.random() * cs.length));
+  } while (used[id]);
+  used[id] = true;
+  return id;
+}
+
+/** 棚卸し確定：「棚卸し入力」の内容で在庫マスタを作り直す。ロックは外さない */
+function tanaConfirm_(user) {
+  var st = tanaRequireActive_();
+  return withLock_(function () {
+    var ss = SpreadsheetApp.openById(ZAIRYO_SPREADSHEET_ID);
+    var stock = ss.getSheetByName('在庫マスタ');
+    var input = ss.getSheetByName(TANA.INPUT_SHEET);
+    if (!stock) throw appError_('ERROR', '在庫マスタシートが見つかりません。');
+    var rows = input ? tanaReadRows_(input) : [];
+    if (!rows.length) throw appError_('ERROR', 'まだ何も入力されていません。');
+
+    // 念のため：開始時のコピーが無ければ、書き換える前にここで作る
+    var copyName = st.session.copyName;
+    if (!copyName || !ss.getSheetByName(copyName)) {
+      copyName = tanaUniqueName_(ss, '在庫マスタ_' + Utilities.formatDate(new Date(), 'Asia/Tokyo', 'yyyyMMdd'));
+      stock.copyTo(ss).setName(copyName);
+    }
+
+    var b = tanaBuildStockRows_(rows);
+    var used = {};
+    var num = function (v) { return v !== '' && /^\d+(\.\d+)?$/.test(v) ? Number(v) : v; };
+    var dia = function (v) { return v === '0' ? '' : num(v); };
+    var values = b.std.map(function (x) {
+      return [tanaNewId_(used), x.mat, dia(x.dia), num(x.len), x.tol, x.thk, x.count, x.lot, '', x.job, '未', '', '', '', ''];
+    }).concat(b.off.map(function (x) {
+      return [tanaNewId_(used), x.mat, dia(x.dia), num(x.len), x.tol, x.thk, '', x.lot, '1', '', '未', '', '', '', ''];
+    }));
+
+    var lastRow = stock.getLastRow();
+    var lastCol = Math.max(stock.getLastColumn(), 15);
+    if (lastRow >= 2) stock.getRange(2, 1, lastRow - 1, lastCol).clearContent();
+    var n = values.length;
+    // 材質・公差・厚さ・ロットNo・手配番号は文字のまま（"2.0" が 2、"+0.03-0" が数式にならないように）
+    [2, 5, 6, 8, 10].forEach(function (c) { stock.getRange(2, c, n, 1).setNumberFormat('@'); });
+    stock.getRange(2, 1, n, 15).setValues(values);
+    if (lastRow > n + 1) stock.deleteRows(n + 2, lastRow - (n + 1)); // 前のデータの余った行を消す
+
+    // 入力の記録は残す（シート名に日付を付ける）
+    var name = tanaUniqueName_(ss, TANA.INPUT_SHEET + '_' + Utilities.formatDate(new Date(), 'Asia/Tokyo', 'yyyyMMdd'));
+    input.setName(name);
+
+    var done = {
+      active: false, startedAt: st.session.startedAt, startedBy: st.session.startedBy, copyName: copyName,
+      confirmedAt: tanaNow_(), confirmedBy: user.name, inputSheet: name, rows: n,
+      total: b.std.reduce(function (s, x) { return s + x.count; }, 0), off: b.off.length
+    };
+    PropertiesService.getScriptProperties().setProperty(TANA.SESSION_PROP, JSON.stringify(done));
+    CacheService.getScriptCache().remove('tana_cand');
+    return done;
+  });
 }

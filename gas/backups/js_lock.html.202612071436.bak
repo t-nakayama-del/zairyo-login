@@ -1,0 +1,211 @@
+<style>
+  /* ===== システムロック（左下のボタン・ロック中の帯・ポップアップ） ===== */
+  .tab-menu button.sys-lock-btn {
+    margin-top: auto;
+    display: flex; align-items: center; gap: 8px;
+    padding: 12px 14px; min-height: 52px;
+    border: 1px solid rgba(201,169,110,0.45) !important;
+    border-radius: 8px;
+    background: rgba(255,255,255,0.04) !important;
+    color: #c9c3b4 !important;
+    font-size: 14px; text-align: left;
+  }
+  .tab-menu button.sys-lock-btn:hover { background: rgba(201,169,110,0.12) !important; }
+  .tab-menu button.sys-lock-btn.is-locked {
+    background: rgba(217,83,79,0.18) !important;
+    border-color: #d9534f !important;
+    color: #f3b5b0 !important;
+  }
+  .sys-lock-btn small { display: block; font-weight: 400; font-size: 11.5px; opacity: .8; }
+  #sys-lock-band {
+    display: none; margin-bottom: 12px; padding: 8px 14px; border-radius: 8px;
+    background: rgba(217,83,79,0.15); border: 1px solid rgba(217,83,79,0.5);
+    color: #f3b5b0; font-size: 13.5px; font-weight: bold;
+  }
+  .sys-lock-ov {
+    position: fixed; inset: 0; background: rgba(5,6,10,0.72); display: none;
+    align-items: center; justify-content: center; padding: 16px; z-index: 10000;
+  }
+  .sys-lock-ov.show { display: flex; }
+  .sys-lock-pop {
+    position: relative; width: min(460px, 100%); background: #181b27;
+    border: 1px solid rgba(201,169,110,0.5); border-radius: 12px;
+    box-shadow: 0 20px 60px rgba(0,0,0,0.6); text-align: center;
+    font-family: 'Noto Sans JP', sans-serif; color: #e8e4d8;
+  }
+  .sys-lock-pop .top { padding: 22px 22px 6px; }
+  .sys-lock-pop .top.has-unl { padding-top: 56px; }
+  .sys-lock-pop .ic {
+    width: 56px; height: 56px; margin: 0 auto 10px; border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+    background: rgba(217,83,79,0.18); border: 2px solid #d9534f;
+  }
+  .sys-lock-pop h3 { margin: 0 0 6px; font-size: 21px; color: #f3b5b0; }
+  .sys-lock-pop p { margin: 0 0 6px; color: #c9c3b4; font-size: 14px; white-space: pre-line; }
+  .sys-lock-pop .meta { margin: 10px 22px 0; padding: 10px; border-radius: 8px; background: rgba(255,255,255,0.04); font-size: 13px; color: #a9a497; }
+  .sys-lock-pop .go { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; padding: 16px 22px 22px; }
+  .sys-lock-pop .b {
+    min-height: 44px; padding: 10px 16px; border-radius: 8px; cursor: pointer;
+    font: 700 14px 'Noto Sans JP', sans-serif;
+    border: 1px solid rgba(201,169,110,0.5); background: rgba(201,169,110,0.12); color: #f0d9a0;
+  }
+  .sys-lock-pop .b.main { background: #c9a96e; color: #14161f; border-color: #c9a96e; }
+  .sys-lock-pop .b.red { background: #d9534f; border-color: #d9534f; color: #fff; }
+  .sys-lock-pop .b:disabled { opacity: .6; cursor: default; }
+  .sys-lock-pop .unl {
+    position: absolute; top: 10px; right: 10px; min-height: 40px; padding: 6px 12px; border-radius: 8px; cursor: pointer;
+    font: 700 13px 'Noto Sans JP', sans-serif; border: 1px solid #d9534f; background: rgba(217,83,79,0.15); color: #f3b5b0;
+  }
+  .sys-lock-pop label { display: block; text-align: left; margin: 12px 22px 4px; font-size: 13px; color: #a9a497; }
+  .sys-lock-pop input {
+    display: block; width: calc(100% - 44px); margin: 0 22px; height: 46px; box-sizing: border-box;
+    border-radius: 8px; border: 1px solid rgba(201,169,110,0.45); background: rgba(255,255,255,0.05);
+    color: #e8e4d8; font-size: 16px; padding: 0 12px;
+  }
+  .sys-lock-pop .err { min-height: 20px; color: #e8766d; font-size: 13px; margin: 6px 22px 0; text-align: left; white-space: pre-line; }
+  .sys-lock-pop button:focus-visible, .sys-lock-pop input:focus-visible, .sys-lock-btn:focus-visible { outline: 2px solid #c9a96e; outline-offset: 2px; }
+</style>
+
+<div id="sys-lock-toast" class="inbound-toast"></div>
+<div class="sys-lock-ov" id="sys-lock-ov" role="dialog" aria-modal="true"><div class="sys-lock-pop" id="sys-lock-pop"></div></div>
+
+<script>
+// js_lock ─ システムロック（棚卸しなどで入出庫を止める）
+// ─────────────────────────────────────────────────────────────────
+// ・ロック／解除は左下のボタン（またはロック中ポップアップ右上のボタン）から。どちらもパスワードが必要。
+// ・ロック中は「金額登録」「最新単価取得」以外のタブで、画面の真ん中にポップアップを出す。
+// ・本当の守りはサーバー側（Main.gs の assertSystemUnlocked_）。画面の表示は案内のため。
+
+const SYS_LOCK_FREE_TABS = ['tab-price', 'tab-latestprice'];
+let sysLockState = { locked: false, since: '' };
+let sysLockPopMode = '';   // '' / 'locked' / 'lock' / 'unlock'
+const SYS_LOCK_ICON = '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#f3b5b0" stroke-width="2" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>';
+
+function sysLockEsc_(s) {
+  return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+
+/** 今開いているタブのID */
+function sysLockCurrentTab_() {
+  const shown = Array.from(document.querySelectorAll('.tab-content')).find(t => t.style.display === 'block');
+  return shown ? shown.id : (localStorage.getItem('activeInventoryTab') || 'tab-out');
+}
+
+/** サーバーから最新のロック状態を取ってきて表示に反映する */
+function refreshSystemLock() {
+  google.script.run
+    .withSuccessHandler(st => { sysLockState = st || { locked: false, since: '' }; applySystemLockUi(); })
+    .withFailureHandler(() => {})
+    .getSystemLockState();
+}
+
+/** ロック状態に合わせて、左下のボタン・帯・ポップアップを出し分ける */
+function applySystemLockUi() {
+  const btn = document.getElementById('sys-lock-btn');
+  if (btn) {
+    btn.classList.toggle('is-locked', !!sysLockState.locked);
+    btn.innerHTML = sysLockState.locked
+      ? `🔓<span>ロック解除<small>${sysLockEsc_(sysLockState.since)} からロック中</small></span>`
+      : `🔒<span>システムロック<small>棚卸しなどで入出庫を止める</small></span>`;
+  }
+  const band = document.getElementById('sys-lock-band');
+  if (band) {
+    band.style.display = sysLockState.locked ? 'block' : 'none';
+    band.textContent = `システムロック中（${sysLockState.since || ''}〜）　使えるのは「金額登録」「最新単価取得」だけです`;
+  }
+  // パスワード入力中は邪魔しない
+  if (sysLockPopMode === 'lock' || sysLockPopMode === 'unlock') return;
+  const needPop = sysLockState.locked && !SYS_LOCK_FREE_TABS.includes(sysLockCurrentTab_());
+  if (needPop) showSystemLockedPop_();
+  else if (sysLockPopMode === 'locked') closeSystemLockPop_();
+}
+
+function showSystemLockedPop_() {
+  document.getElementById('sys-lock-pop').innerHTML =
+    `<button type="button" class="unl" onclick="askSystemLockPassword_('unlock')">🔓 ロック解除</button>
+     <div class="top has-unl"><div class="ic">${SYS_LOCK_ICON}</div><h3>現在システムロック中です</h3>
+       <p>棚卸しのため、入出庫などの操作を止めています。</p></div>
+     <div class="meta">ロック開始：${sysLockEsc_(sysLockState.since || '―')}<br>このタブはロックが解除されるまで使えません</div>
+     <div class="go"><button type="button" class="b main" onclick="sysLockGoTab_('tab-price')">金額登録へ</button>
+       <button type="button" class="b main" onclick="sysLockGoTab_('tab-latestprice')">最新単価取得へ</button></div>`;
+  sysLockPopMode = 'locked';
+  document.getElementById('sys-lock-ov').classList.add('show');
+}
+
+function closeSystemLockPop_() {
+  sysLockPopMode = '';
+  document.getElementById('sys-lock-ov').classList.remove('show');
+}
+
+function sysLockGoTab_(tabId) {
+  closeSystemLockPop_();
+  openTab(tabId);
+}
+
+/** 左下のボタン */
+function onSystemLockButton() {
+  askSystemLockPassword_(sysLockState.locked ? 'unlock' : 'lock');
+}
+
+function askSystemLockPassword_(mode) {
+  const isLock = mode === 'lock';
+  document.getElementById('sys-lock-pop').innerHTML =
+    `<div class="top"><div class="ic">${SYS_LOCK_ICON}</div><h3>${isLock ? 'システムをロックしますか？' : 'ロックを解除しますか？'}</h3>
+       <p>${isLock ? '金額登録・最新単価取得以外のすべての操作が止まります。\n材料管理アプリの使い切りも止まります。' : '入出庫などの操作がまた使えるようになります。'}</p></div>
+     <label for="sys-lock-pw">パスワード</label>
+     <input id="sys-lock-pw" type="password" autocomplete="off" onkeydown="if(event.key==='Enter')submitSystemLock_('${mode}')">
+     <div class="err" id="sys-lock-err"></div>
+     <div class="go"><button type="button" class="b" onclick="cancelSystemLockPassword_()">やめる</button>
+       <button type="button" class="b red" id="sys-lock-ok" onclick="submitSystemLock_('${mode}')">${isLock ? 'ロックする' : '解除する'}</button></div>`;
+  sysLockPopMode = mode;
+  document.getElementById('sys-lock-ov').classList.add('show');
+  setTimeout(() => { const i = document.getElementById('sys-lock-pw'); if (i) i.focus(); }, 30);
+}
+
+function cancelSystemLockPassword_() {
+  sysLockPopMode = '';
+  document.getElementById('sys-lock-ov').classList.remove('show');
+  applySystemLockUi(); // ロック中のタブなら、ロック中のポップアップに戻る
+}
+
+function submitSystemLock_(mode) {
+  const pw = document.getElementById('sys-lock-pw');
+  const ok = document.getElementById('sys-lock-ok');
+  const err = document.getElementById('sys-lock-err');
+  if (!pw || !pw.value) { if (err) err.textContent = 'パスワードを入れてください。'; return; }
+  ok.disabled = true; ok.textContent = '処理中…';
+  google.script.run
+    .withSuccessHandler(res => {
+      if (!res || !res.success) {
+        ok.disabled = false; ok.textContent = mode === 'lock' ? 'ロックする' : '解除する';
+        err.textContent = (res && res.msg) || '処理できませんでした。';
+        pw.select();
+        return;
+      }
+      sysLockState = res.state || { locked: mode === 'lock', since: '' };
+      sysLockPopMode = '';
+      document.getElementById('sys-lock-ov').classList.remove('show');
+      applySystemLockUi();
+      const t = document.getElementById('sys-lock-toast');
+      t.textContent = mode === 'lock' ? 'システムをロックしました' : 'ロックを解除しました';
+      t.classList.add('show');
+      clearTimeout(t._hideTimer);
+      t._hideTimer = setTimeout(() => t.classList.remove('show'), 2800);
+    })
+    .withFailureHandler(e => {
+      ok.disabled = false; ok.textContent = mode === 'lock' ? 'ロックする' : '解除する';
+      err.textContent = 'エラー：' + (e && e.message ? e.message : e);
+    })
+    .setSystemLock(pw.value, mode === 'lock');
+}
+
+/** openTab の最後に呼ばれる：手元の状態ですぐ出し分け、裏で最新の状態も確認する */
+function onTabOpenedForLock(tabId) {
+  applySystemLockUi();
+  refreshSystemLock();
+}
+
+// ほかの端末でロック／解除された場合にも気づけるよう、1分ごとに確認する
+setInterval(() => { if (!document.hidden) refreshSystemLock(); }, 60000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshSystemLock(); });
+</script>
