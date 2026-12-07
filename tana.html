@@ -461,7 +461,13 @@ function route() {
   if (!st.systemLocked) { showGate('gNoLock'); return; }
   showGate('gStart');
   $('devName').value = device.label || '';
-  if (st.session) {
+  // 同じメールアドレスで入り直したとき：最初に付けた端末名で参加する（パスワードだけ入れる）
+  $('devName').parentNode.hidden = !!(st.session && st.me);
+  if (st.session && st.me) {
+    $('gStartTtl').textContent = '棚卸しに戻る';
+    $('gStartDesc').textContent = '端末名「' + st.me.label + '」で参加中です。パスワードを入れると入力に戻ります。';
+    $('startBtn').textContent = '入力に戻る';
+  } else if (st.session) {
     $('gStartTtl').textContent = '棚卸しに参加';
     $('gStartDesc').textContent = st.session.startedBy + 'さんが ' + st.session.startedAt + ' に棚卸しを開始しています。パスワードを入れて入力に参加してください。';
     $('startBtn').textContent = '入力に参加する';
@@ -481,13 +487,14 @@ function setPill() {
 function joinedKey() { try { return sessionStorage.getItem('zairyo_tana_joined') || ''; } catch (e) { return ''; } }
 $('gRecheck').addEventListener('click', boot);
 $('startBtn').addEventListener('click', function () {
-  var label = $('devName').value.trim();
+  var known = !!(Status && Status.session && Status.me); // 前に参加済み：端末名は聞かない
+  var label = known ? Status.me.label : $('devName').value.trim();
   if (!label) { $('startErr').textContent = 'この端末の名前を入れてください（例：タブレット1）。'; return; }
   if (!$('startPw').value) { $('startErr').textContent = 'パスワードを入れてください。'; return; }
-  device.label = label; saveDevice();
   var btn = $('startBtn'); btn.disabled = true; $('startErr').textContent = '';
-  callGas('tanaStart', [$('startPw').value]).then(function (st) {
+  callGas('tanaStart', [$('startPw').value, label]).then(function (st) {
     st.user = Status && Status.user; Status = st;
+    device.label = (st.me && st.me.label) || label; saveDevice(); // 最初に付けた名前（サーバーが覚えている方）を使う
     try { sessionStorage.setItem('zairyo_tana_joined', st.session.startedAt); } catch (e) {}
     $('startPw').value = '';
     enterWork();

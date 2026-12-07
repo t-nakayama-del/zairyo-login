@@ -81,8 +81,8 @@ var API = {
   },
 
   // ---- 棚卸し（tana.html から呼ばれる。中身は下の「棚卸し」の章） ----
-  tanaStatus: function (user) { var st = tanaStatus_(); st.user = { name: user.name }; return st; },
-  tanaStart: function (user, password) { return tanaStart_(user, password); },
+  tanaStatus: function (user) { var st = tanaStatus_(user); st.user = { name: user.name }; return st; },
+  tanaStart: function (user, password, deviceLabel) { return tanaStart_(user, password, deviceLabel); },
   tanaCandidates: function (user) { tanaRequireActive_(); return tanaCandidates_(); },
   tanaClaim: function (user, deviceId, deviceLabel, key) { return tanaClaim_(user, deviceId, deviceLabel, key); },
   tanaRelease: function (user, deviceId, keys) { return tanaRelease_(deviceId, keys); },
@@ -770,10 +770,18 @@ function tanaSession_() {
   try { return v ? JSON.parse(v) : null; } catch (e) { return null; }
 }
 
-function tanaStatus_() {
+// user を渡すと、その人が今回の棚卸しで最初に付けた端末名（me.label）も返す。参加者の一覧（メールアドレス）は返さない
+function tanaStatus_(user) {
   var lock = readSystemLock_();
   var s = tanaSession_();
-  return { systemLocked: lock.locked, lockSince: lock.since, session: s && s.active ? s : null, last: s && !s.active ? s : null };
+  var pub = null, me = null;
+  if (s && s.active) {
+    pub = {};
+    Object.keys(s).forEach(function (k) { if (k !== 'members') pub[k] = s[k]; });
+    var m = user && s.members && s.members[String(user.email || '').toLowerCase()];
+    if (m) me = { label: m.label };
+  }
+  return { systemLocked: lock.locked, lockSince: lock.since, session: pub, last: s && !s.active ? s : null, me: me };
 }
 
 function tanaRequireActive_() {
@@ -795,7 +803,7 @@ function tanaHalf_(v) {
     .replace(/[．]/g, '.').replace(/[－ー―‐]/g, '-').trim();
 }
 
-function tanaStart_(user, password) {
+function tanaStart_(user, password, deviceLabel) {
   var expected = PropertiesService.getScriptProperties().getProperty(TANA.PASSWORD_PROP);
   if (!expected) throw appError_('ERROR', '棚卸しのパスワードがまだ設定されていません（ログイン用GASのスクリプトプロパティ TANA_PASSWORD）。');
   if (String(password || '') !== expected) throw appError_('ERROR', 'パスワードが違います。');
@@ -803,16 +811,25 @@ function tanaStart_(user, password) {
 
   withLock_(function () {
     var s = tanaSession_();
-    if (s && s.active) return; // 既にほかの人が開始済み：入力に参加するだけ
-    var ss = SpreadsheetApp.openById(ZAIRYO_SPREADSHEET_ID);
-    var copyName = tanaUniqueName_(ss, '在庫マスタ_' + Utilities.formatDate(new Date(), 'Asia/Tokyo', 'yyyyMMdd'));
-    ss.getSheetByName('在庫マスタ').copyTo(ss).setName(copyName); // 在庫マスタはそのまま。コピーを残すだけ
-    tanaInputSheet_(ss);
-    PropertiesService.getScriptProperties().setProperty(TANA.SESSION_PROP, JSON.stringify({
-      active: true, startedAt: tanaNow_(), startedBy: user.name, copyName: copyName
-    }));
+    // 参加者ごとの端末名：同じメールアドレスで入り直したときは、最初に付けた名前のまま参加する
+    var email = String(user.email || '').toLowerCase();
+    var known = s && s.active && s.members && s.members[email];
+    var label = String(deviceLabel || '').trim();
+    if (!known && !label) throw appError_('ERROR', 'この端末の名前を入れてください（例：タブレット1）。');
+    if (!s || !s.active) s = tanaCreateSession_(user); // 最初の1人：コピーと入力シートを作る（後の人は参加するだけ）
+    s.members = s.members || {};
+    if (!known) s.members[email] = { name: user.name, label: label, at: tanaNow_() };
+    PropertiesService.getScriptProperties().setProperty(TANA.SESSION_PROP, JSON.stringify(s));
   });
-  return tanaStatus_();
+  return tanaStatus_(user);
+}
+
+function tanaCreateSession_(user) {
+  var ss = SpreadsheetApp.openById(ZAIRYO_SPREADSHEET_ID);
+  var copyName = tanaUniqueName_(ss, '在庫マスタ_' + Utilities.formatDate(new Date(), 'Asia/Tokyo', 'yyyyMMdd'));
+  ss.getSheetByName('在庫マスタ').copyTo(ss).setName(copyName); // 在庫マスタはそのまま。コピーを残すだけ
+  tanaInputSheet_(ss);
+  return { active: true, startedAt: tanaNow_(), startedBy: user.name, copyName: copyName, members: {} };
 }
 
 // 同じ名前のシートがあれば _2, _3… を付ける（同じ日に開始し直したときなど）
