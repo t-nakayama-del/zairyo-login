@@ -318,7 +318,7 @@
   .skin-mini-f i { border: 1px solid rgba(220,232,255,.85); background: rgba(76,120,235,.45); }
   .skin-mini-f i:first-child { grid-column: 1 / -1; }
   #skin-card .note { font-size: 13px; color: var(--sub); margin-top: 12px; }
-  #skin-close, #lock-recheck { width: 100%; margin-top: 12px; padding: 12px 0; min-height: 46px; border-radius: 10px; border: 1px solid rgba(220,232,255,.5); background: rgba(5,12,50,.35); color: #fff; font-size: 16px; font-weight: 700; cursor: pointer; text-shadow: inherit; }
+  #skin-close, #lock-recheck, #lock-close { width: 100%; margin-top: 12px; padding: 12px 0; min-height: 46px; border-radius: 10px; border: 1px solid rgba(220,232,255,.5); background: rgba(5,12,50,.35); color: #fff; font-size: 16px; font-weight: 700; cursor: pointer; text-shadow: inherit; }
 
   /* ==========================================================================
    * スキン：スタンダード（F風にする前のデザイン）
@@ -387,7 +387,7 @@
   html[data-skin="standard"] .skin-choice { color: #e8e4d8; }
   html[data-skin="standard"] .skin-choice.sel { border-color: #c9a96e; box-shadow: 0 0 12px rgba(201,169,110,.4); }
   html[data-skin="standard"] .skin-check { background: #c9a96e; }
-  html[data-skin="standard"] #skin-close, html[data-skin="standard"] #lock-recheck { background: transparent; border-color: rgba(201,169,110,0.4); color: #e8e4d8; }
+  html[data-skin="standard"] #skin-close, html[data-skin="standard"] #lock-recheck, html[data-skin="standard"] #lock-close { background: transparent; border-color: rgba(201,169,110,0.4); color: #e8e4d8; }
   html[data-skin="standard"] #toast { background: #2a3a2f; border: 1px solid rgba(76,169,122,0.5); color: #a9e0bd; box-shadow: none; }
   html[data-skin="standard"] #toast.error { background: #3c181a; border-color: rgba(217,83,79,0.5); color: #f3b5b0; }
 
@@ -460,7 +460,7 @@
   html[data-skin="d"] .skin-choice { background: #000; border: 2px solid #666; border-radius: 0; color: #fff; font-weight: 400; }
   html[data-skin="d"] .skin-choice.sel { border-color: #ffe46b; color: #ffe46b; box-shadow: none; }
   html[data-skin="d"] .skin-check { background: #ffe46b; border-radius: 0; }
-  html[data-skin="d"] #skin-close, html[data-skin="d"] #lock-recheck { background: #000; border: 2px solid #666; border-radius: 0; font-weight: 400; color: #fff; }
+  html[data-skin="d"] #skin-close, html[data-skin="d"] #lock-recheck, html[data-skin="d"] #lock-close { background: #000; border: 2px solid #666; border-radius: 0; font-weight: 400; color: #fff; }
   /* 知らせ：メッセージ欄のように */
   html[data-skin="d"] #toast { background: #000; border: 3px solid #fff; border-radius: 8px; box-shadow: 0 0 0 2px #000, inset 0 0 0 2px #000; color: #fff; font-weight: 400; font-size: 17px; text-align: left; }
   html[data-skin="d"] #toast.error { border-color: #ff8a80; color: #ffb4aa; }
@@ -614,7 +614,7 @@
   html[data-skin="e"] .skin-choice { background: #000; border: 1.5px solid rgba(255,138,30,.5); border-radius: 0; color: #ffe7c8; text-shadow: none; }
   html[data-skin="e"] .skin-choice.sel { border-color: #ff8a1e; box-shadow: 0 0 12px rgba(255,138,30,.5); }
   html[data-skin="e"] .skin-check { background: #ff8a1e; border-radius: 0; }
-  html[data-skin="e"] #skin-close, html[data-skin="e"] #lock-recheck { background: transparent; border: 1px solid #ff8a1e; border-radius: 0; color: #ff8a1e; text-shadow: none; }
+  html[data-skin="e"] #skin-close, html[data-skin="e"] #lock-recheck, html[data-skin="e"] #lock-close { background: transparent; border: 1px solid #ff8a1e; border-radius: 0; color: #ff8a1e; text-shadow: none; }
   /* 知らせ */
   html[data-skin="e"] #toast { background: #140a00; border: 2px solid #ff8a1e; border-radius: 0; color: #ffe7c8; }
   html[data-skin="e"] #toast.error { border-color: #e8452c; color: #ffb4aa; }
@@ -700,7 +700,7 @@
   html[data-skin="k"] .skin-choice { background: #fff; border: 2px solid #8d8d96; border-radius: 6px; color: #111; text-shadow: none; }
   html[data-skin="k"] .skin-choice.sel { border-color: #e0262b; box-shadow: 0 0 0 3px #e0262b; }
   html[data-skin="k"] .skin-check { background: #e0262b; color: #fff; }
-  html[data-skin="k"] #skin-close, html[data-skin="k"] #lock-recheck { background: #fff; border: 2px solid #1c1c1f; border-radius: 4px; color: #111; text-shadow: none; }
+  html[data-skin="k"] #skin-close, html[data-skin="k"] #lock-recheck, html[data-skin="k"] #lock-close { background: #fff; border: 2px solid #1c1c1f; border-radius: 4px; color: #111; text-shadow: none; }
   /* 知らせ */
   html[data-skin="k"] #toast { background: #e0262b; border: 0; border-bottom: 4px solid #7a0d10; border-radius: 4px; color: #fff; }
   html[data-skin="k"] #toast.error { background: #3c0a0c; border-bottom-color: #e0262b; }
@@ -829,7 +829,7 @@
   html[data-skin="g"] .skin-choice { background: #fff; border: 2px solid #9aa3b5; border-radius: 4px; color: #1a2030; text-shadow: none; }
   html[data-skin="g"] .skin-choice.sel { border-color: #ffd23f; box-shadow: 0 0 0 3px #ffd23f; }
   html[data-skin="g"] .skin-check { background: #ffd23f; }
-  html[data-skin="g"] #skin-close, html[data-skin="g"] #lock-recheck { background: #e6e9ef; border: 2px solid #9aa3b5; border-radius: 3px; color: #1a2030; text-shadow: none; }
+  html[data-skin="g"] #skin-close, html[data-skin="g"] #lock-recheck, html[data-skin="g"] #lock-close { background: #e6e9ef; border: 2px solid #9aa3b5; border-radius: 3px; color: #1a2030; text-shadow: none; }
   /* 知らせ：青い板 */
   html[data-skin="g"] #toast { background: #2f63d8; border: 0; border-bottom: 4px solid #1d3f91; border-radius: 4px; color: #fff; }
   html[data-skin="g"] #toast.error { background: #e23b3b; border-bottom-color: #9c1f1f; }
@@ -862,6 +862,8 @@
   /* システムロック中のポップアップ（材料入出庫システムでロック中のとき） */
   #lock-card .since { font-size: 13px; margin: 0 0 4px; opacity: .85; }
   #lock-recheck:disabled { opacity: .6; }
+  /* システムロック中の使い切りボタン：グレーで押せない（どのスキンでも同じ） */
+  .consume-btn:disabled, html[data-skin] .consume-btn:disabled { filter: grayscale(1); opacity: .5; cursor: not-allowed; }
   /* ログイン画面右上：棚卸し専用画面への入口（スキンの窓の見た目に合わせる） */
   .tana-btn { position: absolute; top: calc(14px + env(safe-area-inset-top, 0px)); right: 14px; z-index: 6; display: inline-flex; align-items: center; gap: 6px;
     padding: 9px 14px; min-height: 44px; font-size: 15px; color: inherit; text-decoration: none; cursor: pointer; }
@@ -968,6 +970,7 @@
     <p>棚卸しのため、入出庫などの操作を止めています。</p>
     <p class="since" id="lock-since"></p>
     <button type="button" id="lock-recheck" onclick="recheckSystemLock()">最新の状態を確認</button>
+    <button type="button" id="lock-close" onclick="closeSystemLockNotice()">閉じて一覧を見る</button>
   </div>
 </div>
 
@@ -1020,6 +1023,8 @@ var Zairyo = {
   selectedYear: null,
   openLogs: {},      // 持ち出しログで開いている行（key → true）
   busy: false,
+  locked: false,          // 材料入出庫システムでシステムロック中か（使い切りボタンをグレーにする）
+  lockNoticeShown: false, // ロック中のお知らせ窓を出したか（最初の1回だけ出す）
   ready: false,      // 画面（タブ・一覧の枠）を作り終えたか
   loading: false     // 画面更新直後で、データがまだ届いていない
 };
@@ -1363,11 +1368,24 @@ function applyData(data) {
 }
 
 /* ---------- システムロック（材料入出庫システムでロック中のときは、使い切りなどを止めて知らせる） ---------- */
+// ロック中は使い切りボタンをグレーにして押せなくする。お知らせの窓はロックに気づいた最初の1回だけ出す（閉じれば一覧は見られる）
 function showSystemLock(st) {
   var locked = !!(st && st.locked);
+  var changed = locked !== Zairyo.locked;
+  Zairyo.locked = locked;
   document.getElementById('lock-since').textContent = locked && st.since ? 'ロック開始：' + st.since : '';
-  document.getElementById('lock-overlay').hidden = !locked;
-  if (locked) closeConfirm();
+  if (locked) {
+    closeConfirm();
+    if (!Zairyo.lockNoticeShown) { document.getElementById('lock-overlay').hidden = false; Zairyo.lockNoticeShown = true; }
+  } else {
+    document.getElementById('lock-overlay').hidden = true;
+    Zairyo.lockNoticeShown = false;
+  }
+  if (changed && Zairyo.ready) renderCurrentTab();
+}
+
+function closeSystemLockNotice() {
+  document.getElementById('lock-overlay').hidden = true;
 }
 
 function recheckSystemLock() {
@@ -1443,7 +1461,9 @@ function renderCurrentTab() {
             +   '<span class="pill out">出庫中</span>'
             +   '<div class="s num">' + outItemSub(it).split(' ／ ').map(escapeHtml).join('<br>') + '</div>'
             +   (revealed
-                  ? '<button type="button" class="consume-btn" data-id="' + escapeHtml(it.id) + '">この材料を使い切る</button>'
+                  ? (Zairyo.locked
+                      ? '<button type="button" class="consume-btn" disabled>システムロック中のため使い切りできません</button>'
+                      : '<button type="button" class="consume-btn" data-id="' + escapeHtml(it.id) + '">この材料を使い切る</button>')
                   : '')
             + '</div>';
     });
@@ -1473,6 +1493,7 @@ function toggleReveal(id) {
 }
 
 function openConfirm(id) {
+  if (Zairyo.locked) return; // 念のため（ボタンはグレーで押せない）
   var item = Zairyo.outItems.find(function (it) { return it.id === id; });
   if (!item) return;
   Zairyo.confirmItem = item;
@@ -1508,7 +1529,7 @@ function submitConsume() {
     callGas('getBootstrap', []).then(applyData).catch(function () {});
   }).catch(function (err) {
     setConfirmBusy(false);
-    if (/システムロック中/.test(err.message)) { closeConfirm(); showSystemLock({ locked: true, since: '' }); recheckSystemLock(); return; }
+    if (/システムロック中/.test(err.message)) { closeConfirm(); showToast('システムロック中のため使い切りできません', true); showSystemLock({ locked: true, since: '' }); recheckSystemLock(); return; }
     showToast(err.message, true);
   });
 }
@@ -1858,6 +1879,7 @@ function resetAppView() {
   Zairyo.loading = false;
   document.getElementById('confirm-overlay').hidden = true;
   document.getElementById('lock-overlay').hidden = true;
+  Zairyo.locked = false; Zairyo.lockNoticeShown = false;
   closeSkinDialog();
   document.getElementById('app-shell').hidden = true;
   document.querySelector('.screen').classList.remove('wide'); // ログイン画面はスマホと同じ幅に戻す
