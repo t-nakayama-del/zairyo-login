@@ -748,16 +748,22 @@ function assertSystemUnlocked_() {
 /* ============================================================
  * 棚卸し（初年度用）
  *  ・開始：パスワード（スクリプトプロパティ TANA_PASSWORD）＋システムロック中であること。
- *          最初の1人が開始したときだけ、在庫マスタのコピー（在庫マスタ_yyyyMMdd。同じ名前があれば _2 を付ける。在庫マスタ自体は名前も中身もそのまま）と
+ *          最初の1人が開始したときだけ、保管ファイル（下の「保管」）に在庫マスタのコピー（在庫マスタ自体は名前も中身もそのまま）と
  *          「棚卸し入力」シートを作り、棚卸し中の状態にする。後の人は、そのまま入力に参加するだけ。
  *  ・入力：各タブレットは手元に保存し、数件ごとに裏で tanaSave_ で「棚卸し入力」シートへ送る。
  *  ・同時入力：入力中の規格は tanaClaim_ で押さえ、ほかの台では開けない（3分間、操作がなければ自動で外れる）。
  *  ・確定：tanaConfirm_ で「棚卸し入力」から在庫マスタ（シート名はそのまま）の中身を作り直す。ロックは外さない（材料入出庫システムで手動解除）。
+ *  ・保管：コピー・入力シートは材料入出庫システムではなく、保管フォルダ（スクリプトプロパティ TANA_FOLDER）に作る保管ファイル「棚卸し_yyyyMMdd」に入れる。
+ *          中身：在庫マスタ_yyyyMMdd（開始時のコピー）／棚卸し入力（確定時に 棚卸し入力_yyyyMMdd）／在庫マスタ_yyyyMMdd_確定後（確定時のコピー）
  * ========================================================== */
 var TANA = {
   INPUT_SHEET: '棚卸し入力',
   SESSION_PROP: 'TANA_SESSION',
   PASSWORD_PROP: 'TANA_PASSWORD',
+  // 棚卸しの保管ファイル（棚卸し_yyyyMMdd）を作るフォルダ。材料入出庫システムのスプレッドシートを増やさないため。
+  // スクリプトプロパティ TANA_FOLDER にフォルダのURL（またはID）を入れると、そちらを使う。無ければ FOLDER_ID
+  FOLDER_PROP: 'TANA_FOLDER',
+  FOLDER_ID: '1NJdabt1L5jI2z_TIObn9Ag_eFAXariB_',
   CLAIM_TTL: 180,
   HEAD: ['入力ID', '行', '種別', 'キー', '材質', '径', '長さ', '公差', '厚さ', '本数', '手配番号', 'ロットNo', '入力者', '端末', '更新日時']
 };
@@ -824,12 +830,55 @@ function tanaStart_(user, password, deviceLabel) {
   return tanaStatus_(user);
 }
 
+// 最初の1人が開始したとき：保管フォルダに「棚卸し_yyyyMMdd」を作り、在庫マスタのコピーと入力シートを入れる
 function tanaCreateSession_(user) {
   var ss = SpreadsheetApp.openById(ZAIRYO_SPREADSHEET_ID);
-  var copyName = tanaUniqueName_(ss, '在庫マスタ_' + Utilities.formatDate(new Date(), 'Asia/Tokyo', 'yyyyMMdd'));
-  ss.getSheetByName('在庫マスタ').copyTo(ss).setName(copyName); // 在庫マスタはそのまま。コピーを残すだけ
-  tanaInputSheet_(ss);
-  return { active: true, startedAt: tanaNow_(), startedBy: user.name, copyName: copyName, members: {} };
+  var stock = ss.getSheetByName('在庫マスタ');
+  if (!stock) throw appError_('ERROR', '在庫マスタシートが見つかりません。');
+  var ymd = Utilities.formatDate(new Date(), 'Asia/Tokyo', 'yyyyMMdd');
+  var folder = tanaFolder_();
+  var base = '棚卸し_' + ymd, name = base, i = 2;
+  while (folder.getFilesByName(name).hasNext()) name = base + '_' + (i++); // 同じ日にもう一度開始したとき
+  var book = SpreadsheetApp.create(name);
+  try {
+    DriveApp.getFileById(book.getId()).moveTo(folder);
+    var blank = book.getSheets()[0];
+    var copyName = '在庫マスタ_' + ymd;
+    stock.copyTo(book).setName(copyName); // 在庫マスタ自体はそのまま。開始時点の中身を残すだけ
+    tanaInputSheet_(book);
+    book.deleteSheet(blank); // 新しいファイルに最初からある空のシート
+  } catch (e) {
+    try { DriveApp.getFileById(book.getId()).setTrashed(true); } catch (e2) {} // 作りかけは残さない
+    throw e;
+  }
+  return {
+    active: true, startedAt: tanaNow_(), startedBy: user.name, ymd: ymd, copyName: copyName,
+    archiveId: book.getId(), archiveName: name, archiveUrl: book.getUrl(), members: {}
+  };
+}
+
+// 保管フォルダ（スクリプトプロパティ TANA_FOLDER のURL／ID。無ければ TANA.FOLDER_ID）
+function tanaFolder_() {
+  var v = String(PropertiesService.getScriptProperties().getProperty(TANA.FOLDER_PROP) || '').trim();
+  var m = v.match(/folders\/([A-Za-z0-9_-]+)/); // URL ならIDだけ取り出す
+  var id = m ? m[1] : (v || TANA.FOLDER_ID);
+  try {
+    return DriveApp.getFolderById(id);
+  } catch (e) {
+    throw appError_('ERROR', '棚卸しの保管フォルダを開けません（スクリプトプロパティ ' + TANA.FOLDER_PROP + ' のURLと、フォルダの編集権限を確認してください）。');
+  }
+}
+
+// 入力シートがあるスプレッドシート（保管ファイル。保管ファイルを作る前に始めた棚卸しなら材料入出庫システム）
+function tanaBook_(session) {
+  var s = session || tanaSession_();
+  return SpreadsheetApp.openById(s && s.archiveId ? s.archiveId : ZAIRYO_SPREADSHEET_ID);
+}
+
+/** GASエディタで1回だけ実行して、ドライブ（保管フォルダ）を使う権限を許可する。フォルダ名が出れば OK */
+function tanaAuthorizeDrive() {
+  var f = tanaFolder_();
+  Logger.log('保管フォルダ：' + f.getName() + '（' + f.getUrl() + '）');
 }
 
 // 同じ名前のシートがあれば _2, _3… を付ける（同じ日に開始し直したときなど）
@@ -937,7 +986,7 @@ function tanaClaim_(user, deviceId, deviceLabel, key) {
   });
   if (!res.ok) return res;
 
-  var sh = SpreadsheetApp.openById(ZAIRYO_SPREADSHEET_ID).getSheetByName(TANA.INPUT_SHEET);
+  var sh = tanaBook_().getSheetByName(TANA.INPUT_SHEET);
   var others = {};
   if (sh) {
     tanaReadRows_(sh).forEach(function (r) {
@@ -971,8 +1020,7 @@ function tanaSave_(user, deviceId, deviceLabel, items) {
   tanaRequireActive_();
   var cache = CacheService.getScriptCache();
   return withLock_(function () {
-    var ss = SpreadsheetApp.openById(ZAIRYO_SPREADSHEET_ID);
-    var sh = tanaInputSheet_(ss);
+    var sh = tanaInputSheet_(tanaBook_());
     var rows = tanaReadRows_(sh);
     var saved = [], rejected = [], touched = {}, add = [];
     var at = tanaNow_();
@@ -1040,7 +1088,7 @@ function tanaBuildStockRows_(rows) {
 }
 
 function tanaSummary_() {
-  var sh = SpreadsheetApp.openById(ZAIRYO_SPREADSHEET_ID).getSheetByName(TANA.INPUT_SHEET);
+  var sh = tanaBook_().getSheetByName(TANA.INPUT_SHEET);
   var rows = sh ? tanaReadRows_(sh) : [];
   var b = tanaBuildStockRows_(rows);
   var people = {};
@@ -1076,17 +1124,19 @@ function tanaConfirm_(user) {
   var st = tanaRequireActive_();
   return withLock_(function () {
     var ss = SpreadsheetApp.openById(ZAIRYO_SPREADSHEET_ID);
+    var book = tanaBook_(st.session); // 保管ファイル（コピー・入力シートの置き場所）
+    var ymd = st.session.ymd || Utilities.formatDate(new Date(), 'Asia/Tokyo', 'yyyyMMdd');
     var stock = ss.getSheetByName('在庫マスタ');
-    var input = ss.getSheetByName(TANA.INPUT_SHEET);
+    var input = book.getSheetByName(TANA.INPUT_SHEET);
     if (!stock) throw appError_('ERROR', '在庫マスタシートが見つかりません。');
     var rows = input ? tanaReadRows_(input) : [];
     if (!rows.length) throw appError_('ERROR', 'まだ何も入力されていません。');
 
     // 念のため：開始時のコピーが無ければ、書き換える前にここで作る
     var copyName = st.session.copyName;
-    if (!copyName || !ss.getSheetByName(copyName)) {
-      copyName = tanaUniqueName_(ss, '在庫マスタ_' + Utilities.formatDate(new Date(), 'Asia/Tokyo', 'yyyyMMdd'));
-      stock.copyTo(ss).setName(copyName);
+    if (!copyName || !book.getSheetByName(copyName)) {
+      copyName = tanaUniqueName_(book, '在庫マスタ_' + ymd);
+      stock.copyTo(book).setName(copyName);
     }
 
     var b = tanaBuildStockRows_(rows);
@@ -1108,12 +1158,18 @@ function tanaConfirm_(user) {
     stock.getRange(2, 1, n, 15).setValues(values);
     if (lastRow > n + 1) stock.deleteRows(n + 2, lastRow - (n + 1)); // 前のデータの余った行を消す
 
+    // 確定後の在庫マスタも保管ファイルにコピーしておく
+    SpreadsheetApp.flush();
+    var afterName = tanaUniqueName_(book, '在庫マスタ_' + ymd + '_確定後');
+    stock.copyTo(book).setName(afterName);
+
     // 入力の記録は残す（シート名に日付を付ける）
-    var name = tanaUniqueName_(ss, TANA.INPUT_SHEET + '_' + Utilities.formatDate(new Date(), 'Asia/Tokyo', 'yyyyMMdd'));
+    var name = tanaUniqueName_(book, TANA.INPUT_SHEET + '_' + ymd);
     input.setName(name);
 
     var done = {
-      active: false, startedAt: st.session.startedAt, startedBy: st.session.startedBy, copyName: copyName,
+      active: false, startedAt: st.session.startedAt, startedBy: st.session.startedBy, copyName: copyName, afterName: afterName,
+      archiveName: st.session.archiveName || '', archiveUrl: st.session.archiveUrl || '',
       confirmedAt: tanaNow_(), confirmedBy: user.name, inputSheet: name, rows: n,
       total: b.std.reduce(function (s, x) { return s + x.count; }, 0), off: b.off.length
     };

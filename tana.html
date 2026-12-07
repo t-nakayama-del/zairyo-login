@@ -232,7 +232,7 @@ button:focus-visible, input:focus-visible, a:focus-visible { outline: 3px solid 
       <button type="button" class="big sub" id="chkReload">最新の状態にする</button>
       <div style="height:8px"></div>
       <button type="button" class="big" id="confirmBtn">棚卸し確定</button>
-      <p style="margin:0;font-size:13px;color:var(--muted)">確定すると、ここに出ている内容で在庫マスタを作り直します（確定前の在庫マスタはコピーに残っています）。確定してもシステムロックは外れません。</p>
+      <p style="margin:0;font-size:13px;color:var(--muted)">確定すると、ここに出ている内容で在庫マスタを作り直します（確定前・確定後の在庫マスタと入力の記録は、保管フォルダの「棚卸し_日付」ファイルに残ります）。確定してもシステムロックは外れません。</p>
     </section>
 
     <div class="foot" id="foot">
@@ -473,7 +473,7 @@ function route() {
     $('startBtn').textContent = '入力に参加する';
   } else {
     $('gStartTtl').textContent = '棚卸しを開始';
-    $('gStartDesc').textContent = 'システムロック中です（' + (st.lockSince || '') + '〜）。開始すると、今の在庫マスタのコピーを作ってから入力を始めます。' + (st.last && st.last.confirmedAt ? '\n前回の棚卸し：' + st.last.confirmedAt + ' に確定' : '');
+    $('gStartDesc').textContent = 'システムロック中です（' + (st.lockSince || '') + '〜）。開始すると、保管フォルダに「棚卸し_日付」ファイルを作り、今の在庫マスタのコピーを残してから入力を始めます。' + (st.last && st.last.confirmedAt ? '\n前回の棚卸し：' + st.last.confirmedAt + ' に確定' : '');
     $('startBtn').textContent = '棚卸しを開始';
   }
 }
@@ -520,7 +520,7 @@ function enterWork() {
 function showDone(info) {
   showGate('gDone');
   $('statePill').hidden = true; $('syncBox').hidden = true;
-  $('gDoneDesc').textContent = info.confirmedAt + ' に ' + info.confirmedBy + 'さんが確定しました。在庫マスタ ' + info.rows + '行（定尺 ' + info.total + '本・端材 ' + info.off + '本）。確定前の在庫マスタは「' + info.copyName + '」、入力の記録は「' + info.inputSheet + '」に残っています。';
+  $('gDoneDesc').textContent = info.confirmedAt + ' に ' + info.confirmedBy + 'さんが確定しました。在庫マスタ ' + info.rows + '行（定尺 ' + info.total + '本・端材 ' + info.off + '本）。' + (info.archiveName ? '保管ファイル「' + info.archiveName + '」に、' : '') + '確定前の在庫マスタ「' + info.copyName + '」' + (info.afterName ? '・確定後の在庫マスタ「' + info.afterName + '」' : '') + '・入力の記録「' + info.inputSheet + '」が残っています。';
 }
 
 // 1分ごとに状態を確認（ほかの端末で確定された・ロックが解除された、に気づくため）
