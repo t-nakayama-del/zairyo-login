@@ -639,8 +639,7 @@ function returnCardHtml_(item, idSuffix, consumedDesc, locked) {
                    : item.checkoutCategory === '寸法出し' ? '寸法出し' : '';
 
   const tolRaw = item.tolerance || "";
-  const tolM   = tolRaw.match(/^(.*?)(-[\d.]+)$/);
-  const tolFormatted = tolM ? `${tolM[1] || "0"} ／ ${tolM[2]}` : tolRaw;
+  const tolFormatted = displayTolerance(tolRaw);
 
   // ★手配番号・出庫者・元サイズ・公差・厚さ・ロットを同じ「ラベル薄色＋値だけ金色太字」で統一表示
   const metaParts = [];
@@ -648,7 +647,7 @@ function returnCardHtml_(item, idSuffix, consumedDesc, locked) {
   if (item.userName)  metaParts.push(`出庫者：<strong>${item.userName}</strong>`);
   metaParts.push(`元サイズ：<strong>${item.length}mm</strong>`);
   if (tolFormatted)   metaParts.push(`公差：<strong>${tolFormatted}</strong>`);
-  if (item.thickness) metaParts.push(`厚さ：<strong>${item.thickness}mm</strong>`);
+  if (item.thickness) metaParts.push(`厚さ：<strong>${item.thickness}${/^[\d.]+$/.test(String(item.thickness)) ? 'mm' : ''}</strong>`);
   metaParts.push(`ロット：<strong>${item.lot || '---'}</strong>`);
   metaParts.push(`持ち出し：<strong>${isOriginallyOffcut ? '端材1本' : actualOutCount + '本'}</strong>`);
   const metaHtml = metaParts.join('<span class="sep">／</span>');

@@ -1,0 +1,296 @@
+<script>
+/**
+ * ログデータのフィルタリング
+ * INDEX.htmlの新しいID (log-search-mat, log-search-name等) に対応
+ */
+function logFilterLogs() {
+  try {
+    const fMat      = document.getElementById('log-search-mat')?.value  || "";
+    const fName     = document.getElementById('log-search-name')?.value || "";
+    const fDateFrom = document.getElementById('search-log-from')?.value || "";
+    const fDateTo   = document.getElementById('search-log-to')?.value   || "";
+
+    const rows = document.querySelectorAll('#log-table-body tr');
+    rows.forEach(row => {
+      if (row.classList.contains('log-group-sep')) return;
+      const textMat     = row.cells[1].textContent;  // 0:区分 1:材質
+      const textName    = row.cells[9].textContent;  // 9:担当者（厚さ列追加により1列後ろへ）
+      const textOutDate = row.cells[10].textContent; // 10:出庫日
+      const rowDate     = textOutDate.split(' ')[0].replace(/\//g, '-');
+
+      let show = true;
+      if (fMat      && textMat  !== fMat)  show = false;
+      if (fName     && textName !== fName) show = false;
+      if (fDateFrom && rowDate  <  fDateFrom) show = false;
+      if (fDateTo   && rowDate  >  fDateTo)   show = false;
+      row.style.display = show ? "" : "none";
+    });
+  } catch (e) {
+    console.error("Filter Error:", e);
+  }
+}
+
+/**
+ * ログ読み込み実行（全件）
+ */
+function loadCheckoutLogs() {
+  // タブを開くたびにフィルターをリセット（ブラウザのフォーム状態復元対策）
+  const filterCb = document.getElementById('log-filter-out-only');
+  if (filterCb) filterCb.checked = false;
+
+  const container = document.getElementById('log-list');
+  container.innerHTML = '<p class="loading">ログを読み込み中...</p>';
+
+  google.script.run
+    .withSuccessHandler(renderLogTable)
+    .withFailureHandler(err => {
+      container.innerHTML = '<p class="error">読み込み失敗: ' + err + '</p>';
+    })
+    .loadCheckoutLogs();
+}
+
+/**
+ * ログ読み込み実行（期間指定）
+ */
+function fetchCheckoutLogsByRange() {
+  const start = document.getElementById('log-search-start')?.value || "";
+  const end   = document.getElementById('log-search-end')?.value || "";
+  const container = document.getElementById('log-list');
+
+  if (!start || !end) {
+    alert("開始日と終了日の両方を選択してください。");
+    return;
+  }
+
+  container.innerHTML = '<p class="loading">期間データを読み込み中...</p>';
+
+  google.script.run
+    .withSuccessHandler(renderLogTable)
+    .withFailureHandler(err => {
+      container.innerHTML = '<p class="error">読み込み失敗: ' + err + '</p>';
+    })
+    .loadCheckoutLogs(start, end);
+}
+
+/**
+ * 区分情報の取得
+ * 新列構成: 0=ID,1=材質,2=径,3=長さ,4=公差,5=厚さ,6=本数,7=ロットNo,
+ *           8=端材フラグ,9=手配番号,10=担当者,11=出庫日時,12=返却日時,13=区分
+ */
+function getLogTypeInfo(row) {
+  const outDate  = String(row[11] || "").trim();
+  const retDate  = String(row[12] || "").trim();
+  const isOffcut = String(row[8]) === "1";
+  const jobNum   = String(row[9] || "").trim();
+  const category = String(row[13] || "").trim();  // N列: 区分
+
+  if (retDate === "使い切り")   return { label: "使い切り",     bg: "rgba(217,83,79,0.18)",  color: "#f3b5b0" };
+  if (outDate && !retDate) {
+    if (category === "客先送付") return { label: "客先送付",    bg: "rgba(224,137,61,0.18)", color: "#f0c08f" };
+    if (category === "寸法出し") return { label: "寸法出し",    bg: "rgba(154,99,199,0.2)",  color: "#d9bfee" };
+    if (!jobNum)                 return { label: "出庫（直接）", bg: "rgba(74,127,163,0.22)", color: "#aed4ea" };
+    if (isOffcut)                return { label: "出庫（端材）", bg: "rgba(74,127,163,0.22)", color: "#aed4ea" };
+                                 return { label: "出庫",         bg: "rgba(74,127,163,0.22)", color: "#aed4ea" };
+  }
+  if (!outDate && retDate) {
+    if (category === "寸法出し") return { label: "返却（寸法）", bg: "rgba(76,169,122,0.22)", color: "#a8e6c3" };
+    if (isOffcut)                return { label: "返却（端材）", bg: "rgba(76,169,122,0.22)", color: "#a8e6c3" };
+                                 return { label: "返却（定尺）", bg: "rgba(76,169,122,0.22)", color: "#a8e6c3" };
+  }
+                                 return { label: "—",            bg: "",        color: "#8a92a8" };
+}
+
+// 読み込んだ生データを保持（出庫中フィルター用）
+let _logData = [];
+
+/**
+ * ログテーブルの描画（外部から呼ぶエントリポイント）
+ * データを保存し、チェックボックス状態に応じて描画する
+ */
+function renderLogTable(data) {
+  _logData = data || [];
+  applyOutOnlyFilter();
+  populateLogDropdowns(_logData);
+}
+
+/**
+ * 出庫中フィルターの適用
+ * チェックボックスON: 未返却の出庫行のみ表示
+ * チェックボックスOFF: 全件表示
+ */
+function applyOutOnlyFilter() {
+  const cb = document.getElementById('log-filter-out-only');
+  let displayData = _logData;
+
+  if (cb && cb.checked && _logData.length > 0) {
+    // IDごとに「一番新しい記録」を調べ、それが返却されていない出庫の行のものだけを出す
+    // （Main.gs の buildLatestPendingCheckoutById_ と同じ考え方）。
+    // ★以前は「一度でも返却記録があるID」をまるごと除外していたため、端材のように
+    //   同じIDのまま 出庫→返却→再出庫 を繰り返す材料が、再出庫中でも出てこなかった。
+    // ※_logData は getCheckoutLogs() が新しい順（シートの下の行が先）で返すので、
+    //   IDごとに最初に出てくる行がそのIDの最新の記録になる。
+    const latestRowById = new Map();
+    _logData.forEach(row => {
+      const id = String(row[0] || "").trim();
+      if (id && !latestRowById.has(id)) latestRowById.set(id, row);
+    });
+    displayData = _logData.filter(row =>
+      latestRowById.get(String(row[0] || "").trim()) === row &&
+      String(row[11] || "").trim() !== "" &&  // L列: 出庫日時あり（出庫の行）
+      String(row[12] || "").trim() === ""     // M列: 返却日時なし（返却・使い切りされていない）
+    );
+  }
+
+  _renderLogTableWith(displayData);
+}
+
+/**
+ * テーブルHTMLの実際の描画（内部用）
+ */
+function _renderLogTableWith(data) {
+  try {
+  if (!data || data.length === 0) {
+    document.getElementById('log-list').innerHTML = '<p class="no-data">ログはありません。</p>';
+    return;
+  }
+
+  // ★グループ判定：以下の3つのどれかで繋がっている行を同じグループにまとめる（Union-Find）。
+  //   ①同じID（A列、index0）かつ同じ担当者（K列、index10）を持つ行同士
+  //     … 同じ物理在庫の「出庫→返却」のペアを繋げる
+  //   ②同じバッチID（O列、index14）かつ同じ担当者を持つ行同士
+  //     … 同じ操作でまとめて処理した行を繋げる
+  //   ③同じ手配番号（J列、index9）＋同じスペック（材質・径・長さ・公差・厚さ・ロット）＋
+  //     同じ担当者を持つ行同士
+  //     … 同じ手配・同じ材料を、日を分けて複数回（別々の出庫操作＝別バッチID）に
+  //       分割出庫・返却した場合でも、1つの手配としてまとめて表示する
+  //       （手配番号が空の行＝フリー出庫・寸法出し・客先送付等はこの条件には使わない。
+  //        手配番号が無いと全く無関係な行まで大量にまとまってしまうため）
+  //   （バッチID単独だと、出庫と後日の返却は別操作＝別バッチIDになるため分断されてしまう。
+  //     ID単独だと、定尺＋端材同時返却で端材側が新しいIDになるケースを拾えない。
+  //     ①②の条件で繋いで初めて「出庫時に複数チェックした分」も「出庫→返却のペア」も
+  //     正しく1つのグループにまとまり、③を加えることで「同じ手配を日を分けて
+  //     出庫・返却した場合」も1つにまとまる。
+  //     ★担当者も条件に加えているのは、端材のように同じIDを使い続ける在庫を
+  //       別の担当者が別の機会に出庫・返却した場合、担当者が違うのに同じグループに
+  //       まとまってしまう不具合を避けるため）
+  const n = data.length;
+  const parent = Array.from({ length: n }, (_, i) => i);
+  const find = x => { while (parent[x] !== x) { parent[x] = parent[parent[x]]; x = parent[x]; } return x; };
+  const union = (a, b) => { const ra = find(a), rb = find(b); if (ra !== rb) parent[ra] = rb; };
+
+  const idFirstIndex = new Map();
+  const batchFirstIndex = new Map();
+  const jobSpecFirstIndex = new Map();
+  data.forEach((row, i) => {
+    const id   = String(row[0]  || "").trim();
+    const name = String(row[10] || "").trim();
+    if (id) {
+      const key = id + "|" + name;
+      if (idFirstIndex.has(key)) union(i, idFirstIndex.get(key));
+      else idFirstIndex.set(key, i);
+    }
+    const batchId = String(row[14] || "").trim();
+    if (batchId) {
+      const bkey = batchId + "|" + name;
+      if (batchFirstIndex.has(bkey)) union(i, batchFirstIndex.get(bkey));
+      else batchFirstIndex.set(bkey, i);
+    }
+    const jobNum = String(row[9] || "").trim();
+    if (jobNum) {
+      const spec = [row[1], row[2], row[3], row[4], row[5], row[7]].map(v => String(v || "").trim()).join("|");
+      const jkey = jobNum + "|" + spec + "|" + name;
+      if (jobSpecFirstIndex.has(jkey)) union(i, jobSpecFirstIndex.get(jkey));
+      else jobSpecFirstIndex.set(jkey, i);
+    }
+  });
+
+  const groups = new Map();
+  data.forEach((row, i) => {
+    const root = find(i);
+    if (!groups.has(root)) groups.set(root, []);
+    groups.get(root).push(row);
+  });
+
+  let html = '<table class="log-table"><thead><tr>' +
+    '<th>区分</th><th>材質</th><th>径</th><th>長さ</th><th>公差</th><th>厚さ</th>' +
+    '<th>数量</th><th>ロット</th><th>手配番号</th><th>担当者</th>' +
+    '<th>出庫日</th><th>返却日</th>' +
+    '</tr></thead><tbody id="log-table-body">';
+
+  let groupIdx = 0;
+  groups.forEach((rows) => {
+    const groupBg = groupIdx % 2 === 0 ? "rgba(255,255,255,0.02)" : "rgba(255,255,255,0.055)";
+
+    if (groupIdx > 0) {
+      html += `<tr class="log-group-sep"><td colspan="12" style="padding:2px 0; background:rgba(201,169,110,0.4); border:none; font-size:0;"></td></tr>`;
+    }
+
+    rows.forEach((row) => {
+      const type    = getLogTypeInfo(row);
+      const tolRaw  = row[4] || "";
+      const tolM    = tolRaw.match(/^(.*?)(-[\d.]+)$/);
+      const tolDisp = tolM ? `${tolM[1] || "0"} ／ ${tolM[2]}` : tolRaw;
+
+      html += `<tr style="background:${groupBg};">` +
+        `<td style="background:${type.bg}; color:${type.color}; font-weight:bold; white-space:nowrap; text-align:center;">${type.label}</td>` +
+        `<td>${row[1] || ""}</td>` +
+        `<td>${row[2] || ""}</td>` +
+        `<td>${row[3] || ""}</td>` +
+        `<td>${tolDisp}</td>` +
+        `<td>${row[5] || ""}</td>` +
+        `<td>${row[6] || ""}</td>` +
+        `<td>${row[7] || ""}</td>` +
+        `<td>${row[9] || ""}</td>` +
+        `<td>${row[10] || ""}</td>` +
+        `<td>${row[11] || ""}</td>` +
+        `<td>${row[12] || ""}</td>` +
+        '</tr>';
+    });
+
+    groupIdx++;
+  });
+
+  html += '</tbody></table>';
+  document.getElementById('log-list').innerHTML = html;
+  } catch(e) {
+    console.error("renderLogTable error:", e);
+    document.getElementById('log-list').innerHTML = '<p class="error">表示エラー: ' + e + '</p>';
+  }
+}
+
+/**
+ * ログデータからドロップダウンの選択肢を生成
+ */
+function populateLogDropdowns(data) {
+  const matSel  = document.getElementById('log-search-mat');
+  const nameSel = document.getElementById('log-search-name');
+  if (!matSel || !nameSel) return;
+
+  const prevMat  = matSel.value;
+  const prevName = nameSel.value;
+
+  const materials = [...new Set(data.map(r => String(r[1] || '')).filter(Boolean))].sort();
+  const names     = [...new Set(data.map(r => String(r[10] || '')).filter(Boolean))].sort();
+
+  matSel.innerHTML  = '<option value="">すべて</option>' +
+    materials.map(m => `<option value="${m}">${m}</option>`).join('');
+  nameSel.innerHTML = '<option value="">すべて</option>' +
+    names.map(n => `<option value="${n}">${n}</option>`).join('');
+
+  matSel.value  = prevMat;
+  nameSel.value = prevName;
+}
+
+/**
+ * クライアント絞り込みリセット
+ */
+function resetLogFilters() {
+  document.getElementById('log-search-mat').value = "";
+  document.getElementById('log-search-name').value = "";
+  const cb = document.getElementById('log-filter-out-only');
+  if (cb) cb.checked = false;
+  // applyOutOnlyFilter を呼ぶことで _logData から全件再描画する
+  // （logFilterLogs だと DOM フィルターしか行われず、フィルター済み状態から戻れない）
+  applyOutOnlyFilter();
+}
+</script>

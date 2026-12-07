@@ -209,7 +209,7 @@ function getToleranceCandidates(vendorName, material, diameter) {
   values.forEach(row => {
     const mat = String(row[0] || "").trim();
     const dia = String(row[1] || "").replace("φ", "").trim();
-    const tol = String(row[3] || "").trim();
+    const tol = displayTolerance_(row[3]);  // 古い形の公差も新しい形にそろえて数える
     if (mat !== matNorm || dia !== diaNorm || !tol) return;
     countMap[tol] = (countMap[tol] || 0) + 1;
   });
@@ -439,7 +439,7 @@ function getOrCreateVendorMaterialSheet(vendorName) {
  *   会社別シート側のミルシート番号を追記・修正した場合、この列は自動では追従しない点に注意）
  *
  * @param {Object} formData - js_inbound.html の runInbound() から渡されるフォームデータ
- *   formData.tolerance: 公差統合文字列（例: "0-0.04", "-0.03-0.05"）
+ *   formData.tolerance: 公差統合文字列（例: "0-0.04", "-0.03-0", "-15-30", "0+0.03"）
  *                       ※ js_inbound.html 側で MIN/MAX を結合して渡す
  *   formData.breakdown: [{count, jobNum}, ...]
  *                       1回の入荷を手配番号ごと／フリー在庫ごとに分けた内訳リスト。
@@ -486,8 +486,7 @@ function execInbound(formData) {
     }
 
     // js_inbound.html の runInbound() で MIN/MAX を結合済み
-    // 例: tolMin="0", tolMax="-0.04" → tolerance="0-0.04"
-    // 例: tolMin="-0.03", tolMax="-0.05" → tolerance="-0.03-0.05"
+    // 例: 0 と -0.04 → "0-0.04"、-0.03 と -0.05 → "-0.03-0.05"、0 と +0.03 → "0+0.03"
     const tolerance = formData.tolerance || "";
 
     // ★内訳リスト：1回の物理的な入荷を、手配番号ごと／フリー在庫ごとに複数の内訳に

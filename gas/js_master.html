@@ -105,8 +105,7 @@ function renderControlsAndTable(data) {
     const specKey  = `${item.material}|${item.diameter}|${item.toleranceMin}|${item.toleranceMax}`;
     const itemJson = encodeURIComponent(JSON.stringify({...item, isOffcut}));
 
-    const tMin = (item.toleranceMin !== null && item.toleranceMin !== '') ? item.toleranceMin : '0';
-    const tMax = (item.toleranceMax !== null && item.toleranceMax !== '') ? item.toleranceMax : '0';
+    const tolDisp = displayTolerance(item.tolerance);
 
     let actionCell   = `<span style="font-size:11px; color:#8a92a8;">変更不可</span>`;
     let checkboxCell = '';
@@ -132,7 +131,7 @@ function renderControlsAndTable(data) {
         <td>${item.material}</td>
         <td>${item.diameter}</td>
         <td>${item.length ?? ''}</td>
-        <td>${tMin} ／ ${tMax}</td>
+        <td>${tolDisp}</td>
         <td>${item.thickness ?? ''}</td>
         <td style="text-align:center; font-weight:bold;">${isOffcut ? '端材' : (item.count ?? '')}</td>
         <td>${item.lot || ''}</td>
@@ -156,14 +155,13 @@ function createModalBase(title) {
 
 function getItemInfoBlock(item) {
   const isOffcut = item.isOffcut === true || item.isOffcut == '1';
-  const tMin = (item.toleranceMin !== null && item.toleranceMin !== '') ? item.toleranceMin : '0';
-  const tMax = (item.toleranceMax !== null && item.toleranceMax !== '') ? item.toleranceMax : '0';
+  const tolDisp = displayTolerance(item.tolerance);
   return `
     <div style="font-size:15px; line-height:2.0; min-width:185px;">
       <div>材質：<strong style="color:#f0d9a0;">${item.material}</strong></div>
       <div>径　：<strong style="color:#f0d9a0;">φ${item.diameter}</strong></div>
       <div>長さ：<strong style="color:#f0d9a0;">${item.length} mm</strong></div>
-      <div>公差：<strong style="color:#f0d9a0;">${tMin} ／ ${tMax}</strong></div>
+      <div>公差：<strong style="color:#f0d9a0;">${tolDisp}</strong></div>
       <div>厚さ：<strong style="color:#f0d9a0;">${item.thickness || ''}</strong></div>
       <div>在庫：<strong style="color:#f0d9a0;">${isOffcut ? '端材' : item.count + ' 本'}</strong></div>
       <div>ロット：<strong style="color:#f0d9a0;">${item.lot}</strong></div>

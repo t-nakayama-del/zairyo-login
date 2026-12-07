@@ -54,8 +54,7 @@ function renderOrganizeTable(data) {
       : '';
 
     const tolRaw = item.tolerance || "";
-    const tolM   = tolRaw.match(/^(.*?)(-[\d.]+)$/);
-    const tol    = tolM ? `${tolM[1] || "0"} ／ ${tolM[2]}` : tolRaw;
+    const tol    = displayTolerance(tolRaw);
 
     // ステータスに応じて色分け表示（手配経由で使い切ったのか、客先送付したのかを一目で判断できるように）
     const status = item.status || "";

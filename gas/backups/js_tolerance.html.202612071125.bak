@@ -1,0 +1,91 @@
+<script>
+/**
+ * 公差の共通処理（画面側）。サーバー側 Main.gs の parseTolerance / formatTolerance_ と同じ規則。
+ *
+ * 保存の形（2026-12 から）：
+ *   ・左右どちらもマイナス（または0）→ マイナス記号は付けず「-」でつなぐ
+ *       0 と -0.03 → "0-0.03"、-15 と -30 → "15-30"、-0.03 と 0 → "0.03-0"
+ *   ・どちらかにプラスがある → 符号をそのまま書く（右の0は "-0"）
+ *       0 と +0.03 → "0+0.03"、-0.01 と +0.02 → "-0.01+0.02"、+0.03 と 0 → "+0.03-0"
+ *   ・左右の並びは入力された順のまま（大きい方を左に並べ替えはしない）
+ * 読み取りは古い形（"-15-30"、"-0.03-0.05"、"0-0.04"）も同じ意味で読める。
+ */
+function tolNormalizeText_(v) {
+  return String(v == null ? '' : v)
+    .replace(/[０-９]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0))
+    .replace(/[．]/g, '.')
+    .replace(/[＋]/g, '+')
+    .replace(/[－ー―−‐‑‒–—]/g, '-')
+    .replace(/\s+/g, '');
+}
+
+function tolIsZero_(absStr) {
+  return absStr === '' || Number(absStr) === 0;
+}
+
+/** 符号付きの1つの値（"0" / "-0.03" / "+0.02"）を作る。0 は符号なし "0" */
+function tolSigned_(sign, absStr) {
+  return tolIsZero_(absStr) ? '0' : sign + absStr;
+}
+
+/**
+ * 公差の文字列を左右の符号付き文字列に分ける。
+ * 戻り値：{ min: "0" | "-0.03" | "+0.02", max: 同じ }。公差なしは { min: "", max: "" }
+ */
+function parseToleranceStr(tolStr) {
+  const s = tolNormalizeText_(tolStr);
+  if (!s) return { min: '', max: '' };
+
+  // 区切り＝数字の直後にある「+」か「-」（最後のもの）
+  let idx = -1;
+  for (let i = s.length - 1; i > 0; i--) {
+    if ((s[i] === '+' || s[i] === '-') && /[\d.]/.test(s[i - 1])) { idx = i; break; }
+  }
+  if (idx < 0) {
+    // 数字が1つだけ（古いデータの崩れ等）。マイナス始まりなら右側の値として扱う
+    if (s[0] === '-') return { min: '0', max: tolSigned_('-', s.slice(1)) };
+    if (s[0] === '+') return { min: tolSigned_('+', s.slice(1)), max: '0' };
+    return { min: tolSigned_('-', s), max: '0' };
+  }
+
+  const left = s.slice(0, idx);
+  const right = s.slice(idx);
+  const leftSign = (left[0] === '+' || left[0] === '-') ? left[0] : '';
+  const leftAbs = leftSign ? left.slice(1) : left;
+  const rightSign = right[0];
+  const rightAbs = right.slice(1);
+
+  if (s.indexOf('+') >= 0) {
+    // プラスを含む → 書いてある符号どおり（符号なしの左は0以外ならプラス扱い）
+    return { min: tolSigned_(leftSign || '+', leftAbs), max: tolSigned_(rightSign, rightAbs) };
+  }
+  // プラスなし → 左右ともマイナス
+  return { min: tolSigned_('-', leftAbs), max: tolSigned_('-', rightAbs) };
+}
+
+/**
+ * 左右の符号付き文字列から保存用の公差文字列を作る。両方空なら ""。
+ */
+function formatToleranceStr(minSigned, maxSigned) {
+  const a = tolNormalizeText_(minSigned);
+  const b = tolNormalizeText_(maxSigned);
+  if (!a && !b) return '';
+  const split = v => (v[0] === '+' || v[0] === '-') ? { sign: v[0], abs: v.slice(1) } : { sign: '-', abs: v };
+  const L = split(a || '0');
+  const R = split(b || '0');
+  const lPlus = L.sign === '+' && !tolIsZero_(L.abs);
+  const rPlus = R.sign === '+' && !tolIsZero_(R.abs);
+  const lAbs = tolIsZero_(L.abs) ? '0' : L.abs;
+  const rAbs = tolIsZero_(R.abs) ? '0' : R.abs;
+  if (!lPlus && !rPlus) return `${lAbs}-${rAbs}`;
+  const leftStr = tolIsZero_(L.abs) ? '0' : L.sign + lAbs;
+  const rightStr = tolIsZero_(R.abs) ? '-0' : R.sign + rAbs;
+  return leftStr + rightStr;
+}
+
+/** 表示用：古い形のデータも新しい形にそろえて返す（公差なしは ""） */
+function displayTolerance(tolStr) {
+  const p = parseToleranceStr(tolStr);
+  return formatToleranceStr(p.min, p.max);
+}
+</script>

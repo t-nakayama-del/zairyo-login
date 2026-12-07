@@ -217,19 +217,14 @@ function appendMillSheetRows(newItems) {
 */
 function buildMillSheetRowHtml(item) {
  const tolStr = item.tolerance || "";
- let tMin = "", tMax = "";
- if (tolStr) {
-   const m = tolStr.match(/^(.*?)(-[\d.]+)$/);
-   if (m) { tMin = m[1] || "0"; tMax = m[2]; }
-   else   { tMin = tolStr; }
- }
+ const tolDisp = displayTolerance(tolStr);
 
  return `<tr id="ms_row_${item.id}">` +
    `<td><input type="checkbox" class="millsheet-check" value="${item.id}" onchange="millSheetToggleBulkButton()"></td>` +
    `<td class="col-vendor">${item.vendor}</td>` +
    `<td style="font-weight:bold;">${item.material}</td>` +
    `<td style="text-align:center;">${item.diameter}</td>` +
-   `<td style="text-align:center;">${tMin} ／ ${tMax}</td>` +
+   `<td style="text-align:center;">${tolDisp}</td>` +
    `<td style="font-weight:bold; text-align:center;">${item.count}</td>` +
    `<td style="text-align:center;">${item.lot || ''}</td>` +
    `<td>

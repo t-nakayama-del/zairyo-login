@@ -36,7 +36,7 @@ function maybeRenderGlobalNotices_() {
 }
 
 /**
- * 手配不足（赤）・中断中（青）をそれぞれのセクションに分けて表示する。
+ * 手配不足（赤）・中断中（青）をそれぞれのセクションに分けて表示する（見出し＋件数だけ表示し、押すと中身が開く折りたたみ式）。
  * どちらも0件なら欄自体を隠す。どちらか一方だけなら、そのセクションだけを表示する
  * （区切り線は両方揃っている時だけ出す）。
  */
@@ -61,7 +61,7 @@ function renderGlobalNotices(shortages, suspended) {
         s.material,
         s.diameter ? `φ${s.diameter}` : '',
         s.length ? `L${s.length}` : '',
-        s.tolerance,
+        displayTolerance(s.tolerance),
         s.thickness ? `厚さ${s.thickness}` : ''
       ].filter(v => v).join(' ／ ');
       const jobNumEnc = encodeURIComponent(s.jobNum);
@@ -77,10 +77,8 @@ function renderGlobalNotices(shortages, suspended) {
       </div>`;
     }).join('');
 
-    html += `<div class="global-notice-section" style="border-left:4px solid #d9534f; background:rgba(60,24,26,0.35);">
-      <div class="global-notice-section-title" style="color:#f3b5b0;">⚠ 手配不足（${shortages.length}件）</div>
-      ${lines}
-    </div>`;
+    html += buildNoticeFoldSection_('#d9534f', 'rgba(60,24,26,0.35)', '#f3b5b0',
+      `⚠ 手配不足（${shortages.length}件）`, lines);
   }
 
   if (hasShortages && hasSuspended) {
@@ -93,7 +91,7 @@ function renderGlobalNotices(shortages, suspended) {
         s.material,
         s.diameter ? `φ${s.diameter}` : '',
         s.length ? `L${s.length}` : '',
-        s.tolerance,
+        displayTolerance(s.tolerance),
         s.thickness ? `厚さ${s.thickness}` : ''
       ].filter(v => v).join(' ／ ');
       const detailParts = [];
@@ -109,14 +107,34 @@ function renderGlobalNotices(shortages, suspended) {
       </div>`;
     }).join('');
 
-    html += `<div class="global-notice-section" style="border-left:4px solid #4a7fa3; background:rgba(20,40,54,0.35);">
-      <div class="global-notice-section-title" style="color:#aed4ea;">⏸ 中断中（${suspended.length}件）</div>
-      ${lines}
-    </div>`;
+    html += buildNoticeFoldSection_('#4a7fa3', 'rgba(20,40,54,0.35)', '#aed4ea',
+      `⏸ 中断中（${suspended.length}件）`, lines);
   }
 
   bar.innerHTML = html;
   bar.style.display = 'block';
+}
+
+/**
+ * 折りたたみ式のセクション（見出しを押すと中身が開く／閉じる）を作る。
+ * ★描画のたびに閉じた状態から始まる（ユーザー指定：毎回閉じた状態）。
+ */
+function buildNoticeFoldSection_(borderColor, bg, color, title, linesHtml) {
+  return `<div class="global-notice-section global-notice-fold" style="border-left:4px solid ${borderColor}; background:${bg};">
+    <button type="button" class="global-notice-fold-head" style="color:${color};" aria-expanded="false"
+            onclick="toggleNoticeFold_(this)">
+      <span class="global-notice-fold-arrow">▶</span>${title}<span class="global-notice-fold-hint">押すと開きます</span>
+    </button>
+    <div class="global-notice-fold-body">${linesHtml}</div>
+  </div>`;
+}
+
+function toggleNoticeFold_(btn) {
+  const sec = btn.parentElement;
+  const open = sec.classList.toggle('open');
+  btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+  const hint = btn.querySelector('.global-notice-fold-hint');
+  if (hint) hint.textContent = open ? '押すと閉じます' : '押すと開きます';
 }
 
 /**

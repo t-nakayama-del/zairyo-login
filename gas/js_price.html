@@ -580,12 +580,7 @@ function renderCorrectionPriceTable(data) {
 
  data.forEach(item => {
    const tolStr = item.tolerance || "";
-   let tMin = "", tMax = "";
-   if (tolStr) {
-     const m = tolStr.match(/^(.*?)(-[\d.]+)$/);
-     if (m) { tMin = m[1] || "0"; tMax = m[2]; }
-     else   { tMin = tolStr; }
-   }
+   const tolDisp = displayTolerance(tolStr);
    const isHonTanka = !!item.unitTypeChecked;
    // <input type="date">は"yyyy-MM-dd"形式が必要なため変換する（元データは"yyyy/MM/dd"）
    const dateVal = String(item.date || '').replace(/\//g, '-');
@@ -599,7 +594,7 @@ function renderCorrectionPriceTable(data) {
      `<td class="col-vendor">${item.vendor}</td>` +
      `<td style="font-weight:bold;">${item.material}</td>` +
      `<td style="text-align:center;">${item.diameter}</td>` +
-     `<td style="text-align:center;">${tMin} ／ ${tMax}</td>` +
+     `<td style="text-align:center;">${tolDisp}</td>` +
      `<td style="font-weight:bold; text-align:center;">${item.count}</td>` +
      `<td style="text-align:center;">
         <input type="text" class="price-input kg-input" id="kg_${item.id}" value="${item.kg || ''}" disabled
@@ -964,12 +959,7 @@ function renderPriceTable(data) {
 
  data.forEach((item, index) => {
    const tolStr = item.tolerance || "";
-   let tMin = "", tMax = "";
-   if (tolStr) {
-     const m = tolStr.match(/^(.*?)(-[\d.]+)$/);
-     if (m) { tMin = m[1] || "0"; tMax = m[2]; }
-     else   { tMin = tolStr; }
-   }
+   const tolDisp = displayTolerance(tolStr);
 
    html += `<tr id="p_row_${item.id}">` +
      `<td><input type="checkbox" class="price-check" value="${item.id}" onchange="toggleBulkButton()"></td>` +
@@ -977,7 +967,7 @@ function renderPriceTable(data) {
      `<td class="col-date" style="text-align:center; white-space:nowrap;">${item.date || ''}</td>` +
      `<td style="font-weight:bold;">${item.material}</td>` +
      `<td style="text-align:center;">${item.diameter}</td>` +
-     `<td style="text-align:center;">${tMin} ／ ${tMax}</td>` +
+     `<td style="text-align:center;">${tolDisp}</td>` +
      `<td style="font-weight:bold; text-align:center;">${item.count}</td>` +
      `<td style="text-align:center;">
         <input type="text" class="price-input kg-input" id="kg_${item.id}" placeholder="例: 12.5"

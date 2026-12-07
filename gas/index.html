@@ -33,6 +33,19 @@
      #global-notice-bar .global-notice-section-title { font-weight: bold; margin-bottom: 6px; }
      #global-notice-bar .global-notice-line { padding: 2px 0; line-height: 1.8; }
      #global-notice-bar .global-notice-divider { border-top: 1px solid rgba(201,169,110,0.2); }
+     /* 折りたたみ（見出しを押すと開く。描画のたびに閉じた状態から） */
+     #global-notice-bar .global-notice-fold { padding: 0; }
+     #global-notice-bar .global-notice-fold-head {
+       width: 100%; display: flex; align-items: center; gap: 8px;
+       padding: 10px 16px; min-height: 44px; background: none; border: 0;
+       font: inherit; font-weight: bold; text-align: left; cursor: pointer;
+     }
+     #global-notice-bar .global-notice-fold-head:focus-visible { outline: 2px solid #c9a96e; outline-offset: -2px; }
+     #global-notice-bar .global-notice-fold-arrow { display: inline-block; font-size: 11px; transition: transform .18s; }
+     #global-notice-bar .global-notice-fold.open .global-notice-fold-arrow { transform: rotate(90deg); }
+     #global-notice-bar .global-notice-fold-hint { margin-left: auto; font-weight: normal; font-size: 12px; opacity: .7; }
+     #global-notice-bar .global-notice-fold-body { display: none; padding: 0 16px 10px 34px; }
+     #global-notice-bar .global-notice-fold.open .global-notice-fold-body { display: block; }
    </style>
  </head>
  <body>
@@ -228,6 +241,7 @@
    </div><!-- /.app-main -->
   </div><!-- /.app-shell -->
 
+   <?!= include('js_tolerance'); ?>
    <?!= include('js_out'); ?>
    <?!= include('js_return'); ?>
    <?!= include('js_inbound'); ?>

@@ -115,20 +115,80 @@ function loadCheckoutLogs(startDate, endDate) { return getCheckoutLogs(startDate
  *   row[7]=ロットNo, row[8]=端材フラグ, row[9]=手配番号,
  *   row[10]=持出状況, row[11]=最終出庫者
  *
- * 公差文字列のパース:
- *   "0-0.04"   → toleranceMin="0",   toleranceMax="-0.04"
- *   "-0.03-0.05" → toleranceMin="-0.03", toleranceMax="-0.05"
- *   ルール: 末尾の "-数値" を MAX、残りを MIN とする
+ * 公差文字列のパース（js_tolerance.html と同じ規則）:
+ *   "0-0.03"(0と-0.03) / "-0.03-0"(-0.03と0) / "-15-30"(-15と-30)
+ *   "0+0.03"(0と+0.03) / "-0.01+0.02" / "+0.03-0"(+0.03と0)
+ *   左右の値を符号付きのまま並べる（左の0は "0"、右の0は "-0"）
+ *   → { min: "0" | "-0.03" | "+0.02", max: 同じ }（公差なしは { min:"", max:"" }）
  */
 function parseTolerance(tolStr) {
-  const s = String(tolStr || "").trim();
-  if (!s) return { min: "", max: "" };
+  return parseToleranceStr(tolStr);
+}
 
-  // 末尾の "-数値" を切り出す（負の数値も含む）
-  const match = s.match(/^(.*?)(-[\d.]+)$/);
-  if (!match) return { min: s, max: "" };
+function tolNormalizeText_(v) {
+  return String(v == null ? '' : v)
+    .replace(/[０-９]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0))
+    .replace(/[．]/g, '.')
+    .replace(/[＋]/g, '+')
+    .replace(/[－ー―−‐‑‒–—]/g, '-')
+    .replace(/\s+/g, '');
+}
 
-  return { min: match[1], max: match[2] };
+function tolIsZero_(absStr) {
+  return absStr === '' || Number(absStr) === 0;
+}
+
+/** 符号付きの1つの値（"0" / "-0.03" / "+0.02"）を作る。0 は符号なし "0" */
+function tolSigned_(sign, absStr) {
+  return tolIsZero_(absStr) ? '0' : sign + absStr;
+}
+
+/**
+ * 公差の文字列を左右の符号付き文字列に分ける。
+ * 戻り値：{ min: "0" | "-0.03" | "+0.02", max: 同じ }。公差なしは { min: "", max: "" }
+ */
+function parseToleranceStr(tolStr) {
+  const s = tolNormalizeText_(tolStr);
+  if (!s) return { min: '', max: '' };
+
+  // 区切り＝数字の直後にある「+」か「-」（最後のもの）
+  let idx = -1;
+  for (let i = s.length - 1; i > 0; i--) {
+    if ((s[i] === '+' || s[i] === '-') && /[\d.]/.test(s[i - 1])) { idx = i; break; }
+  }
+  if (idx < 0) {
+    // 数字が1つだけ（古いデータの崩れ等）。マイナス始まりなら右側の値として扱う
+    if (s[0] === '-') return { min: '0', max: tolSigned_('-', s.slice(1)) };
+    if (s[0] === '+') return { min: tolSigned_('+', s.slice(1)), max: '0' };
+    return { min: tolSigned_('-', s), max: '0' };
+  }
+
+  const left = s.slice(0, idx);
+  const right = s.slice(idx);
+  const leftSign = (left[0] === '+' || left[0] === '-') ? left[0] : '-';  // 符号なしの左はマイナス扱い
+  const leftAbs = (left[0] === '+' || left[0] === '-') ? left.slice(1) : left;
+  return { min: tolSigned_(leftSign, leftAbs), max: tolSigned_(right[0], right.slice(1)) };
+}
+
+/**
+ * 左右の符号付き文字列から保存用の公差文字列を作る。両方空なら ""。
+ */
+function formatToleranceStr(minSigned, maxSigned) {
+  const a = tolNormalizeText_(minSigned);
+  const b = tolNormalizeText_(maxSigned);
+  if (!a && !b) return '';
+  const split = v => (v[0] === '+' || v[0] === '-') ? { sign: v[0], abs: v.slice(1) } : { sign: '-', abs: v };
+  const L = split(a || '0');
+  const R = split(b || '0');
+  const leftStr = tolIsZero_(L.abs) ? '0' : L.sign + L.abs;    // 左の0は符号なし "0"
+  const rightStr = tolIsZero_(R.abs) ? '-0' : R.sign + R.abs;  // 右の0は "-0"（区切りの「-」を兼ねる）
+  return leftStr + rightStr;
+}
+
+/** 表示・比較用：古い形のデータも新しい形にそろえる（公差なしは ""） */
+function displayTolerance_(tolStr) {
+  const p = parseToleranceStr(tolStr);
+  return formatToleranceStr(p.min, p.max);
 }
 
 function createObj(row) {
@@ -247,7 +307,7 @@ function getStockByJob(selectedJob) {
   const targetSpecs = allocated.map(item => ({
     mat: normalizeSpecValue_(item.material),
     dia: normalizeSpecValue_(item.diameter),
-    tol: normalizeSpecValue_(item.tolerance),
+    tol: displayTolerance_(item.tolerance),
     thick: normalizeSpecValue_(item.thickness)
   }));
 
@@ -255,7 +315,7 @@ function getStockByJob(selectedJob) {
     if (String(row[9]) !== "") return false;  // 手配番号が空（フリー在庫）のみ対象
     const rowMat   = normalizeSpecValue_(row[1]);
     const rowDia   = normalizeSpecValue_(String(row[2]).replace("φ", ""));
-    const rowTol   = normalizeSpecValue_(row[4]);
+    const rowTol   = displayTolerance_(row[4]);
     const rowThick = normalizeSpecValue_(row[5]);
     return targetSpecs.some(spec =>
       rowMat   === spec.mat &&
@@ -449,30 +509,6 @@ function execCheckOut(id, userName, outCount, jobNumber, batchId) {
       return "完了";
     }
   }
-}
-
-/**
- * 公差の表示整形（js_return.htmlの表示ロジックと同じ考え方：末尾の「-数値」をプラス側／
- * マイナス側に分けて「0 ／ -0.1」のように見せる。マッチしなければそのまま表示）。
- */
-function formatToleranceForDisplay_(tolRaw) {
-  const tolM = String(tolRaw || "").match(/^(.*?)(-[\d.]+)$/);
-  return tolM ? `${tolM[1] || "0"} ／ ${tolM[2]}` : String(tolRaw || "");
-}
-
-/**
- * 使い切りリンクの通知・確認ページ共通の1行表記（スラッシュ区切り）を作る。
- * 例: "SUS303/φ25/0 ／ -0.1/2000mm/ABC123"（公差・厚さはデータが無ければ省略）
- * ★順序は材質・径・公差・長さ・厚さ・ロットNoで固定。
- */
-function buildConsumeSpecLineSlash_(material, diameter, tolerance, length, thickness, lotNo) {
-  const parts = [String(material || ""), `φ${String(diameter || "").replace("φ", "")}`];
-  const tolFormatted = formatToleranceForDisplay_(tolerance);
-  if (tolFormatted) parts.push(tolFormatted);
-  parts.push(`${length}mm`);
-  if (thickness) parts.push(`${thickness}mm`);
-  parts.push(lotNo || '---');
-  return parts.join(' / ');
 }
 
 /**
@@ -2648,11 +2684,11 @@ function getLatestPriceBySpecUncached_(startDate, endDate) {
         : String(cellValue || "").substring(0, 10).replace(/-/g, '/');
 
       // グループ化キー：マスタの列順（材質→径→長さ→公差→厚さ）に合わせる
-      const specKey = [material, diameter, length, tolerance, thickness].join("|");
+      const specKey = [material, diameter, length, displayTolerance_(tolerance), thickness].join("|");
 
       if (!groups[specKey]) {
         groups[specKey] = {
-          material: material, diameter: diameter, length: length, tolerance: tolerance, thickness: thickness,
+          material: material, diameter: diameter, length: length, tolerance: displayTolerance_(tolerance), thickness: thickness,
           latestPrice: price, latestDate: dateDisp, latestVendor: vendorName, latestTime: rowTime,
           entries: []
         };
@@ -2685,244 +2721,63 @@ function getLatestPriceBySpecUncached_(startDate, endDate) {
     );
 }
 
-function doGet(e) {
-  const params = (e && e.parameter) || {};
-
-  // ★Chat通知の「使い切り確認リンク」からのアクセスは、通常のアプリ画面ではなく
-  //   専用の簡易ページを返す（タブレットでアプリ全体を開かずに済ませるための入口）。
-  if (params.action === 'consume') {
-    // ★チェックボックスで選んだ項目（複数値）は e.parameter（単数）ではなく
-    //   e.parameters（複数値対応）でないと最後の1件しか取得できない。
-    const selectedIds = (e.parameters && e.parameters.ids) || [];
-    return handleConsumeLinkRequest_(params.batch, selectedIds, params.confirm === '1');
-  }
-
+function doGet() {
   return HtmlService.createTemplateFromFile('index')
     .evaluate()
     .setTitle('材料管理システム')
     .addMetaTag('viewport', 'width=device-width, initial-scale=1');
 }
 
-/**
- * 使い切り確認リンクのエントリーポイント。
- * ★confirmedがfalseの間は在庫マスタ・持ち出しログを一切書き換えず、チェックリスト
- *   ページだけを返す。これが無いと、Google Chatがリンクのプレビュー（サムネイル）を
- *   作るために自動でこのURLを一度フェッチした時点で、本人が何も選んでいなくても
- *   使い切り処理が実行されてしまう（GETリクエストは副作用を持たない、という原則を
- *   守るための2段階確認）。実際に在庫マスタを変更するのは、チェックリストページで
- *   使い切った材料にチェックを入れて「使い切り」ボタンを押し、confirm=1付きで
- *   再アクセスした時だけ。
- */
-function handleConsumeLinkRequest_(batchId, selectedIds, confirmed) {
-  if (!batchId) return buildSimpleResultPage_("リンクが正しくありません。", false);
-
-  if (!confirmed) {
-    return buildBatchConsumeConfirmPage_(batchId);
-  }
-
-  if (!selectedIds || selectedIds.length === 0) {
-    return buildSimpleResultPage_("使い切った材料にチェックを入れてから送信してください。", false);
-  }
-
-  const results = selectedIds.map(id => execConsumedByLink_(id)).filter(r => r.success);
-  if (results.length === 0) {
-    return buildSimpleResultPage_("既に処理済みか、対象が見つかりません。", false);
-  }
-  const summary = results.map(r => `${r.material} φ${r.diameter}`).join("<br>");
-  return buildSimpleResultPage_(`以下を使い切り処理しました。<br>${summary}`, true);
-}
-
-/**
- * 持ち出しログのO列（出庫バッチID）が一致する、まだ返却・使い切りされていない
- * （L列=出庫日時あり、M列=返却日時が空）行のID一覧から、在庫マスタの現在の
- * スペックを読み取る（副作用なし）。既に使い切り・返却済みのID（在庫マスタから
- * 行が無くなっている）はpeekStockInfoById_がnullを返すため自動的に除外される。
- */
-function peekBatchItems_(batchId) {
-  const logSheet = getTargetSheet("持ち出しログ");
-  if (!logSheet) return [];
-  const logData = logSheet.getDataRange().getValues();
-
-  const ids = [...new Set(
-    logData
-      .filter(row => String(row[14] || "") === String(batchId) && row[11] && !row[12])
-      .map(row => String(row[0]))
-  )];
-
-  return ids
-    .map(id => {
-      const info = peekStockInfoById_(id);
-      if (!info) return null;
-      info.id = id;
-      return info;
-    })
-    .filter(Boolean);
-}
-
-/**
- * 在庫マスタを変更せず、確認ページに表示するスペックだけを読み取る（副作用なし）。
- */
-function peekStockInfoById_(id) {
-  const sheet = getTargetSheet("在庫マスタ");
-  if (!sheet) return null;
-  const data = sheet.getDataRange().getValues();
-  const row = data.find(r => String(r[0]) === String(id));
-  if (!row) return null;
-  return {
-    material:  String(row[1] || ""),
-    diameter:  String(row[2] || "").replace("φ", ""),
-    length:    row[3],
-    tolerance: row[4],
-    thickness: row[5],
-    lotNo:     row[7]
-  };
-}
-
-/**
- * execConsumedと同じロジックの単一ID版（返却画面を経由しない、使い切りリンク専用）。
- * 在庫マスタから該当行を削除し、持ち出しログの返却日時に「使い切り」を記録する。
- */
-function execConsumedByLink_(id) {
-  const sheet    = getTargetSheet("在庫マスタ");
-  const logSheet = getTargetSheet("持ち出しログ");
-  if (!sheet || !logSheet) return { success: false, msg: "シートが見つかりません。" };
-
-  const masterData = sheet.getDataRange().getValues();
-  const rowIndex = masterData.findIndex(row => String(row[0]) === String(id));
-  if (rowIndex === -1) {
-    return { success: false, msg: "既に返却・使い切り済み、または対象が見つかりません。" };
-  }
-  const row = masterData[rowIndex];
-  const material = String(row[1] || "");
-  const diameter = String(row[2] || "").replace("φ", "");
-
-  sheet.deleteRow(rowIndex + 1);
-  removeSuspendEntryById_(id); // 中断保管中の行が使い切られた場合、お知らせ欄の記録も消す
-
-  const logData = logSheet.getDataRange().getValues();
-  for (let i = logData.length - 1; i >= 0; i--) {
-    if (String(logData[i][0]) === String(id) && !logData[i][12]) {
-      logSheet.getRange(i + 1, 13).setValue("使い切り"); // M列: 返却日時
-      break;
-    }
-  }
-
-  return { success: true, material: material, diameter: diameter };
-}
-
-/**
- * 使い切りチェックリストページ（タップ前）。ここではまだ何も書き換えない。
- * ★GETリクエストは副作用を持たない原則のため、実際の処理はこのページのフォームを
- *   本人がチェックして送信した時（confirm=1付きのGET）だけ行われる。Chatのリンク
- *   プレビュー用クロールはこのページ（チェックボックス一覧）を表示するだけで、
- *   フォーム送信（チェック＋タップ）までは再現できない。
- */
-function buildBatchConsumeConfirmPage_(batchId) {
-  const items = peekBatchItems_(batchId);
-  if (items.length === 0) return buildSimpleResultPage_("対象が見つかりません。既に処理済みの可能性があります。", false);
-
-  const baseUrl = ScriptApp.getService().getUrl();
-  const checkboxesHtml = items.map(item => {
-    const lineText = buildConsumeSpecLineSlash_(item.material, item.diameter, item.tolerance, item.length, item.thickness, item.lotNo);
-    return `
-      <label class="consume-item" style="display:flex; align-items:center; gap:10px; padding:12px 14px; border:1px solid rgba(201,169,110,0.3); border-radius:8px; margin-bottom:8px; text-align:left;">
-        <input type="checkbox" name="ids" value="${item.id}" style="width:20px; height:20px; flex-shrink:0;">
-        <span class="consume-line" style="font-size:14px; line-height:1.5;">${lineText}</span>
-      </label>`;
-  }).join("");
-
-  // ★ミスタップ防止：「使い切り」ボタンはそのまま送信せず、まず対象行を再掲するボトムシートで
-  //   最終確認してから送信する（タップ直後に即・在庫マスタが変更されてしまう事故を防ぐ）。
-  //   チェック内容はJS側（showConfirmSheet）でDOMから都度読み直すため、サーバー側の
-  //   peekBatchItems_／handleConsumeLinkRequest_の判定・処理自体は変更していない。
-  const html = `<!doctype html><html><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>使い切り確認</title></head>
-<body style="font-family:'Noto Sans JP',sans-serif; background:#14161f; color:#e8e4d8; margin:0; padding:30px 20px; display:flex; justify-content:center;">
-  <div style="max-width:420px; width:100%;">
-    <div style="font-size:15px; margin-bottom:16px; line-height:1.6;">使い切った材料にチェックを入れてください。</div>
-    <form id="consumeForm" method="get" action="${baseUrl}">
-      <input type="hidden" name="action" value="consume">
-      <input type="hidden" name="batch" value="${batchId}">
-      <input type="hidden" name="confirm" value="1">
-      ${checkboxesHtml}
-      <button type="button" onclick="showConfirmSheet()" style="width:100%; margin-top:10px; padding:14px; background:#4ca97a; color:#ffffff; border:none; border-radius:8px; font-weight:bold; font-size:16px; cursor:pointer;">使い切り</button>
-    </form>
-  </div>
-
-  <div id="confirmOverlay" style="display:none; position:fixed; inset:0; background:rgba(0,0,0,0.55); align-items:flex-end; justify-content:center; z-index:1000;">
-    <div style="background:#1f222e; border-top:1px solid rgba(201,169,110,0.4); border-radius:16px 16px 0 0; padding:10px 20px 24px; width:100%; max-width:420px; box-sizing:border-box;">
-      <div style="width:36px; height:4px; background:rgba(232,228,216,0.25); border-radius:2px; margin:0 auto 16px;"></div>
-      <div style="font-size:16px; font-weight:bold; margin-bottom:12px;">使い切りの確認</div>
-      <div id="confirmList" style="margin-bottom:14px; max-height:240px; overflow-y:auto;"></div>
-      <div style="font-size:13px; color:#c9a96e; margin-bottom:18px;">合計 <span id="confirmCount">0</span>件を使い切り処理します。</div>
-      <div style="display:flex; gap:10px;">
-        <button type="button" onclick="closeConfirmSheet()" style="flex:1; padding:14px; background:transparent; border:1px solid rgba(201,169,110,0.4); border-radius:8px; color:#e8e4d8; font-size:15px; cursor:pointer;">戻る</button>
-        <button type="button" onclick="submitConsume()" style="flex:1.4; padding:14px; background:#4ca97a; border:none; border-radius:8px; color:#ffffff; font-weight:bold; font-size:15px; cursor:pointer;">使い切る</button>
-      </div>
-    </div>
-  </div>
-
-  <script>
-    function getCheckedLines_() {
-      var labels = document.querySelectorAll('#consumeForm label.consume-item');
-      var lines = [];
-      labels.forEach(function(label) {
-        var cb = label.querySelector('input[type=checkbox]');
-        if (cb && cb.checked) {
-          var span = label.querySelector('.consume-line');
-          lines.push(span ? span.textContent : '');
-        }
-      });
-      return lines;
-    }
-
-    function showConfirmSheet() {
-      var lines = getCheckedLines_();
-      if (lines.length === 0) {
-        alert('使い切った材料にチェックを入れてから送信してください。');
-        return;
-      }
-      var listHtml = lines.map(function(l) {
-        return '<div style="font-size:13px; line-height:1.6; color:#c7c3b8; padding:8px 10px; border-bottom:1px solid rgba(201,169,110,0.15);">' + l + '</div>';
-      }).join('');
-      document.getElementById('confirmList').innerHTML = listHtml;
-      document.getElementById('confirmCount').textContent = lines.length;
-      document.getElementById('confirmOverlay').style.display = 'flex';
-    }
-
-    function closeConfirmSheet() {
-      document.getElementById('confirmOverlay').style.display = 'none';
-    }
-
-    function submitConsume() {
-      document.getElementById('consumeForm').submit();
-    }
-  </script>
-</body></html>`;
-  return HtmlService.createHtmlOutput(html);
-}
-
-/**
- * 使い切り確認リンク用の、結果だけを表示する簡易ページ（アプリ全体は読み込まない）。
- */
-function buildSimpleResultPage_(message, success) {
-  const color = success ? '#4ca97a' : '#e8766d';
-  const icon  = success ? '✓' : '！';
-  const html = `<!doctype html><html><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>使い切り処理</title></head>
-<body style="font-family:'Noto Sans JP',sans-serif; background:#14161f; color:#e8e4d8; display:flex; align-items:center; justify-content:center; min-height:100vh; margin:0;">
-  <div style="text-align:center; padding:30px; max-width:320px;">
-    <div style="font-size:48px; color:${color};">${icon}</div>
-    <div style="margin-top:16px; font-size:16px; line-height:1.6;">${message}</div>
-  </div>
-</body></html>`;
-  return HtmlService.createHtmlOutput(html);
-}
-
 function include(filename) {
   return HtmlService.createHtmlOutputFromFile(filename).getContent();
+}
+
+// =========================================================
+// 使い切りシートへの退避
+// =========================================================
+
+/**
+ * 在庫マスタの行を削除する前に、その行（A〜O列）を「使い切り」シートへそのままコピーし、
+ * P列に使い切り日、Q列に使い切り処理（どこで処理したか）を書く。誤操作で消したときの保険。
+ * ★コピーできなかった場合は例外になるので、呼び出し側は削除まで進まない。
+ * ★材料管理アプリ（login-gas/Code.js の archiveStockRowToConsumed_）も同じ処理。列構成を変えたら両方直すこと。
+ * @param {Sheet}  stockSheet - 在庫マスタ
+ * @param {number} rowNumber  - コピーする行番号（1始まり）
+ * @param {string} how        - 使い切り処理（例: "返却画面"）
+ */
+function archiveStockRowToConsumed_(stockSheet, rowNumber, how) {
+  const COPY_COLS = 15; // A〜O（ID〜ミルシート番号）
+  const ss = stockSheet.getParent();
+  let dest = ss.getSheetByName("使い切り");
+  if (!dest) {
+    dest = ss.insertSheet("使い切り");
+    stockSheet.getRange(1, 1, 1, COPY_COLS).copyTo(dest.getRange(1, 1));
+  }
+  const head = dest.getRange(1, COPY_COLS + 1, 1, 2);
+  const hv = head.getValues()[0];
+  if (String(hv[0]).trim() !== "使い切り日" || String(hv[1]).trim() !== "使い切り処理") {
+    head.setValues([["使い切り日", "使い切り処理"]]);
+  }
+
+  // 書き込む行を確保：appendRow は同時に呼ばれても別の行になるので、目印を書いてからその行を探す
+  const token = "__consume_" + Utilities.getUuid();
+  dest.appendRow([token]);
+  const found = dest.getRange(1, 1, dest.getLastRow(), 1)
+    .createTextFinder(token).matchEntireCell(true).findNext();
+  if (!found) throw new Error("使い切りシートへのコピーに失敗しました。");
+  const destRow = found.getRow();
+
+  try {
+    stockSheet.getRange(rowNumber, 1, 1, COPY_COLS).copyTo(dest.getRange(destRow, 1, 1, COPY_COLS));
+    dest.getRange(destRow, COPY_COLS + 1, 1, 2)
+      .setValues([[Utilities.formatDate(new Date(), "JST", "yyyy/MM/dd HH:mm"), how]]);
+    if (String(dest.getRange(destRow, 1).getValue()) !== String(stockSheet.getRange(rowNumber, 1).getValue())) {
+      throw new Error("使い切りシートへのコピーに失敗しました。");
+    }
+  } catch (err) {
+    dest.getRange(destRow, 1, 1, COPY_COLS + 2).clearContent(); // 目印や書きかけを残さない
+    throw err;
+  }
 }
 
 // =========================================================
@@ -3199,6 +3054,11 @@ function execDeleteExhaustedStock(ids) {
     }
   });
 
+  // 先に全部を使い切りシートへコピー（まだ削除しないので行番号はずれない）。失敗したら1件も削除しない
+  for (let i = 1; i < data.length; i++) {
+    if (idSet.has(String(data[i][0]))) archiveStockRowToConsumed_(sheet, i + 1, "材料整理タブ");
+  }
+
   let count = 0;
   // 行番号がずれるため、下（末尾）から削除する
   for (let i = data.length - 1; i >= 1; i--) {
@@ -3239,8 +3099,7 @@ function execDeleteExhaustedStock(ids) {
  * 「本数を戻す先の元の行」を特定できる。
  *
  * ★params.batchIdを受け取った場合は持ち出しログのO列（出庫バッチID）に記録する。
- *   （Chat通知機能は廃止したため現在は未使用だが、execConsumedByLink_等の
- *   バッチ単位の処理が同じO列を前提にしているため、書き込み自体は残している）。
+ *   （Chat通知・使い切りリンクは廃止したため現在は未使用。記録だけ残している）。
  */
 function execDimensionCheckOut(params) {
   const { id, userName, outCount, batchId } = params;
@@ -3633,7 +3492,10 @@ function execDimensionConsumed(items) {
 
     const masterData = sheet.getDataRange().getValues();
     const rowIndex    = masterData.findIndex(row => String(row[0]) === id);
-    if (rowIndex !== -1) sheet.deleteRow(rowIndex + 1);
+    if (rowIndex !== -1) {
+      archiveStockRowToConsumed_(sheet, rowIndex + 1, "返却画面（寸法出し）");
+      sheet.deleteRow(rowIndex + 1);
+    }
 
     const logData = logSheet.getDataRange().getValues();
     for (let i = logData.length - 1; i >= 0; i--) {
@@ -3668,6 +3530,7 @@ function execConsumed(items, jobNumber) {
     const masterData = sheet.getDataRange().getValues();
     const rowIndex   = masterData.findIndex(row => String(row[0]) === id);
     if (rowIndex !== -1) {
+      archiveStockRowToConsumed_(sheet, rowIndex + 1, "返却画面");
       sheet.deleteRow(rowIndex + 1);
     }
     removeSuspendEntryById_(id); // 中断保管中の行が使い切られた場合、お知らせ欄の記録も消す

@@ -228,8 +228,7 @@ function _renderLogTableWith(data) {
     rows.forEach((row) => {
       const type    = getLogTypeInfo(row);
       const tolRaw  = row[4] || "";
-      const tolM    = tolRaw.match(/^(.*?)(-[\d.]+)$/);
-      const tolDisp = tolM ? `${tolM[1] || "0"} ／ ${tolM[2]}` : tolRaw;
+      const tolDisp = displayTolerance(tolRaw);
 
       html += `<tr style="background:${groupBg};">` +
         `<td style="background:${type.bg}; color:${type.color}; font-weight:bold; white-space:nowrap; text-align:center;">${type.label}</td>` +

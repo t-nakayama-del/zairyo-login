@@ -139,8 +139,7 @@ function renderStockTable(divId, list, isAllocated) {
     const dDisplay = String(item.diameter || "");
     const isOffcut = String(item.isOffcut) === "1";
     const tolRaw   = item.tolerance || "";
-    const tolM     = tolRaw.match(/^(.*?)(-[\d.]+)$/);
-    const tol      = tolM ? `${tolM[1] || "0"} ／ ${tolM[2]}` : tolRaw;
+    const tol      = displayTolerance(tolRaw);
 
     let countControlHtml = "";
 

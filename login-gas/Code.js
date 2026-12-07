@@ -371,7 +371,7 @@ function sha256Hex_(s) {
 
 /* ============================================================
  * 材料入出庫システム：出庫中一覧・持ち出しログ・使い切り
- *   gas/ConsumeApp.gs・gas/Main.gs の execConsumedByLink_ と同じ処理を、このプロジェクト用に移植したもの。
+ *   材料入出庫システム（gas/Main.gs）の使い切り処理（execConsumed）と同じ考え方で、このプロジェクト用に書いたもの。
  *   材料システム側の列構成を変えた場合は、こちらも合わせて直すこと。
  *
  *   在庫マスタ  ：A ID / B 材質 / C 径 / D 長さ / E 公差 / F 厚さ / H ロットNo / J 手配番号 / K ステータス / L 最終出庫者
@@ -556,13 +556,72 @@ function isSameReturn_(a, b) {
   });
 }
 
-// 公差の表記をそろえる（「0-0.03」→「0 ／ -0.03」）
-//   zeroIfNoUpper：上の値が無いとき「0」を補う（「-0.05」→「0 ／ -0.05」。出庫中一覧の表記）。
-//   持ち出しログは最終案どおり補わない（「-0.05」のまま）
-function fmtTolerance_(tolerance, zeroIfNoUpper) {
-  var tolM = String(tolerance || '').match(/^(.*?)(-[\d.]+)$/);
-  if (!tolM || (!tolM[1] && !zeroIfNoUpper)) return String(tolerance || '');
-  return (tolM[1] || '0') + ' ／ ' + tolM[2];
+// 公差の表記をそろえる（材料入出庫システム側 js_tolerance.html / Main.gs と同じ規則）
+//   左右の値を符号付きのまま並べる（左の0は「0」、右の0は「-0」）
+//   0と-0.03→「0-0.03」、-0.03と0→「-0.03-0」、-15と-30→「-15-30」、0と+0.03→「0+0.03」、-0.01と+0.02→「-0.01+0.02」
+//   公差なしは「」
+function fmtTolerance_(tolerance) {
+  var s = String(tolerance == null ? '' : tolerance)
+    .replace(/[０-９]/g, function (c) { return String.fromCharCode(c.charCodeAt(0) - 0xFEE0); })
+    .replace(/[．]/g, '.').replace(/[＋]/g, '+')
+    .replace(/[－ー―−‐‑‒–—]/g, '-').replace(/\s+/g, '');
+  if (!s) return '';
+  var isZero = function (a) { return a === '' || Number(a) === 0; };
+  var idx = -1;
+  for (var i = s.length - 1; i > 0; i--) {
+    if ((s[i] === '+' || s[i] === '-') && /[\d.]/.test(s[i - 1])) { idx = i; break; }
+  }
+  var lSign, lAbs, rSign, rAbs;
+  if (idx < 0) {
+    if (s[0] === '-') { lSign = '-'; lAbs = '0'; rSign = '-'; rAbs = s.slice(1); }
+    else if (s[0] === '+') { lSign = '+'; lAbs = s.slice(1); rSign = '-'; rAbs = '0'; }
+    else { lSign = '-'; lAbs = s; rSign = '-'; rAbs = '0'; }
+  } else {
+    var left = s.slice(0, idx), right = s.slice(idx);
+    var hasSign = left[0] === '+' || left[0] === '-';
+    lSign = hasSign ? left[0] : '-';  // 符号なしの左はマイナス扱い
+    lAbs = hasSign ? left.slice(1) : left;
+    rSign = right[0]; rAbs = right.slice(1);
+  }
+  return (isZero(lAbs) ? '0' : lSign + lAbs) + (isZero(rAbs) ? '-0' : rSign + rAbs);
+}
+
+// 在庫マスタの行を削除する前に、その行（A〜O列）を「使い切り」シートへそのままコピーし、
+// P列に使い切り日、Q列に使い切り処理（どこで処理したか）を書く。誤操作で消したときの保険。
+// gas/Main.gs の archiveStockRowToConsumed_ と同じ処理。列構成を変えたら両方直すこと。
+function archiveStockRowToConsumed_(stockSheet, rowNumber, how) {
+  var COPY_COLS = 15; // A〜O（ID〜ミルシート番号）
+  var ss = stockSheet.getParent();
+  var dest = ss.getSheetByName('使い切り');
+  if (!dest) {
+    dest = ss.insertSheet('使い切り');
+    stockSheet.getRange(1, 1, 1, COPY_COLS).copyTo(dest.getRange(1, 1));
+  }
+  var head = dest.getRange(1, COPY_COLS + 1, 1, 2);
+  var hv = head.getValues()[0];
+  if (String(hv[0]).trim() !== '使い切り日' || String(hv[1]).trim() !== '使い切り処理') {
+    head.setValues([['使い切り日', '使い切り処理']]);
+  }
+
+  // 書き込む行を確保：appendRow は同時に呼ばれても別の行になるので、目印を書いてからその行を探す
+  var token = '__consume_' + Utilities.getUuid();
+  dest.appendRow([token]);
+  var found = dest.getRange(1, 1, dest.getLastRow(), 1)
+    .createTextFinder(token).matchEntireCell(true).findNext();
+  if (!found) throw appError_('ERROR', '使い切りシートへのコピーに失敗しました。');
+  var destRow = found.getRow();
+
+  try {
+    stockSheet.getRange(rowNumber, 1, 1, COPY_COLS).copyTo(dest.getRange(destRow, 1, 1, COPY_COLS));
+    dest.getRange(destRow, COPY_COLS + 1, 1, 2)
+      .setValues([[Utilities.formatDate(new Date(), 'Asia/Tokyo', 'yyyy/MM/dd HH:mm'), how]]);
+    if (String(dest.getRange(destRow, 1).getValue()) !== String(stockSheet.getRange(rowNumber, 1).getValue())) {
+      throw appError_('ERROR', '使い切りシートへのコピーに失敗しました。');
+    }
+  } catch (err) {
+    dest.getRange(destRow, 1, 1, COPY_COLS + 2).clearContent(); // 目印や書きかけを残さない
+    throw err;
+  }
 }
 
 // 使い切り：在庫マスタから行を削除し、中断保管の記録を消し、持ち出しログの返却日時に「使い切り」を記録する
@@ -601,6 +660,7 @@ function consumeStockItem_(name, stockId) {
     if (String(sheet.getRange(rowIndex + 1, 1).getValue()) !== id) {
       throw appError_('BUSY', '在庫マスタが他の操作で更新されたため中止しました。「最新にする」を押してから、もう一度お試しください。');
     }
+    archiveStockRowToConsumed_(sheet, rowIndex + 1, '材料管理アプリ'); // 失敗したら例外になり、削除しない
     sheet.deleteRow(rowIndex + 1);
   }
   removeSuspendEntry_(id);
@@ -628,10 +688,10 @@ function removeSuspendEntry_(stockId) {
   }
 }
 
-// 1行表記（材質 / φ径 / 公差 / 長さ / 厚さ / ロット）。gas/Main.gs の buildConsumeSpecLineSlash_ と同じ
+// 1行表記（材質 / φ径 / 公差 / 長さ / 厚さ / ロット）
 function buildSpecLine_(material, diameter, tolerance, length, thickness, lotNo) {
   var parts = [String(material || ''), 'φ' + String(diameter || '').replace('φ', '')];
-  var tol = fmtTolerance_(tolerance, true);
+  var tol = fmtTolerance_(tolerance);
   if (tol) parts.push(tol);
   parts.push(length + 'mm');
   if (thickness) parts.push(thickness + 'mm');

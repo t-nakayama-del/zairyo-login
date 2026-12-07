@@ -524,7 +524,7 @@ function resetToleranceInputs() {
 /**
  * 公差候補プルダウンの選択肢を描画する。プルダウンは常に表示し、
  * 候補が1件も無ければ「候補なし」を選択肢に出す。
- * 選択肢のラベルは「MIN ／ MAX」形式（見た目用のパースのみ。値は元の統合文字列をそのまま保持）。
+ * 選択肢のラベルは保存と同じ形（古い形のデータも新しい形にそろえて表示。値は元の統合文字列をそのまま保持）。
  */
 function renderToleranceCandidates(list) {
   const sel = document.getElementById('in-tol-candidates');
@@ -537,8 +537,7 @@ function renderToleranceCandidates(list) {
   }
 
   const options = list.map(item => {
-    const parsed = splitToleranceString(item.tolerance);
-    const label = `${parsed.minStr} ／ ${parsed.maxStr}`;
+    const label = displayTolerance(item.tolerance);
     return `<option value="${item.tolerance}">${label}</option>`;
   }).join('');
 
@@ -546,16 +545,12 @@ function renderToleranceCandidates(list) {
 }
 
 /**
- * 統合公差文字列（例: "0-0.04", "-0.03-0.05", "+0.03-0.03"）を
- * MIN/MAX それぞれの符号付き文字列に分割する。
- * ルール：末尾の "-数値" をMAX、残りをMINとする（在庫マスタ側のparseTolerance()と同じ規則）。
+ * 統合公差文字列（例: "0-0.04", "-0.03-0", "-15-30", "0+0.03"）を
+ * 左右それぞれの符号付き文字列に分割する（js_tolerance の parseToleranceStr を使用）。
  */
 function splitToleranceString(tolStr) {
-  const s = String(tolStr || "").trim();
-  if (!s) return { minStr: "0", maxStr: "0" };
-  const m = s.match(/^(.*?)(-[\d.]+)$/);
-  if (!m) return { minStr: s, maxStr: "0" };
-  return { minStr: m[1] || "0", maxStr: m[2] };
+  const p = parseToleranceStr(tolStr);
+  return { minStr: p.min || "0", maxStr: p.max || "0" };
 }
 
 /**
@@ -688,13 +683,13 @@ function toggleThicknessInput() {
 }
 
 /**
- * 厚さ入力：全角→半角変換のうえ、半角数字とドットのみ許可
+ * 厚さ入力：全角→半角変換のうえ、半角英数字とドットのみ許可（例：2.0、5T）
  */
 function onThicknessInput(el) {
   el.value = el.value
-    .replace(/[０-９]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0))
+    .replace(/[０-９Ａ-Ｚａ-ｚ]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0))
     .replace(/[．]/g, '.')
-    .replace(/[^0-9.]/g, '');
+    .replace(/[^0-9A-Za-z.]/g, '');
   validateForm();
 }
 
@@ -1173,12 +1168,12 @@ function refreshInboundPreview() {
     const signMaxEl = document.getElementById('btn-sign-max');
     const signMin = (signMinEl && signMinEl.innerText === '＋') ? '+' : '-';
     const signMax = (signMaxEl && signMaxEl.innerText === '＋') ? '+' : '-';
-    setText('preview-tolerance', `${signMin}${tolMin || '0'} / ${signMax}${tolMax || '0'}`);
+    setText('preview-tolerance', formatToleranceStr(signMin + (tolMin || '0'), signMax + (tolMax || '0')));
   }
 
   const thicknessCheck = document.getElementById('in-thickness-check');
   const thickness = (thicknessCheck && thicknessCheck.checked) ? getVal('in-thickness') : '';
-  setText('preview-thickness', thickness ? thickness + 'mm' : 'なし');
+  setText('preview-thickness', thickness ? (/^[\d.]+$/.test(thickness) ? thickness + 'mm' : thickness) : 'なし');
 
   const totalCount = getInboundTotalCount();
   setText('preview-total', totalCount > 0 ? totalCount + '本' : '未入力');
@@ -1419,15 +1414,10 @@ function buildInboundFormData() {
     const rawMin = (tolMinInput || "0").replace(/[+-]/g, '') || "0";
     const rawMax = (tolMaxInput || "0").replace(/[+-]/g, '') || "0";
 
-    // MINが "0" の場合は符号なし "0"（"-0" になるのを防ぐ）
-    // それ以外は 符号 + 数値 で文字列化
-    const tolMin = (rawMin === "0") ? "0" : signMin + rawMin;
-    const tolMax = (rawMax === "0") ? "0" : signMax + rawMax;
-
-    // 統合公差文字列を生成
-    // 例: "0"    + "-0.04"  = "0-0.04"
-    // 例: "-0.03" + "-0.05" = "-0.03-0.05"
-    tolerance = tolMin + tolMax;
+    // 統合公差文字列を生成（形の決まりは js_tolerance の formatToleranceStr を参照）
+    // 例: 0 と -0.04 → "0-0.04"、-0.03 と 0 → "-0.03-0"、-15 と -30 → "-15-30"
+    //     0 と +0.03 → "0+0.03"、-0.01 と +0.02 → "-0.01+0.02"
+    tolerance = formatToleranceStr(signMin + rawMin, signMax + rawMax);
   }
 
   // 厚さ：チェックボックスON時のみ値を送信、OFFの場合は空文字
@@ -1754,10 +1744,7 @@ function renderInboundQueueList() {
     //   補完した統合文字列（buildInboundFormData参照）をそのまま分割するだけなので、
     //   その「片方だけ未入力→0扱い」ルールは自動的に反映される。
     //   両方未入力の場合はitem.toleranceが空文字のままなので、ここでは何も表示しない（空白）。
-    const tolLabel = item.tolerance ? (() => {
-      const t = splitToleranceString(item.tolerance);
-      return `${t.minStr} ／ ${t.maxStr}`;
-    })() : '';
+    const tolLabel = item.tolerance ? displayTolerance(item.tolerance) : '';
     const isEditing = idx === queueEditIndex;
 
     // ★表示順：日付／材質／径／公差／長さ／本数／手配番号orフリー／ロット(予定) の1行表示
