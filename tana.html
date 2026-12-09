@@ -70,6 +70,33 @@ input::placeholder { color: #a3abb8; font-weight: 500; font-size: 15px; }
 .step button { width: 48px; height: 48px; border-radius: 10px; border: 0; background: #e3e8f0; font: 900 22px inherit; font-family: inherit; color: var(--fg); cursor: pointer; }
 .step input { width: 72px; height: 48px; text-align: center; font-size: 22px; padding: 0 4px; border-color: var(--blue); }
 .del { width: 40px; height: 40px; border-radius: 8px; border: 0; background: none; color: var(--muted); font-size: 18px; cursor: pointer; }
+.uw { background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px; display: flex; flex-direction: column; gap: 10px; }
+.uw .uh { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 6px; }
+.uw .uh b { font-size: 15.5px; color: #9a6b12; }
+.uw .uh .tt { font-weight: 900; font-size: 14px; } .uw .uh .tt em { font-style: normal; font-size: 21px; }
+.uw .li { display: flex; flex-direction: column; gap: 6px; }
+.uw .row { display: flex; align-items: center; gap: 8px; padding: 6px 6px 6px 12px; border: 1.5px solid var(--line); border-radius: 10px; background: #fafbfd; }
+.uw .row.ed { border-color: #c99a3a; background: #fff8e8; }
+.uw .row .no { font-weight: 900; color: var(--muted); width: 1.6em; flex: none; }
+.uw .row .n { font-weight: 900; font-size: 18px; white-space: nowrap; min-width: 3.4em; }
+.uw .row .d { display: flex; flex-wrap: wrap; gap: 2px 12px; font-size: 15px; flex: 1; }
+.uw .row .d .j { font-weight: 900; } .uw .row .d .free { color: #4a5b73; font-weight: 900; }
+.uw .row .d .l { color: var(--muted); } .uw .row .d .l b { color: var(--fg); } .uw .row .d .l.unk b { color: #a06400; }
+.uw .row .tagE { font-size: 12.5px; font-weight: 900; color: #9a6b12; white-space: nowrap; }
+.uw .lk { border: 0; background: none; font: 900 15px inherit; font-family: inherit; cursor: pointer; min-height: 44px; padding: 0 8px; border-radius: 8px; }
+.uw .lk.fix { color: #9a6b12; } .uw .lk.rm { color: var(--bad); }
+.uw .none { font-size: 14px; color: var(--muted); margin: 0; }
+.uw .inp { display: grid; grid-template-columns: auto minmax(0, 1fr) minmax(0, 1fr); gap: 10px 12px; align-items: end; padding-top: 12px; border-top: 1.5px dashed var(--line); }
+.uw .inp .f input { height: 50px; }
+.uw .inp .lots { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.uw .inp .lots:empty { display: none; }
+.uw .inp .lots button { font: 900 14px inherit; font-family: inherit; padding: 6px 10px; min-height: 40px; border-radius: 9px; background: #eef3ff; border: 1.5px solid #b9c9f0; color: var(--fg); cursor: pointer; }
+.uw .btns { grid-column: 1 / -1; display: flex; gap: 8px; }
+.uw .btns .addb { flex: 1; min-height: 52px; border: 0; border-bottom: 4px solid #0f6136; border-radius: 12px; background: var(--ok); color: #fff; font: 900 17px inherit; font-family: inherit; cursor: pointer; }
+.uw .btns .addb:disabled { background: #a9b4c6; border-bottom-color: #8b96a8; cursor: default; }
+.uw .btns .cxl { min-height: 52px; padding: 0 18px; border-radius: 12px; border: 2px solid var(--line); background: #fff; font: 900 16px inherit; font-family: inherit; color: var(--fg); cursor: pointer; }
+.uw .rule { grid-column: 1 / -1; font-size: 12.5px; color: var(--muted); margin: 0; }
+@media (max-width: 640px) { .uw .inp { grid-template-columns: 1fr 1fr; } .uw .inp .cnt { grid-column: 1 / -1; } .uw .row { flex-wrap: wrap; } }
 .add { font: 700 15px inherit; font-family: inherit; padding: 11px 12px; min-height: 46px; border-radius: 10px; border: 2px dashed #9fb2d8; color: var(--blue); background: #f6f8fd; cursor: pointer; }
 .sum { display: flex; justify-content: space-between; font-weight: 700; } .sum b { font-size: 18px; }
 .big { font: 900 17px inherit; font-family: inherit; padding: 14px; min-height: 54px; border-radius: 12px; color: #fff; background: var(--blue); border: 0; border-bottom: 4px solid var(--blue-d); cursor: pointer; }
@@ -204,10 +231,21 @@ button:focus-visible, input:focus-visible, a:focus-visible { outline: 3px solid 
       </div>
       <div class="f"><label class="check"><input type="checkbox" id="thkOn"> 厚さあり <span class="auto lbl" id="aThk" hidden style="margin-left:4px">自動</span></label>
         <input id="thk" placeholder="例：2.0 や 5T" autocomplete="off" autocapitalize="characters" hidden></div>
-      <div class="f"><span class="lbl">ロットNo（分からなければ空欄）</span><input id="lot" placeholder="例：260012" autocomplete="off" inputmode="text"></div>
-      <div class="lbl">本数</div>
-      <div id="lines"></div>
-      <button type="button" class="add" id="addJob">＋ 手配番号付きの材料を足す</button>
+      <!-- 内訳（受入操作の内訳と同じ形。手配番号の横にロットNo） -->
+      <div class="uw">
+        <div class="uh"><b>🔢 内訳（手配番号 または フリー在庫）</b><span class="tt">合計 <em id="uwTot">0</em> 本</span></div>
+        <div class="li" id="uwList"></div>
+        <p class="none" id="uwNone">まだ内訳がありません。下から追加してください。</p>
+        <div class="inp">
+          <div class="f cnt"><span class="lbl">本数</span>
+            <div class="step"><button type="button" id="uwMi" aria-label="1本へらす">−</button><input id="uwCnt" inputmode="numeric" placeholder="0" autocomplete="off" aria-label="本数"><button type="button" id="uwPl" aria-label="1本ふやす">＋</button></div></div>
+          <div class="f"><span class="lbl">手配番号（空欄＝フリー在庫）</span><input id="uwJob" placeholder="例: 3.3-10" inputmode="decimal" autocomplete="off"></div>
+          <div class="f"><span class="lbl">ロットNo（不明なら空欄）</span><input id="uwLot" placeholder="例: 260012" autocomplete="off"></div>
+          <div class="lots" id="uwLots"></div>
+          <div class="btns"><button type="button" class="addb" id="uwAdd" disabled>＋ 内訳に追加</button><button type="button" class="cxl" id="uwCxl" hidden>キャンセル</button></div>
+          <p class="rule">※ 手配番号は「月.日-枚目」（例: 4.21-1）。空欄にすると、その本数はフリー在庫になります。追加した後もロットNoは残ります。</p>
+        </div>
+      </div>
       <div class="msg" id="formMsg"></div>
       <button type="button" class="big danger" id="delEntry" hidden>この入力を消す</button>
       <div style="height:6px"></div>
@@ -544,7 +582,7 @@ function enterWork() {
     try { sessionStorage.setItem('zairyo_tana_cand_' + Status.session.startedAt, JSON.stringify(HIST)); } catch (e) {}
     onSpecBase(); onOffBase();
   }).catch(function (err) { toast('材質の候補を読み込めませんでした：' + err.message, true); });
-  renderLines(); renderOffRows(); onSpecBase(); renderLists(); renderSync();
+  renderUw(); renderOffRows(); onSpecBase(); renderLists(); renderSync();
   resendIfRebuilt();
   if (S.pending.length) scheduleFlush(1500);
 }
@@ -730,7 +768,8 @@ function diaItems(mat, q) {
 var mode = 'std'; // std / new
 var curTab = 'std';
 var tol = makeTol($('tMin'), $('tMax'), $('sMin'), $('sMax'), $('tolPrev'), function () { validate(); });
-var lines = [{ job: '', count: '' }];
+var uw = [];        // 内訳：[{ count, job, lot }]（job 空＝フリー在庫）
+var uwEdit = null;  // 訂正中の内訳の番号
 var editingId = null;
 
 combo($('mat'), $('matDrop'), function (q) { return matItems(q, mode === 'new'); }, function (it) { $('mat').value = it.v; onSpecBase(); $('dia').focus(); });
@@ -740,7 +779,6 @@ $('dia').addEventListener('input', function () { $('dia').value = numOnly($('dia
 $('len').addEventListener('input', function () { $('len').value = numOnly($('len').value); $('len').classList.remove('auto'); $('aLen').hidden = true; validate(); });
 $('thkOn').addEventListener('change', function () { $('thk').hidden = !$('thkOn').checked; if (!$('thkOn').checked) $('thk').value = ''; validate(); });
 $('thk').addEventListener('input', function () { $('thk').value = alnum($('thk').value); $('thk').classList.remove('auto'); $('aThk').hidden = true; validate(); });
-$('lot').addEventListener('input', function () { $('lot').value = half($('lot').value).replace(/[^0-9A-Za-z\-]/g, ''); validate(); });
 
 function histFor() { var m = HIST[matNorm($('mat').value)]; return m ? (m[numOnly($('dia').value)] || []) : []; }
 function applyHist(h, auto) {
@@ -767,29 +805,54 @@ function onSpecBase() {
   validate();
 }
 
-function renderLines() {
-  $('lines').innerHTML = lines.map(function (l, i) {
-    return '<div class="ln"><div class="k">' + (i === 0 ? '手配番号なし<small>フリー在庫</small>'
-      : '<input data-job="' + i + '" value="' + esc(l.job) + '" placeholder="例: 3.3-10" inputmode="decimal" aria-label="手配番号"' + (l.job && !JOB_RE.test(l.job) ? ' class="ng"' : '') + '><small>札の番号（月.日-枚目）</small>') + '</div>'
-      + '<div class="step"><button type="button" data-minus="' + i + '" aria-label="1本へらす">−</button><input data-count="' + i + '" value="' + esc(l.count) + '" inputmode="numeric" aria-label="本数"><button type="button" data-plus="' + i + '" aria-label="1本ふやす">＋</button></div>'
-      + (i === 0 ? '<span></span>' : '<button type="button" class="del" data-del="' + i + '" aria-label="この行を消す">✕</button>') + '</div>';
+/* ---------- 内訳（受入操作の内訳と同じ：下の欄で入れて「＋ 内訳に追加」、行の「訂正」「削除」で直す） ---------- */
+function renderUw() {
+  $('uwList').innerHTML = uw.map(function (l, i) {
+    return '<div class="row' + (i === uwEdit ? ' ed' : '') + '"><span class="no">' + (i + 1) + '.</span><span class="n">' + l.count + '本</span>'
+      + '<span class="d">' + (l.job ? '<span class="j">手配番号：' + esc(l.job) + '</span>' : '<span class="free">フリー在庫</span>')
+      + '<span class="l' + (l.lot ? '' : ' unk') + '">ロット <b>' + (l.lot ? esc(l.lot) : '不明') + '</b></span></span>'
+      + (i === uwEdit ? '<span class="tagE">（訂正中）</span>' : '')
+      + '<button type="button" class="lk fix" data-fix="' + i + '">訂正</button><button type="button" class="lk rm" data-rm="' + i + '">削除</button></div>';
   }).join('');
+  $('uwNone').hidden = uw.length > 0;
+  $('uwTot').textContent = total();
+  var lots = []; uw.forEach(function (l) { if (l.lot && lots.indexOf(l.lot) < 0) lots.push(l.lot); });
+  $('uwLots').innerHTML = lots.length ? '<span class="lbl">使ったロット：</span>' + lots.map(function (l) { return '<button type="button" data-lot="' + esc(l) + '">' + esc(l) + '</button>'; }).join('') : '';
+  uwCheck();
 }
-$('lines').addEventListener('click', function (e) {
-  var t = e.target, l;
-  if (t.dataset.minus) { l = lines[+t.dataset.minus]; l.count = String(Math.max(0, (Number(l.count) || 0) - 1)); }
-  else if (t.dataset.plus) { l = lines[+t.dataset.plus]; l.count = String((Number(l.count) || 0) + 1); }
-  else if (t.dataset.del) { lines.splice(+t.dataset.del, 1); }
-  else return;
-  renderLines(); validate();
+function uwCheck() {
+  var n = Number($('uwCnt').value), j = $('uwJob').value;
+  $('uwJob').classList.toggle('ng', !!j && !JOB_RE.test(j));
+  $('uwAdd').disabled = !(n > 0 && (!j || JOB_RE.test(j)));
+}
+function uwClearInput(keepLot) {
+  uwEdit = null; $('uwCnt').value = ''; $('uwJob').value = ''; if (!keepLot) $('uwLot').value = '';
+  $('uwAdd').textContent = '＋ 内訳に追加'; $('uwCxl').hidden = true;
+}
+$('uwMi').addEventListener('click', function () { $('uwCnt').value = Math.max(0, (Number($('uwCnt').value) || 0) - 1) || ''; uwCheck(); validate(); });
+$('uwPl').addEventListener('click', function () { $('uwCnt').value = (Number($('uwCnt').value) || 0) + 1; uwCheck(); validate(); });
+$('uwCnt').addEventListener('input', function () { $('uwCnt').value = numOnly($('uwCnt').value).replace(/\./g, ''); uwCheck(); validate(); });
+$('uwJob').addEventListener('input', function () { $('uwJob').value = half($('uwJob').value).replace(/[^0-9.\-]/g, ''); uwCheck(); validate(); });
+$('uwLot').addEventListener('input', function () { $('uwLot').value = half($('uwLot').value).replace(/[^0-9A-Za-z\-]/g, ''); });
+$('uwAdd').addEventListener('click', function () {
+  var l = { count: Number($('uwCnt').value), job: $('uwJob').value, lot: $('uwLot').value.trim() };
+  if (uwEdit !== null) uw[uwEdit] = l; else uw.push(l);
+  uwClearInput(true); renderUw(); validate(); $('uwCnt').focus();
 });
-$('lines').addEventListener('input', function (e) {
-  var t = e.target;
-  if (t.dataset.count !== undefined) { t.value = numOnly(t.value).replace(/\./g, ''); lines[+t.dataset.count].count = t.value; }
-  if (t.dataset.job !== undefined) { t.value = half(t.value).replace(/[^0-9.\-]/g, ''); lines[+t.dataset.job].job = t.value; t.classList.toggle('ng', !!t.value && !JOB_RE.test(t.value)); }
-  validate();
+$('uwCxl').addEventListener('click', function () { uwClearInput(true); renderUw(); validate(); });
+$('uwList').addEventListener('click', function (ev) {
+  var b = ev.target.closest('button'); if (!b) return;
+  if (b.dataset.fix !== undefined) {
+    uwEdit = +b.dataset.fix; var l = uw[uwEdit];
+    $('uwCnt').value = l.count; $('uwJob').value = l.job; $('uwLot').value = l.lot || '';
+    $('uwAdd').textContent = '内訳を更新'; $('uwCxl').hidden = false; renderUw(); validate(); $('uwCnt').focus();
+  } else if (b.dataset.rm !== undefined) {
+    var i = +b.dataset.rm; uw.splice(i, 1);
+    if (uwEdit === i) uwClearInput(true); else if (uwEdit !== null && uwEdit > i) uwEdit--;
+    renderUw(); validate();
+  }
 });
-$('addJob').addEventListener('click', function () { lines.push({ job: '', count: '' }); renderLines(); validate(); var ins = $('lines').querySelectorAll('[data-job]'); ins[ins.length - 1].focus(); });
+$('uwLots').addEventListener('click', function (ev) { var b = ev.target.closest('[data-lot]'); if (b) { $('uwLot').value = b.dataset.lot; $('uwLot').focus(); } });
 
 function curDia() { var d = numOnly($('dia').value); return d || (mode === 'new' ? '0' : ''); }
 function specKey() {
@@ -797,7 +860,7 @@ function specKey() {
   if (!mat || !dia) return '';
   return [mat, dia, numOnly($('len').value), tol.value(), $('thkOn').checked ? alnum($('thk').value) : ''].join('|');
 }
-function total() { return lines.reduce(function (s, l) { return s + (Number(l.count) || 0); }, 0); }
+function total() { return uw.reduce(function (s, l) { return s + (Number(l.count) || 0); }, 0); }
 function claimMsg() {
   if (claim.state === 'taken') return { block: true, text: 'この規格は ' + claim.by + ' が入力中です。二重に数えないよう、相手が保存してから入れてください。' };
   if (claim.state === 'checking') return { block: true, text: 'ほかの端末で入力中でないか確認しています…' };
@@ -811,8 +874,9 @@ function validate() {
   if (!mat) err = '材質を入れてください';
   else if (mode === 'std' && !HIST[mat]) err = '会社別シートの受入履歴にない材質です。「新規」タブで登録してください';
   else if (mode === 'std' && !dia) err = 'φを入れてください（板などは「径なし」を選ぶ）';
-  else if (lines.some(function (l, i) { return i > 0 && (!l.job || !JOB_RE.test(l.job)); })) err = '手配番号は「月.日-枚目」の形式で入れてください（例: 4.21-1）';
-  else if (total() <= 0) err = '本数を入れてください';
+  else if (uwEdit !== null) err = '訂正中の内訳があります。「内訳を更新」か「キャンセル」を押してください';
+  else if ($('uwCnt').value || $('uwJob').value) err = '入力欄の内訳を「＋ 内訳に追加」してから保存してください';
+  else if (total() <= 0) err = '内訳を追加してください';
   wantClaim(specKey());
   var cm = claimMsg(), block = false;
   if (cm && cm.block && specKey()) { block = true; if (!err || claim.state === 'taken') { err = ''; warn = cm.text; } }
@@ -830,8 +894,8 @@ function clearForm() {
   editingId = null;
   $('mat').value = ''; $('dia').value = ''; $('len').value = ''; $('len').classList.remove('auto'); $('aLen').hidden = true;
   tol.clear(); $('aTol').hidden = true;
-  $('thkOn').checked = false; $('thk').hidden = true; $('thk').value = ''; $('aThk').hidden = true; $('lot').value = '';
-  lines = [{ job: '', count: '' }]; renderLines(); onSpecBase();
+  $('thkOn').checked = false; $('thk').hidden = true; $('thk').value = ''; $('aThk').hidden = true;
+  uw = []; uwClearInput(false); renderUw(); onSpecBase();
   $('save').textContent = '保存'; $('delEntry').hidden = true;
   wantClaim('');
   renderLists();
@@ -843,8 +907,8 @@ $('save').addEventListener('click', function () {
   var old = S.entries.filter(function (x) { return x.id === editingId || (x.key === key && x.mode === mode); })[0];
   var e = {
     id: old ? old.id : newId(), mode: mode, key: key, mat: matNorm($('mat').value), dia: curDia(), len: numOnly($('len').value), tol: tol.value(),
-    thk: $('thkOn').checked ? alnum($('thk').value) : '', lot: $('lot').value.trim(),
-    lines: lines.filter(function (l) { return Number(l.count) > 0; }).map(function (l) { return { job: l.job, count: Number(l.count) }; }),
+    thk: $('thkOn').checked ? alnum($('thk').value) : '', lot: '',
+    lines: uw.filter(function (l) { return Number(l.count) > 0; }).map(function (l) { return { job: l.job, count: Number(l.count), lot: l.lot || '' }; }),
     isNewMat: mode === 'new' && !HIST[matNorm($('mat').value)], sent: false
   };
   // 編集で規格を変えて、同じ規格の別の入力と重なった場合は、そちらを消してまとめる
@@ -862,13 +926,15 @@ $('save').addEventListener('click', function () {
 $('delEntry').addEventListener('click', function () {
   var e = S.entries.filter(function (x) { return x.id === editingId; })[0];
   if (!e) return;
-  confirmDialog('この入力を消しますか？', specText(e) + '\n' + e.lines.map(function (l) { return (l.job || 'フリー') + ' ' + l.count + '本'; }).join('・'), '消す', function () {
+  confirmDialog('この入力を消しますか？', specText(e) + '\n' + e.lines.map(function (l) { return (l.job || 'フリー') + ' ' + l.count + '本' + lineLot(e, l, '（ロット', '）'); }).join('・'), '消す', function () {
     S.entries = S.entries.filter(function (x) { return x.id !== e.id; });
     deleted[e.id] = e.key; queue(e.id);
     toast('消しました：' + specText(e));
     clearForm();
   });
 });
+// 内訳のロットNo（前の形で保存した入力は、規格ごとの e.lot）
+function lineLot(e, l, pre, post) { var v = l.lot != null ? l.lot : (e.lot || ''); return v ? pre + v + post : ''; }
 function specText(e) { return e.mat + (e.dia ? (e.dia === '0' ? ' 径なし' : ' φ' + e.dia) : '') + (e.len ? ' ' + e.len + 'mm' : ''); }
 function stLabel(e, n) {
   if (rejectedIds[e.id]) return '<span class="st ng">' + n + '本・保存できず</span>';
@@ -880,7 +946,7 @@ function renderLists() {
   $('savedList').innerHTML = mine.length ? mine.map(function (e) {
     var n = e.lines.reduce(function (s, l) { return s + l.count; }, 0);
     return '<button type="button" class="it' + (e.id === editingId ? ' editing' : '') + '" data-id="' + esc(e.id) + '"><div><div class="t">' + esc(specText(e)) + (e.isNewMat ? '（新しい材質）' : '') + '</div><div class="s">'
-      + esc((e.tol || '公差なし') + (e.thk ? '・厚' + e.thk : '') + (e.lot ? '・ロット' + e.lot : '') + ' ／ ' + e.lines.map(function (l) { return (l.job || 'フリー') + ' ' + l.count; }).join('・')) + '</div></div>' + stLabel(e, n) + '</button>';
+      + esc((e.tol || '公差なし') + (e.thk ? '・厚' + e.thk : '') + ' ／ ' + e.lines.map(function (l) { return (l.job || 'フリー') + ' ' + l.count + lineLot(e, l, '(', ')'); }).join('・')) + '</div></div>' + stLabel(e, n) + '</button>';
   }).join('') : '<div class="empty">まだありません</div>';
   $('offList').innerHTML = S.offEntries.length ? S.offEntries.map(function (e) {
     return '<button type="button" class="it' + (e.id === offEditingId ? ' editing' : '') + '" data-id="' + esc(e.id) + '"><div><div class="t">' + esc(specText(e)) + '</div><div class="s">' + esc((e.tol || '公差なし') + ' ／ ' + e.rows.map(function (r) { return r.len + 'mm' + (r.lot ? '(' + r.lot + ')' : ''); }).join('・')) + '</div></div>' + stLabel(e, e.rows.length) + '</button>';
@@ -895,10 +961,9 @@ $('savedList').addEventListener('click', function (ev) {
   editingId = e.id; $('mat').value = e.mat; $('dia').value = e.dia === '0' && mode === 'new' ? '' : e.dia; onSpecBase();
   $('len').value = e.len; $('len').classList.remove('auto'); $('aLen').hidden = true;
   tol.set(e.tol, false); $('aTol').hidden = true;
-  $('thkOn').checked = !!e.thk; $('thk').hidden = !e.thk; $('thk').value = e.thk; $('aThk').hidden = true; $('lot').value = e.lot || '';
-  var free = e.lines.filter(function (l) { return !l.job; })[0];
-  lines = [{ job: '', count: free ? String(free.count) : '' }].concat(e.lines.filter(function (l) { return l.job; }).map(function (l) { return { job: l.job, count: String(l.count) }; }));
-  renderLines(); validate(); renderLists();
+  $('thkOn').checked = !!e.thk; $('thk').hidden = !e.thk; $('thk').value = e.thk; $('aThk').hidden = true;
+  uw = e.lines.map(function (l) { return { count: Number(l.count), job: l.job || '', lot: l.lot != null ? l.lot : (e.lot || '') }; });
+  uwClearInput(true); $('uwLot').value = ''; renderUw(); validate(); renderLists();
   $('save').textContent = '直して保存'; $('delEntry').hidden = false;
   window.scrollTo({ top: 0, behavior: 'smooth' });
 });

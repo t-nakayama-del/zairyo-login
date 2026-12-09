@@ -1109,7 +1109,7 @@ function tanaSave_(user, deviceId, deviceLabel, items) {
       } else {
         (it.lines || []).forEach(function (l, i) {
           var n = Math.floor(Number(l.count) || 0);
-          if (n > 0) add.push(base(i + 1, it.len, n, l.job, it.lot));
+          if (n > 0) add.push(base(i + 1, it.len, n, l.job, l.lot != null ? l.lot : it.lot)); // ロットNoは内訳の行ごと（前の形の入力は規格ごとの it.lot）
         });
       }
     });
