@@ -120,6 +120,14 @@
      ほかのスキンでは使わない。TYPE-F ではアイコンの画像の代わりに出す */
   .f-crystal { display: none; }
   html[data-skin="f"] .logo { display: none; }
+  /* 背景：水晶の塔のダンジョンマップ（ログイン画面とログイン後で共通）。68% 暗くして上の文字を読みやすく。星のキラキラは出さない */
+  .f-scene { display: none; }
+  html[data-skin="f"] .f-scene { display: block; position: fixed; inset: 0; overflow: hidden; z-index: 0; pointer-events: none; }
+  html[data-skin="f"] .f-scene canvas { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); image-rendering: pixelated; image-rendering: crisp-edges; }
+  html[data-skin="f"] .f-dim { position: absolute; inset: 0; background: #020414; opacity: .68; }
+  html[data-skin="f"] #login-stars { display: none; }
+  html[data-skin="f"] #login-screen { z-index: 1; }
+  html[data-skin="f"] #app-shell { position: relative; z-index: 1; }
   html[data-skin="f"] .f-crystal { display: grid; place-items: center; position: relative; width: 140px; height: 150px; margin-bottom: 4px; }
   .f-crystal .halo { position: absolute; left: 50%; top: 50%; width: 150px; height: 150px; margin: -75px 0 0 -75px; border-radius: 50%;
     background: radial-gradient(circle, var(--glow, rgba(159,216,255,.8)) 0%, transparent 65%); opacity: .5; }
@@ -410,8 +418,8 @@
   html[data-skin="d"] .d-scene canvas { position: absolute; bottom: 0; left: 50%; transform: translateX(-50%); image-rendering: pixelated; image-rendering: crisp-edges; }
   html[data-skin="d"] #login-stars, html[data-skin="d"] .sword-row { display: none !important; }
   html[data-skin="d"] #login-screen { z-index: 1; }
-  /* 窓は半透明：ログイン画面は 78%、ログイン後は 88% の黒（景色がうっすら透ける） */
-  html[data-skin="d"] .win { background: rgba(0,0,0,.88); }
+  /* 窓は半透明：ログイン画面は 78%、ログイン後は 90% の黒（景色がかすかに透ける） */
+  html[data-skin="d"] .win { background: rgba(0,0,0,.90); }
   html[data-skin="d"] #login-screen > p { position: relative; z-index: 1; background: rgba(0,0,0,.78); }
   html[data-skin="d"] #login-screen > .login-panel { background: rgba(0,0,0,.78); border: 3px solid #fff; border-radius: 8px; box-shadow: 0 0 0 2px #000, inset 0 0 0 2px #000; }
   html[data-skin="d"] .stars i { box-shadow: none; }
@@ -699,6 +707,15 @@
   html[data-skin="k"] #cmd-bar button { text-align: center; padding: 11px 4px; color: #111; background: linear-gradient(180deg, #e9e9ee, #a9a9b2); border-radius: 4px; text-shadow: none; }
   html[data-skin="k"] #cmd-bar button.active { background: #e0262b; color: #fff; box-shadow: none; }
   html[data-skin="k"] #cmd-bar button.active::before { display: none; }
+  /* 選ばれているボタン：文字の左に白いマフラー（風になびく） */
+  .k-ic { display: none; }
+  html[data-skin="k"] #cmd-bar button.active { display: flex; align-items: center; justify-content: center; gap: 4px; }
+  html[data-skin="k"] #cmd-bar button.active .k-ic { display: block; width: 18px; height: 18px; flex: 0 0 18px; }
+  html[data-skin="k"] .k-ic .k-t1 { transform-origin: 13px 7px; animation: kFlap .6s ease-in-out infinite; }
+  html[data-skin="k"] .k-ic .k-t2 { transform-origin: 13px 9px; animation: kFlap2 .6s .15s ease-in-out infinite; }
+  @keyframes kFlap { 0%, 100% { transform: skewY(0deg) scaleX(1); } 50% { transform: skewY(-10deg) scaleX(.9); } }
+  @keyframes kFlap2 { 0%, 100% { transform: skewY(0deg); } 50% { transform: skewY(12deg); } }
+  @media (prefers-reduced-motion: reduce) { html[data-skin="k"] .k-ic * { animation: none !important; } }
   html[data-skin="k"] #cmd-bar .sep { border-top: 2px solid #5a1a1c; }
   /* 確認・再ログイン・スキンの窓：銀の板＋上に赤い帯 */
   html[data-skin="k"] #confirm-overlay, html[data-skin="k"] #relogin-overlay, html[data-skin="k"] #skin-overlay, html[data-skin="k"] #lock-overlay { background: rgba(10,0,0,.65); }
@@ -892,6 +909,8 @@
 
 <!-- TYPE-D の背景：画面全体のドット絵の景色（4種類からランダム。ログイン画面とログイン後で共通。中身は JS で描く） -->
 <div class="d-scene" id="d-scene" aria-hidden="true"><canvas id="d-scene-cv" width="128" height="128"></canvas></div>
+<!-- TYPE-F の背景：水晶の塔のダンジョンマップ（4種類からランダム。暗くして文字を読みやすく。中身は JS で描く） -->
+<div class="f-scene" id="f-scene" aria-hidden="true"><canvas id="f-scene-cv" width="80" height="160"></canvas><div class="f-dim"></div></div>
 <div class="screen">
 
   <!-- ログイン画面 -->
@@ -1064,6 +1083,12 @@ var GEM_COLORS = [ // [明るい→暗い の4段階, 輪郭]
   { name: 'ダイヤ',     c: ['#ffffff', '#e6ecf5', '#b4c0d6', '#7a88a6'], o: '#232a3d' }
 ];
 var GEM_KEY = 'zairyo_gem', GEM_LAST_KEY = 'zairyo_gem_last';
+
+// TYPE-K の右のメニュー：選ばれているボタンの文字の左に出す、風になびく白いマフラー（ほかのスキンでは CSS で隠す）
+var K_SCARF = '<svg class="k-ic" viewBox="0 0 18 18" aria-hidden="true">'
+  + '<path d="M12.5 3.5c2.6 0 4.3 2 4.3 4.6s-1.7 4.4-4.3 4.4" fill="none" stroke="#1c1c1f" stroke-width="3.6"/><path d="M12.5 3.5c2.6 0 4.3 2 4.3 4.6s-1.7 4.4-4.3 4.4" fill="none" stroke="#fff" stroke-width="2.2"/>'
+  + '<path class="k-t1" d="M13 6.2 C9.5 5.6 6 2.6 1 3.2 L2.6 6.2 C6.6 6.2 9.4 8 13 8.2Z" fill="#fff" stroke="#1c1c1f" stroke-width=".9"/>'
+  + '<path class="k-t2" d="M13 8.6 C9.6 9.4 6.6 12.6 2 13.6 L3.8 10.6 C7.6 10.2 10 9.4 13 9.4Z" fill="#e9e9ee" stroke="#1c1c1f" stroke-width=".9"/></svg>';
 
 // ログインしたときに呼ぶ：前回と違う色を選んで控える
 function pickNewGem() {
@@ -1338,9 +1363,9 @@ function onAppReady(data) {
     + '</div>'
     // 右のメニュー（縦に並べる。「終了」だけ線で区切る）
     + '<nav id="cmd-bar" class="win">'
-    +   '<button type="button" id="tab-btn-current" class="active" onclick="showTab(\'current\')">出庫中</button>'
-    +   '<button type="button" id="tab-btn-log" onclick="showTab(\'log\')">ログ</button>'
-    +   '<button type="button" id="reload-btn" onclick="reloadData()">最新</button>'
+    +   '<button type="button" id="tab-btn-current" class="active" onclick="showTab(\'current\')">' + K_SCARF + '出庫中</button>'
+    +   '<button type="button" id="tab-btn-log" onclick="showTab(\'log\')">' + K_SCARF + 'ログ</button>'
+    +   '<button type="button" id="reload-btn" onclick="reloadData()">' + K_SCARF + '最新</button>'
     +   '<div class="sep"></div>'
     +   '<button type="button" onclick="doLogout()">終了</button>'
     + '</nav>';
@@ -1757,6 +1782,145 @@ document.title = CONFIG.APP_TITLE;
     line.split('').forEach(function (ch, x) { if (SPAL[ch]) sw += '<rect x="' + x + '" y="' + y + '" width="1" height="1" fill="' + SPAL[ch] + '"/>'; });
   });
   document.getElementById('login-sword').innerHTML = '<svg width="60" height="84" viewBox="0 0 10 14" shape-rendering="crispEdges">' + sw + '</svg>';
+})();
+
+// TYPE-F の背景：水晶の塔の中を上から見たダンジョンマップ（4種類からランダム。前回と同じものは避ける）
+// 暗くした上に文字を重ねる。ワープの床・水晶・壁の灯り・魔法陣がゆっくり明滅する（キャラは無し）。TYPE-F のときだけ動かす
+(function () {
+  var cv = document.getElementById('f-scene-cv'), box = document.getElementById('f-scene');
+  if (!cv || !cv.getContext || !cv.getContext('2d')) return; // 絵を描けない環境では何もしない
+  var W = 80, H = 160; // 10×20マス（1マス8ドット）
+  var RGB = {};
+  function rgb(hex) { if (!RGB[hex]) RGB[hex] = [parseInt(hex.substr(1, 2), 16), parseInt(hex.substr(3, 2), 16), parseInt(hex.substr(5, 2), 16)]; return RGB[hex]; }
+  function FB() { this.d = new Uint8ClampedArray(W * H * 4); }
+  FB.prototype.p = function (x, y, c) { x = Math.round(x); y = Math.round(y); if (x < 0 || y < 0 || x >= W || y >= H) return; var i = (y * W + x) * 4, v = rgb(c); this.d[i] = v[0]; this.d[i + 1] = v[1]; this.d[i + 2] = v[2]; this.d[i + 3] = 255; };
+  FB.prototype.r = function (x, y, w, h, c) { for (var j = 0; j < h; j++) for (var i = 0; i < w; i++) this.p(x + i, y + j, c); };
+  function hash(a, b) { var h = (a * 374761393 + b * 668265263) | 0; h = (h ^ (h >>> 13)) * 1274126177 | 0; return (h ^ (h >>> 16)) >>> 0; }
+  function diamond(fb, cx, cy, r, light, mid, dark, line) {
+    for (var y = -r - 1; y <= r + 1; y++) for (var x = -r - 1; x <= r + 1; x++) {
+      var d = Math.abs(x) + Math.abs(y);
+      if (d === r + 1) fb.p(cx + x, cy + y, line);
+      else if (d <= r) fb.p(cx + x, cy + y, x < 0 ? (y < 0 ? light : mid) : (y < 0 ? mid : dark));
+    }
+    fb.p(cx - 1, cy - r + 1, '#ffffff');
+  }
+  // 縦長の水晶（六角柱っぽく。左が明るい・右が暗い・先がとがる）
+  var D = {
+    wallTop: '#080c2c', wallTop2: '#0e1440', front: '#1a2870', front2: '#22348a', mortar: '#0f1850', edge: '#33509e',
+    floor: '#0f184a', floorLine: '#16226a', floorDot: '#1f2f80', fancy: '#131e5a', fancy2: '#22348a',
+    void: '#02030f'
+  };
+  function isWall(ch) { return ch === '#' || ch === 'L'; }
+  function isOpen(ch) { return ch !== undefined && ch !== ' ' && !isWall(ch); }
+  function tFloor(fb, X, Y, tx, ty) {
+    fb.r(X, Y, 8, 8, D.floor); fb.r(X, Y, 8, 1, D.floorLine); fb.r(X, Y, 1, 8, D.floorLine);
+    if ((tx + ty) % 2 === 0) fb.p(X + 4, Y + 4, D.floorDot);
+  }
+  function tFancy(fb, X, Y) {
+    fb.r(X, Y, 8, 8, D.fancy);
+    for (var i = 0; i < 4; i++) { fb.p(X + 3 - i, Y + i, D.fancy2); fb.p(X + 4 + i, Y + i, D.fancy2); fb.p(X + 3 - i, Y + 7 - i, D.fancy2); fb.p(X + 4 + i, Y + 7 - i, D.fancy2); }
+  }
+  var TILES = {
+    '.': function (fb, X, Y, f, tx, ty) { tFloor(fb, X, Y, tx, ty); },
+    ',': function (fb, X, Y) { tFancy(fb, X, Y); },
+    ' ': function (fb, X, Y, f, tx, ty) { fb.r(X, Y, 8, 8, D.void); var h = hash(tx, ty); if (h % 3 === 0) fb.p(X + (h >> 4) % 8, Y + (h >> 8) % 8, (h & 64) ? '#3a4a90' : '#6a7ac0'); },
+    '=': function (fb, X, Y, f, tx, ty) { TILES[' '](fb, X, Y, f, tx, ty); fb.r(X, Y, 8, 8, '#16226a'); fb.r(X, Y, 1, 8, D.edge); fb.r(X + 7, Y, 1, 8, D.edge); for (var y = 1; y < 8; y += 3) fb.r(X + 1, Y + y, 6, 1, '#1f2f80'); },
+    'P': function (fb, X, Y, f, tx, ty) { // 水晶の柱（上から見たところ）
+      tFloor(fb, X, Y, tx, ty); fb.r(X + 2, Y + 6, 5, 2, '#070a26');
+      fb.r(X + 2, Y + 1, 4, 6, '#2a5ab8'); fb.r(X + 2, Y + 1, 2, 6, '#5f95dd'); fb.p(X + 2, Y + 1, '#9fc8f0'); fb.r(X + 1, Y + 2, 1, 4, '#0b1a4a'); fb.r(X + 6, Y + 2, 1, 4, '#0b1a4a'); fb.r(X + 2, Y, 4, 1, '#0b1a4a');
+    },
+    'C': function (fb, X, Y, f) { // 台座の上の大きな水晶（ゆっくり光る）
+      tFancy(fb, X, Y); var on = Math.floor(f / 6) % 2;
+      if (on) { fb.p(X - 1, Y + 3, '#2a4aa0'); fb.p(X + 8, Y + 3, '#2a4aa0'); fb.p(X + 3, Y - 1, '#2a4aa0'); fb.p(X + 4, Y + 8, '#2a4aa0'); }
+      diamond(fb, X + 4, Y + 3, 3, '#cfe6ff', '#7fb4ec', '#3a6cc8', '#0b1a4a'); fb.r(X + 2, Y + 7, 5, 1, '#33509e');
+    },
+    'T': function (fb, X, Y, f, tx, ty) { // 宝箱
+      tFloor(fb, X, Y, tx, ty);
+      fb.r(X + 1, Y + 2, 6, 5, '#5a3a1a'); fb.r(X + 1, Y + 2, 6, 2, '#7a5226'); fb.r(X + 1, Y + 4, 6, 1, '#b8903a'); fb.p(X + 4, Y + 4, '#ffe08a');
+      fb.r(X, Y + 2, 1, 5, '#1a0e04'); fb.r(X + 7, Y + 2, 1, 5, '#1a0e04'); fb.r(X + 1, Y + 1, 6, 1, '#1a0e04'); fb.r(X + 1, Y + 7, 6, 1, '#1a0e04');
+    },
+    'S': function (fb, X, Y) { // 上り階段
+      fb.r(X, Y, 8, 8, '#070a26');
+      for (var i = 0; i < 4; i++) { fb.r(X + i, Y + i * 2, 8 - i * 2, 1, '#33509e'); fb.r(X + i, Y + i * 2 + 1, 8 - i * 2, 1, '#1a2870'); }
+    },
+    'W': function (fb, X, Y, f, tx, ty) { // ワープの床（輪がゆっくり明滅）
+      tFloor(fb, X, Y, tx, ty); var c = ['#22348a', '#2f4fb0', '#4a7ad0', '#2f4fb0'][Math.floor(f / 3) % 4];
+      fb.r(X + 2, Y + 1, 4, 1, c); fb.r(X + 2, Y + 6, 4, 1, c); fb.r(X + 1, Y + 2, 1, 4, c); fb.r(X + 6, Y + 2, 1, 4, c); fb.p(X + 3, Y + 3, c); fb.p(X + 4, Y + 4, c);
+    },
+    '#': function (fb, X, Y, f, tx, ty, map) { wall(fb, X, Y, tx, ty, map, false, f); },
+    'L': function (fb, X, Y, f, tx, ty, map) { wall(fb, X, Y, tx, ty, map, true, f); }
+  };
+  function wall(fb, X, Y, tx, ty, map, lamp, f) {
+    var below = map[ty + 1] ? map[ty + 1].charAt(tx) : undefined;
+    if (isOpen(below)) { // 手前に見える壁の面（レンガ）
+      fb.r(X, Y, 8, 2, D.wallTop); fb.r(X, Y + 2, 8, 6, D.front); fb.r(X, Y + 2, 8, 1, D.edge);
+      fb.r(X, Y + 5, 8, 1, D.mortar); fb.p(X + ((tx % 2) ? 2 : 5), Y + 3, D.mortar); fb.p(X + ((tx % 2) ? 2 : 5), Y + 4, D.mortar); fb.p(X + ((tx % 2) ? 6 : 1), Y + 6, D.mortar); fb.p(X + ((tx % 2) ? 6 : 1), Y + 7, D.mortar);
+      if (lamp) { var on = (Math.floor(f / 4) + tx) % 3 !== 0; fb.r(X + 3, Y + 3, 2, 3, on ? '#7fb4ec' : '#3a6cc8'); fb.p(X + 3, Y + 3, on ? '#e8f4ff' : '#7fb4ec'); if (on) { fb.p(X + 2, Y + 4, '#2a4aa0'); fb.p(X + 5, Y + 4, '#2a4aa0'); } }
+    } else { // 壁の上面
+      fb.r(X, Y, 8, 8, D.wallTop); if ((tx + ty) % 2 === 0) fb.p(X + 3, Y + 3, D.wallTop2);
+    }
+  }
+  // 魔法陣（広間の真ん中に重ねる。光の点がゆっくり回る）
+  function circle(fb, cx, cy, r, f) {
+    for (var a = 0; a < 64; a++) { var t = a / 64 * Math.PI * 2; if (a % 2) fb.p(cx + Math.round(Math.cos(t) * r), cy + Math.round(Math.sin(t) * r), '#2f4fb0'); }
+    for (a = 0; a < 40; a++) { var t2 = a / 40 * Math.PI * 2; if (a % 3) fb.p(cx + Math.round(Math.cos(t2) * (r - 5)), cy + Math.round(Math.sin(t2) * (r - 5)), '#22348a'); }
+    for (var k = 0; k < 6; k++) { var t3 = k / 6 * Math.PI * 2 + f / 20; fb.p(cx + Math.round(Math.cos(t3) * (r - 2.5)), cy + Math.round(Math.sin(t3) * (r - 2.5)), '#7fb4ec'); }
+    for (k = 0; k < 6; k++) { var t4 = k / 6 * Math.PI * 2; fb.p(cx + Math.round(Math.cos(t4) * (r - 10)), cy + Math.round(Math.sin(t4) * (r - 10)), '#33509e'); }
+  }
+  function drawMap(fb, map, f) {
+    for (var ty = 0; ty < map.length; ty++) for (var tx = 0; tx < 10; tx++) {
+      var ch = map[ty].charAt(tx); (TILES[ch] || TILES['.'])(fb, tx * 8, ty * 8, f, tx, ty, map);
+    }
+  }
+  // 2人組が route のマスを順にたどって行き来する（後ろの1人は少し遅れて付いてくる）
+  var SCENES = {
+    hall: { name: 'A 回廊の階',
+      map: ['##########', '#...#....#', '#.P.#..T.#', '#...#....#', '##.###.###', '#........#', '#.##..##.#', '#.#S..#W.#', '#.##..##.#', '#........#',
+            '###.##.###', '#...##...#', '#.P.##.P.#', '#........#', '####..####', '#..,,,,..#', '#..,C,,..#', '#..,,,,..#', '#........#', '##########'] },
+    circle: { name: 'B 魔法陣の広間',
+      map: ['##########', '#........#', '#.P....P.#', '#........#', '#........#', '#..,,,,..#', '#.,,,,,,.#', '#.,,,,,,.#', '#.,,,,,,.#', '#.,,,,,,.#',
+            '#..,,,,..#', '#........#', '#.P....P.#', '#........#', '####..####', '#........#', '#.T....T.#', '#........#', '#...SS...#', '##########'],
+      extra: function (fb, f) { circle(fb, 40, 64, 22, f); } },
+    bridge: { name: 'C 虚空の渡り廊下',
+      map: ['  ######  ', '  #S...#  ', '  #....#  ', '  ##..##  ', '    ==    ', '    ==    ', ' ###..### ', ' #......# ', ' #.T..P.# ', ' #......# ',
+            ' ###..### ', '    ==    ', '    ==    ', '  ##..##  ', '  #....#  ', '  #.W..#  ', '  #....#  ', '  ##..##  ', '    ==    ', '    ==    '] },
+    vault: { name: 'D 柱の並ぶ宝物庫',
+      map: ['##########', '##L####L##', '#T......T#', '#..P..P..#', '#........#', '#..P..P..#', '#........#', '##..##..##', '#...##...#', '#.W.##.T.#',
+            '#...##...#', '#........#', '#..P..P..#', '#........#', '#..P..P..#', '#........#', '####..####', '#,,,,,,,,#', '#,,,SS,,,#', '##########'] }
+  };
+  Object.keys(SCENES).forEach(function (k) {
+    var sc = SCENES[k];
+    sc.draw = function (fb, f) { drawMap(fb, sc.map, f); if (sc.extra) sc.extra(fb, f); };
+  });
+
+
+  var keys = Object.keys(SCENES), KEY = 'zairyo_f_scene_last', last = '';
+  try { last = localStorage.getItem(KEY) || ''; } catch (e) {}
+  var pool = keys.filter(function (k) { return k !== last; });
+  var pick = pool[Math.floor(Math.random() * pool.length)], sc = SCENES[pick];
+  try { localStorage.setItem(KEY, pick); } catch (e) {}
+
+  var ctx = cv.getContext('2d'), img = ctx.createImageData(W, H), frame = 0;
+  function draw() { var fb = new FB(); sc.draw(fb, frame); img.data.set(fb.d); ctx.putImageData(img, 0, 0); }
+  // 画面の大きさに合わせて、すき間ができないように拡大する（真ん中をそろえ、はみ出した分は切る）
+  function fit() {
+    var w = box.clientWidth, h = box.clientHeight;
+    if (!w || !h) return;
+    var z = Math.max(w / W, h / H);
+    cv.style.width = Math.ceil(W * z) + 'px'; cv.style.height = Math.ceil(H * z) + 'px';
+  }
+  var still = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  function shown() { return document.documentElement.getAttribute('data-skin') === 'f'; }
+  draw(); fit();
+  window.addEventListener('resize', fit);
+  var wasShown = false;
+  setInterval(function () {
+    var now = shown();
+    if (now && !wasShown) fit(); // TYPE-F に切り替えたとき
+    wasShown = now;
+    if (!now || still || document.hidden) return;
+    frame++; draw();
+  }, 125);
 })();
 
 // TYPE-D の背景：画面全体のドット絵の景色（4種類からランダム。前回と同じ景色は避ける）。ログイン画面とログイン後で同じ景色
