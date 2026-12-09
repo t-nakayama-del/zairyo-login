@@ -754,7 +754,7 @@ function assertSystemUnlocked_() {
  *  ・同時入力：入力中の規格は tanaClaim_ で押さえ、ほかの台では開けない（3分間、操作がなければ自動で外れる）。
  *  ・確定：tanaConfirm_ で「棚卸し入力」から在庫マスタ（シート名はそのまま）の中身を作り直す。ロックは外さない（材料入出庫システムで手動解除）。
  *  ・保管：コピー・入力シートは材料入出庫システムではなく、保管フォルダ（スクリプトプロパティ TANA_FOLDER）に作る保管ファイル「棚卸し_yyyyMMdd」に入れる。
- *          中身：在庫マスタ_yyyyMMdd（開始時のコピー）／棚卸し入力（確定時に 棚卸し入力_yyyyMMdd）／在庫マスタ_yyyyMMdd_確定後（確定時のコピー）
+ *          中身：在庫マスタ_yyyyMMdd（開始時のコピー）／棚卸し入力_yyyyMMdd（開始時に作る）／在庫マスタ_yyyyMMdd_確定後（確定時のコピー）
  * ========================================================== */
 var TANA = {
   INPUT_SHEET: '棚卸し入力',
@@ -845,16 +845,25 @@ function tanaCreateSession_(user) {
     var blank = book.getSheets()[0];
     var copyName = '在庫マスタ_' + ymd;
     stock.copyTo(book).setName(copyName); // 在庫マスタ自体はそのまま。開始時点の中身を残すだけ
-    tanaInputSheet_(book);
+    var inputName = TANA.INPUT_SHEET + '_' + ymd; // 開始した時点で日付付き（在庫マスタのコピーとそろえる）
+    tanaInputSheet_(book, inputName);
     book.deleteSheet(blank); // 新しいファイルに最初からある空のシート
   } catch (e) {
     try { DriveApp.getFileById(book.getId()).setTrashed(true); } catch (e2) {} // 作りかけは残さない
     throw e;
   }
   return {
-    active: true, startedAt: tanaNow_(), startedBy: user.name, ymd: ymd, copyName: copyName,
+    active: true, startedAt: tanaNow_(), startedBy: user.name, ymd: ymd, copyName: copyName, inputName: inputName,
     archiveId: book.getId(), archiveName: name, archiveUrl: book.getUrl(), members: {}
   };
+}
+
+// 今回の棚卸しの入力シート（create=true なら無ければ作る）。日付付きの名前より前に始めた棚卸しは「棚卸し入力」
+function tanaInputOf_(session, create) {
+  var s = session || tanaSession_();
+  var book = tanaBook_(s);
+  var name = (s && s.inputName) || TANA.INPUT_SHEET;
+  return create ? tanaInputSheet_(book, name) : book.getSheetByName(name);
 }
 
 // 保管フォルダ（スクリプトプロパティ TANA_FOLDER のURL／ID。無ければ TANA.FOLDER_ID）
@@ -888,10 +897,10 @@ function tanaUniqueName_(ss, base) {
   return name;
 }
 
-function tanaInputSheet_(ss) {
-  var sh = ss.getSheetByName(TANA.INPUT_SHEET);
+function tanaInputSheet_(ss, name) {
+  var sh = ss.getSheetByName(name);
   if (!sh) {
-    sh = ss.insertSheet(TANA.INPUT_SHEET);
+    sh = ss.insertSheet(name);
     sh.getRange(1, 1, 1, TANA.HEAD.length).setValues([TANA.HEAD]).setFontWeight('bold');
     sh.setFrozenRows(1);
   }
@@ -986,7 +995,7 @@ function tanaClaim_(user, deviceId, deviceLabel, key) {
   });
   if (!res.ok) return res;
 
-  var sh = tanaBook_().getSheetByName(TANA.INPUT_SHEET);
+  var sh = tanaInputOf_();
   var others = {};
   if (sh) {
     tanaReadRows_(sh).forEach(function (r) {
@@ -1020,7 +1029,7 @@ function tanaSave_(user, deviceId, deviceLabel, items) {
   tanaRequireActive_();
   var cache = CacheService.getScriptCache();
   return withLock_(function () {
-    var sh = tanaInputSheet_(tanaBook_());
+    var sh = tanaInputOf_(null, true);
     var rows = tanaReadRows_(sh);
     var saved = [], rejected = [], touched = {}, add = [];
     var at = tanaNow_();
@@ -1088,7 +1097,7 @@ function tanaBuildStockRows_(rows) {
 }
 
 function tanaSummary_() {
-  var sh = tanaBook_().getSheetByName(TANA.INPUT_SHEET);
+  var sh = tanaInputOf_();
   var rows = sh ? tanaReadRows_(sh) : [];
   var b = tanaBuildStockRows_(rows);
   var people = {};
@@ -1127,7 +1136,7 @@ function tanaConfirm_(user) {
     var book = tanaBook_(st.session); // 保管ファイル（コピー・入力シートの置き場所）
     var ymd = st.session.ymd || Utilities.formatDate(new Date(), 'Asia/Tokyo', 'yyyyMMdd');
     var stock = ss.getSheetByName('在庫マスタ');
-    var input = book.getSheetByName(TANA.INPUT_SHEET);
+    var input = tanaInputOf_(st.session);
     if (!stock) throw appError_('ERROR', '在庫マスタシートが見つかりません。');
     var rows = input ? tanaReadRows_(input) : [];
     if (!rows.length) throw appError_('ERROR', 'まだ何も入力されていません。');
@@ -1163,9 +1172,9 @@ function tanaConfirm_(user) {
     var afterName = tanaUniqueName_(book, '在庫マスタ_' + ymd + '_確定後');
     stock.copyTo(book).setName(afterName);
 
-    // 入力の記録は残す（シート名に日付を付ける）
-    var name = tanaUniqueName_(book, TANA.INPUT_SHEET + '_' + ymd);
-    input.setName(name);
+    // 入力の記録はそのまま残す（開始時から日付付き。日付の無い名前で始めた棚卸しだけ、ここで日付を付ける）
+    var name = input.getName();
+    if (!st.session.inputName) { name = tanaUniqueName_(book, TANA.INPUT_SHEET + '_' + ymd); input.setName(name); }
 
     var done = {
       active: false, startedAt: st.session.startedAt, startedBy: st.session.startedBy, copyName: copyName, afterName: afterName,

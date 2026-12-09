@@ -76,6 +76,24 @@ input::placeholder { color: #a3abb8; font-weight: 500; font-size: 15px; }
 .big:disabled { background: #a9b4c6; border-bottom-color: #8b96a8; cursor: default; }
 .big.sub { background: #fff; color: var(--fg); border: 2px solid var(--line); }
 .big.danger { background: #fff; color: var(--bad); border: 2px solid #f0b7b7; }
+.big.red { background: var(--bad); border-bottom-color: #8e1c1c; }
+/* 上のバーの名前（タップでログアウトの確認） */
+.who { font: 700 14px inherit; font-family: inherit; color: #fff; background: rgba(255,255,255,.12); border: 1px solid rgba(255,255,255,.35); border-radius: 999px; padding: 6px 12px; min-height: 40px; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
+.who small { font-weight: 500; color: #cfd8ea; }
+.who small:empty { display: none; }
+.who .car { font-size: 10px; opacity: .8; }
+.who:focus-visible { outline: 3px solid #8fb0ff; outline-offset: 2px; }
+.dlg .me { display: flex; gap: 12px; align-items: center; background: #f3f5f8; border-radius: 12px; padding: 12px; }
+.dlg .me .av { width: 44px; height: 44px; border-radius: 50%; background: var(--blue); color: #fff; display: flex; align-items: center; justify-content: center; font-weight: 900; font-size: 18px; flex: none; }
+.dlg .me b { display: block; font-size: 17px; }
+.dlg .me span { font-size: 13.5px; color: var(--muted); }
+.dlg .okbox { background: #eaf7ef; border: 1.5px solid #9fd6b4; color: #11562f; border-radius: 10px; padding: 10px 12px; font-size: 14px; font-weight: 700; }
+.dlg .errbox { background: #fdecec; border: 1.5px solid #f0b7b7; color: #8e1c1c; border-radius: 10px; padding: 10px 12px; font-size: 14px; font-weight: 700; }
+.dlg .hint { font-size: 12.5px; color: var(--muted); text-align: right; margin-top: -4px; }
+.big.red:disabled { background: #c3c9d3; border-bottom-color: #a9b0bc; color: #eef1f5; cursor: not-allowed; }
+.spin { display: inline-block; width: 16px; height: 16px; margin-right: 8px; vertical-align: -2px; border-radius: 50%; border: 3px solid rgba(255,255,255,.4); border-top-color: #fff; animation: spin 1s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.dlg .warnbox { background: #fff6ea; border: 1.5px solid #f0c48a; color: #7a3d00; border-radius: 10px; padding: 10px 12px; font-size: 14px; font-weight: 700; }
 .two { display: grid; grid-template-columns: 1fr 2fr; gap: 8px; }
 .msg { min-height: 1.4em; font-size: 13.5px; font-weight: 700; }
 .msg.err { color: var(--bad); } .msg.warn { color: var(--warn); } .msg.ok { color: var(--ok); }
@@ -116,7 +134,7 @@ button:focus-visible, input:focus-visible, a:focus-visible { outline: 3px solid 
 </head>
 <body>
 <div class="app">
-  <div class="bar" id="bar"><b>棚卸し</b><span class="pill" id="statePill" hidden></span><span id="whoLbl"></span>
+  <div class="bar" id="bar"><b>棚卸し</b><span class="pill" id="statePill" hidden></span><button type="button" class="who" id="whoBtn" hidden aria-haspopup="dialog"><span id="whoLbl"></span><small id="whoDev"></small><span class="car" aria-hidden="true">▾</span></button>
     <span class="sync" id="syncBox" hidden><span class="dot" id="dot"></span><span id="syncText"></span></span></div>
 
   <!-- 入口：ログイン → 状態確認 → パスワードで開始／参加 -->
@@ -440,12 +458,13 @@ var Status = null, HIST = {};
 function showGate(id) {
   ['gLogin', 'gLoading', 'gNoLock', 'gStart', 'gDone'].forEach(function (g) { $(g).hidden = g !== id; });
   $('gate').hidden = false; $('work').hidden = true; $('syncBox').hidden = true;
+  if ($('whoDev')) $('whoDev').textContent = ''; // 入口では端末名は出さない
 }
 function boot() {
   showGate('gLoading');
   callGas('tanaStatus', []).then(function (st) {
     Status = st; Auth.user = st.user; saveSession();
-    $('whoLbl').textContent = (st.user && st.user.name ? st.user.name + 'さん' : '');
+    setWho();
     route();
   }).catch(function (err) {
     showGate('gLogin');
@@ -507,6 +526,7 @@ function enterWork() {
   setPill();
   loadState(Status.session.startedAt);
   $('gate').hidden = true; $('work').hidden = false; $('syncBox').hidden = false;
+  setWho(); // 入力画面では端末名も出す
   document.documentElement.style.setProperty('--barh', $('bar').offsetHeight + 'px');
   try { HIST = JSON.parse(sessionStorage.getItem('zairyo_tana_cand_' + Status.session.startedAt) || 'null') || {}; } catch (e) { HIST = {}; }
   callGas('tanaCandidates', []).then(function (c) {
@@ -545,6 +565,7 @@ function renderSync() {
   var n = S.pending.length;
   $('dot').className = 'dot' + (sending ? ' busy' : lastSyncErr ? ' err' : n ? ' wait' : '');
   $('syncText').textContent = sending ? '送信中…' : lastSyncErr ? '送信できません・未送信 ' + n + '件' : (n ? '未送信 ' + n + '件' : '送信済み');
+  if (logoutOpen) renderLogout(); // ログアウトの窓を開いているときは、送信の進み具合をそこにも出す
 }
 function queue(id) {
   if (S.pending.indexOf(id) < 0) S.pending.push(id);
@@ -1022,7 +1043,73 @@ function confirmDialog(title, body, okLabel, onOk) {
 }
 function showBusy(text) { $('dlg').innerHTML = '<h3>' + esc(text) + '</h3><p>画面を閉じずにお待ちください。</p>'; $('ov').hidden = false; }
 function closeDialog() { $('ov').hidden = true; }
-document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && $('dlgNo')) closeDialog(); });
+document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && $('dlgNo') && !$('dlgNo').disabled) { if (logoutOpen) closeLogout(); else closeDialog(); } });
+
+/* ============================================================
+ * ログアウト（上のバーの名前をタップ → 画面中央で確認）
+ * ========================================================== */
+function inWork() { return !$('work').hidden; }
+function setWho() {
+  var name = Auth.user && Auth.user.name ? Auth.user.name : '';
+  $('whoLbl').textContent = name ? name + 'さん' : '';
+  $('whoDev').textContent = inWork() && device.label ? device.label : '';
+  $('whoBtn').hidden = !name;
+}
+// 未送信があるときは「送信する」を出し、送り終わるまでログアウトは押せない（グレー）
+var logoutOpen = false;
+function renderLogout() {
+  var name = Auth.user && Auth.user.name ? Auth.user.name : '';
+  var work = inWork();
+  var n = work ? S.pending.length : 0;
+  var blocked = work && (n > 0 || sending);
+  var box;
+  if (!work) box = '';
+  else if (sending) box = '<div class="warnbox">まだ送っていない入力が ' + n + '件 あります。</div><button type="button" class="big" disabled><span class="spin"></span>送信中…</button>';
+  else if (n && Object.keys(rejectedIds).some(function (id) { return S.pending.indexOf(id) >= 0; }))
+    box = '<div class="errbox">ほかの台が入力中の規格のため、保存できない入力があります。その台の入力が終わってから、もう一度「送信する」を押してください。</div><button type="button" class="big" id="lgSend">もう一度 送信する（' + n + '件）</button>';
+  else if (n && lastSyncErr) box = '<div class="errbox">送信できませんでした（' + esc(lastSyncErr) + '）。電波の届く場所で、もう一度「送信する」を押してください。</div><button type="button" class="big" id="lgSend">もう一度 送信する（' + n + '件）</button>';
+  else if (n) box = '<div class="warnbox">まだ送っていない入力が ' + n + '件 あります。送信してからログアウトしてください。</div><button type="button" class="big" id="lgSend">送信する（' + n + '件）</button>';
+  else box = '<div class="okbox">入力はすべて送信済みです。</div>';
+  var had = document.activeElement && document.activeElement.id;
+  $('dlg').innerHTML = '<h3>ログアウトしますか？</h3>'
+    + '<div class="me"><div class="av" aria-hidden="true">' + esc(name.charAt(0)) + '</div><div><b>' + esc(name) + 'さん</b>'
+    + (work && device.label ? '<span>端末名：' + esc(device.label) + '</span>' : '') + '</div></div>'
+    + box
+    + '<p>' + (work ? '入力した内容は消えません。もう一度ログインすれば、同じ端末名のままパスワードだけで戻れます。' : 'ログイン画面に戻ります。') + '</p>'
+    + '<div class="row"><button type="button" class="big sub" id="dlgNo"' + (sending ? ' disabled' : '') + '>やめる</button><button type="button" class="big red" id="dlgOk"' + (blocked ? ' disabled' : '') + '>ログアウト</button></div>'
+    + (blocked ? '<div class="hint">送信が終わると押せるようになります</div>' : '');
+  $('ov').hidden = false;
+  $('dlgNo').onclick = closeLogout;
+  $('dlgOk').onclick = doLogout;
+  if ($('lgSend')) $('lgSend').onclick = function () { clearTimeout(flushTimer); rejectedIds = {}; flush(); };
+  var f = $(had) && !$(had).disabled ? $(had) : ($('lgSend') || (!blocked && $('dlgOk')) || $('dlgNo'));
+  if (f && !f.disabled) f.focus();
+}
+function closeLogout() { logoutOpen = false; closeDialog(); }
+$('whoBtn').addEventListener('click', function () { logoutOpen = true; renderLogout(); });
+// 窓の外をタップしても閉じる（処理中の表示のときは閉じない）
+$('ov').addEventListener('click', function (e) { if (e.target === $('ov') && $('dlgNo') && !$('dlgNo').disabled) { if (logoutOpen) closeLogout(); else closeDialog(); } });
+
+function doLogout() {
+  var work = inWork();
+  if (work && (S.pending.length || sending)) { renderLogout(); return; } // 送り終わってから
+  logoutOpen = false;
+  showBusy('ログアウトしています…');
+  // 押さえている規格を外す（失敗してもログアウトは続ける。外せなかった分も3分で自動で外れる）
+  (claimedKey ? callGas('tanaRelease', [device.id, [claimedKey]]).catch(function () {}) : Promise.resolve()).then(function () {
+    clearTimeout(flushTimer); resetClaimAfterSave();
+    try { sessionStorage.removeItem(SESSION_KEY); sessionStorage.removeItem('zairyo_tana_joined'); } catch (e) {}
+    try { google.accounts.id.disableAutoSelect(); } catch (e) {}
+    clearTimeout(Auth.timer);
+    Auth.token = null; Auth.expMs = 0; Auth.user = null; Auth.started = false;
+    Status = null;
+    closeDialog();
+    $('whoBtn').hidden = true; $('statePill').hidden = true;
+    $('loginErr').textContent = '';
+    showGate('gLogin');
+    toast('ログアウトしました', false);
+  });
+}
 
 /* ============================================================
  * タブ
