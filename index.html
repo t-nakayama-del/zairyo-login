@@ -717,6 +717,20 @@
   @keyframes kFlap2 { 0%, 100% { transform: skewY(0deg); } 50% { transform: skewY(12deg); } }
   @media (prefers-reduced-motion: reduce) { html[data-skin="k"] .k-ic * { animation: none !important; } }
   html[data-skin="k"] #cmd-bar .sep { border-top: 2px solid #5a1a1c; }
+  /* レイアウトはスタンダードと同じ：「出庫中」「ログ」を上にタブで並べ、「最新」は一覧の見出しの右に別のボタンで置く */
+  html[data-skin="k"] #app-main { position: relative; display: flex; flex-direction: column; gap: 8px; }
+  html[data-skin="k"] #cmd-bar { order: -1; align-self: stretch; width: 100%; flex-direction: row; align-items: stretch; gap: 6px; padding: 0; }
+  html[data-skin="k"] #cmd-bar button { flex: 1; height: 46px; min-height: 0; padding: 0 4px; font-size: 15px; font-weight: 700; border-bottom: 4px solid #55555e; }
+  html[data-skin="k"] #cmd-bar button.active { border-bottom-color: #7a0d10; }
+  html[data-skin="k"] .tab-panel { flex: 1; min-height: 0; }
+  html[data-skin="k"] .panel-head { height: 46px; padding: 0 12px; }
+  html[data-skin="k"] #panel-current .panel-head { justify-content: flex-start; padding-right: 120px; } /* 右側は「最新」ボタンの場所 */
+  html[data-skin="k"] #cmd-bar #reload-btn { position: absolute; z-index: 2; top: 62px; right: 12px; flex: none; width: auto; height: 32px; padding: 0 14px;
+    font-size: 13px; color: #fff; background: #1a0405; border: 2px solid #e0262b; border-radius: 4px; }
+  html[data-skin="k"] #cmd-bar #reload-btn::before { content: "↻ "; }
+  html[data-skin="k"] #cmd-bar #reload-btn:disabled { opacity: .6; }
+  html[data-skin="k"] #panel-log:not([hidden]) ~ #cmd-bar #reload-btn { display: none; } /* ログの見出しの右は年の選択なので出さない */
+  html[data-skin="k"] #cmd-bar .sep, html[data-skin="k"] #cmd-bar .sep + button { display: none; } /* 終了はヘッダーのログアウトと同じなので出さない */
   /* 確認・再ログイン・スキンの窓：銀の板＋上に赤い帯 */
   html[data-skin="k"] #confirm-overlay, html[data-skin="k"] #relogin-overlay, html[data-skin="k"] #skin-overlay, html[data-skin="k"] #lock-overlay { background: rgba(10,0,0,.65); }
   html[data-skin="k"] #confirm-card, html[data-skin="k"] #relogin-card, html[data-skin="k"] #skin-card, html[data-skin="k"] #lock-card {
@@ -885,7 +899,7 @@
      ・名前の欄に専用の板があるスキン（TYPE-G の白・TYPE-K の銀）は、名前の欄はそのまま（一覧とメニューだけ）
      ・スタンダードはもともと窓に色がないので指定なし */
   html[data-skin="f"] #app-main .win, html[data-skin="f"] #app-header { background: linear-gradient(180deg, rgba(76,120,235,.28), rgba(18,34,110,.40)); }
-  html[data-skin="d"] #app-main .win, html[data-skin="d"] #app-header { background: rgba(0,0,0,.5); }
+  html[data-skin="d"] #app-main .win, html[data-skin="d"] #app-header { background: rgba(0,0,0,.90); }
   html[data-skin="g"] #app-main .win { background: rgba(24,28,35,.55); border-color: rgba(120,130,150,.8); }
   html[data-skin="e"] #app-main .win, html[data-skin="e"] #app-header { background: rgba(20,10,0,.5); }
   html[data-skin="k"] #app-main .win { background: rgba(10,2,3,.5); }
