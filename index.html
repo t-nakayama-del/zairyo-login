@@ -404,14 +404,27 @@
   html[data-skin="d"] .win { background: #000; border: 3px solid #fff; border-radius: 8px; box-shadow: 0 0 0 2px #000, inset 0 0 0 2px #000; text-shadow: none; }
   /* ログイン画面 */
   html[data-skin="d"] .gem-row, html[data-skin="d"] .logo { display: none; }
+  /* 背景：画面全体のドット絵の景色（町・草原・港町・森の城からランダム）。星のキラキラと剣は出さない */
+  .d-scene { display: none; }
+  html[data-skin="d"] .d-scene { display: block; position: fixed; inset: 0; overflow: hidden; z-index: 0; pointer-events: none; }
+  html[data-skin="d"] .d-scene canvas { position: absolute; bottom: 0; left: 50%; transform: translateX(-50%); image-rendering: pixelated; image-rendering: crisp-edges; }
+  html[data-skin="d"] #login-stars, html[data-skin="d"] .sword-row { display: none !important; }
+  html[data-skin="d"] #login-screen { z-index: 1; }
+  /* 窓は半透明：ログイン画面は 78%、ログイン後は 88% の黒（景色がうっすら透ける） */
+  html[data-skin="d"] .win { background: rgba(0,0,0,.88); }
+  html[data-skin="d"] #login-screen > p { position: relative; z-index: 1; background: rgba(0,0,0,.78); }
+  html[data-skin="d"] #login-screen > .login-panel { background: rgba(0,0,0,.78); border: 3px solid #fff; border-radius: 8px; box-shadow: 0 0 0 2px #000, inset 0 0 0 2px #000; }
   html[data-skin="d"] .stars i { box-shadow: none; }
   /* ログイン後の背景：ログイン画面と同じ星を、画面の後ろでまたたかせる（窓は今のまま） */
   .d-stars { display: none; }
-  html[data-skin="d"] #app-shell:not([hidden]) ~ .d-stars { display: block; position: fixed; z-index: 0; }
+  html[data-skin="d"] #app-shell:not([hidden]) ~ .d-stars { display: none; } /* 星は出さない（後ろはドット絵の景色） */
   html[data-skin="d"] #app-shell { position: relative; z-index: 1; }
   html[data-skin="d"] .sword-row { display: block; margin-bottom: 14px; }
-  html[data-skin="d"] #login-screen h1 { color: #fff; font-size: clamp(24px, 9vw, 34px); letter-spacing: .1em; text-shadow: 3px 3px 0 #333; }
-  html[data-skin="d"] #login-subtitle { color: #ffe46b; text-shadow: none; letter-spacing: .25em; font-size: 15px; }
+  /* タイトル：石の銀色（白→灰青の段々、紺の縁、真下に影）。大きく・太く・1行に収める */
+  html[data-skin="d"] #login-screen h1 { position: relative; z-index: 1; color: #fff; font-size: min(44px, calc((100vw - 48px) / 6.5)); letter-spacing: .06em; white-space: nowrap; text-shadow: none; }
+  html[data-skin="d"] #login-title .ch { color: transparent; background: linear-gradient(#ffffff 0 18%, #dfe5ee 18% 46%, #b4c0d6 46% 72%, #7a88a6 72%); -webkit-background-clip: text; background-clip: text;
+    filter: drop-shadow(2px 0 0 #232a3d) drop-shadow(-2px 0 0 #232a3d) drop-shadow(0 2px 0 #232a3d) drop-shadow(0 -2px 0 #232a3d) drop-shadow(0 4px 0 #000); }
+  html[data-skin="d"] #login-subtitle { position: relative; z-index: 1; color: #ffe46b; letter-spacing: .25em; font-size: 15px; text-shadow: -2px 0 #000, 2px 0 #000, 0 -2px #000, 0 2px #000; }
   html[data-skin="d"] #login-screen p { margin-top: 16px; padding: 12px 14px; border: 3px solid #fff; border-radius: 8px; box-shadow: 0 0 0 2px #000, inset 0 0 0 2px #000;
     color: #fff; font-size: 16px; text-shadow: none; text-align: left; }
   html[data-skin="d"] .login-panel { margin-top: 18px; border: 0; box-shadow: none; }
@@ -877,6 +890,8 @@
 </head>
 <body>
 
+<!-- TYPE-D の背景：画面全体のドット絵の景色（4種類からランダム。ログイン画面とログイン後で共通。中身は JS で描く） -->
+<div class="d-scene" id="d-scene" aria-hidden="true"><canvas id="d-scene-cv" width="128" height="128"></canvas></div>
 <div class="screen">
 
   <!-- ログイン画面 -->
@@ -1030,7 +1045,7 @@ var Zairyo = {
 };
 
 /* ---------- 名前の横のドット絵のクリスタル（ログインするたびに色が変わる） ----------
- *  ・ログインしたときに7色からランダムに選ぶ（前回ログインしたときと同じ色は避ける）
+ *  ・ログインしたときに10色からランダムに選ぶ（前回ログインしたときと同じ色は避ける）
  *  ・画面を更新しただけでは変わらない（選んだ色は sessionStorage に置く。タブを閉じれば消える）
  *  ・前回の色は localStorage に置く（同じ色が続かないようにするためだけの控え）
  */
@@ -1043,7 +1058,10 @@ var GEM_COLORS = [ // [明るい→暗い の4段階, 輪郭]
   { name: 'アメジスト', c: ['#f3e9ff', '#cfa8ff', '#9457e8', '#5a24a8'], o: '#1f0a3d' },
   { name: 'トパーズ',   c: ['#fff8e0', '#ffe08a', '#f2b233', '#b87a0e'], o: '#3d2604' },
   { name: 'ローズ',     c: ['#ffeef8', '#ffb3dc', '#ee63ad', '#a8287a'], o: '#3a0a29' },
-  { name: 'アクア',     c: ['#e8fffd', '#9ff3ec', '#2fcfc4', '#118a84'], o: '#05302d' }
+  { name: 'アクア',     c: ['#e8fffd', '#9ff3ec', '#2fcfc4', '#118a84'], o: '#05302d' },
+  { name: 'アンバー',   c: ['#fff0e2', '#ffbf85', '#f27a22', '#a8470b'], o: '#3a1803' },
+  { name: 'ペリドット', c: ['#f6ffe0', '#d4f58a', '#98d12f', '#5c8a12'], o: '#1f3005' },
+  { name: 'ダイヤ',     c: ['#ffffff', '#e6ecf5', '#b4c0d6', '#7a88a6'], o: '#232a3d' }
 ];
 var GEM_KEY = 'zairyo_gem', GEM_LAST_KEY = 'zairyo_gem_last';
 
@@ -1706,7 +1724,7 @@ document.getElementById('login-desc').textContent = CONFIG.APP_DESC;
 typeLoginDesc();
 document.title = CONFIG.APP_TITLE;
 
-// ログイン画面の飾り：画面上部のクリスタル5個（7色から毎回ちがう組み合わせ）と、ドットの星
+// ログイン画面の飾り：画面上部のクリスタル5個（真ん中の大きなクリスタルとも重ならない色で、毎回ちがう組み合わせ）と、ドットの星
 (function () {
   // TYPE-F の真ん中の大きなクリスタル：前回ログインしたときの色（初めての端末ではランダム）
   var big = NaN;
@@ -1717,7 +1735,9 @@ document.title = CONFIG.APP_TITLE;
   crystal.style.setProperty('--glow', GEM_COLORS[big].c[1]);
   crystal.style.setProperty('--mask', gemMaskUrl()); // 光をクリスタルの形の中だけに通す
 
-  var order = GEM_COLORS.map(function (_, i) { return i; }).sort(function () { return Math.random() - 0.5; });
+  // 上の5個は、真ん中の大きなクリスタルの色を除いた9色から選ぶ（画面の6個が全部ちがう色になる）
+  var order = GEM_COLORS.map(function (_, i) { return i; }).filter(function (i) { return i !== big; });
+  for (var k = order.length - 1; k > 0; k--) { var r = Math.floor(Math.random() * (k + 1)), t = order[k]; order[k] = order[r]; order[r] = t; } // よく混ぜる
   var sizes = [22, 28, 34, 28, 22]; // 真ん中を大きく
   document.getElementById('login-gems').innerHTML = sizes.map(function (h, i) {
     return '<span style="animation-delay:' + (i * 0.3).toFixed(1) + 's">' + gemSvg(order[i], h) + '</span>';
@@ -1737,6 +1757,204 @@ document.title = CONFIG.APP_TITLE;
     line.split('').forEach(function (ch, x) { if (SPAL[ch]) sw += '<rect x="' + x + '" y="' + y + '" width="1" height="1" fill="' + SPAL[ch] + '"/>'; });
   });
   document.getElementById('login-sword').innerHTML = '<svg width="60" height="84" viewBox="0 0 10 14" shape-rendering="crispEdges">' + sw + '</svg>';
+})();
+
+// TYPE-D の背景：画面全体のドット絵の景色（4種類からランダム。前回と同じ景色は避ける）。ログイン画面とログイン後で同じ景色
+// 水がゆらぎ、小さな旅人が道を歩く。TYPE-D のときだけ動かす（動きを減らす設定の端末では止まった絵）
+(function () {
+var C = {
+  g1: '#3f9b3a', g2: '#348532', g3: '#5cb84a', p1: '#c9a46a', p2: '#b08c55', w1: '#2a6fd1', w2: '#4f95ea', w3: '#1d56a8', s1: '#e8d29a', s2: '#d4bb7e',
+  tr: '#1f6b2a', tr2: '#2d8a37', tr3: '#56b04a', bark: '#6b4423', pine: '#185a2a', pine2: '#237236',
+  rock: '#8a8f99', rock2: '#5f646e', snow: '#f4f6fa', roof: '#c4442f', roof2: '#8f2b1e', wall: '#efe2c4', wall2: '#cbb98f', door: '#6b4423', win: '#4f95ea',
+  roofB: '#3e6fc4', roofB2: '#284c8f', stone: '#9aa0aa', stone2: '#6e737d', fence: '#9c6b3a', fl1: '#ffe46b', fl2: '#ff8aa8', far: '#1a2140', far2: '#252e57', black: '#000'
+};
+function hash(x, y) { var h = (x * 374761393 + y * 668265263) | 0; h = (h ^ (h >>> 13)) * 1274126177 | 0; return (h ^ (h >>> 16)) >>> 0; }
+
+/* ---------- 1マス（8×8）の描き方 ---------- */
+function grass(c, X, Y) {
+  c.fillStyle = C.g1; c.fillRect(X, Y, 8, 8);
+  for (var i = 0; i < 5; i++) { var r = hash(X + i * 7, Y + i * 3); c.fillStyle = (r & 1) ? C.g2 : C.g3; c.fillRect(X + (r >> 3) % 8, Y + (r >> 7) % 7, 1, 1 + ((r >> 11) & 1)); }
+}
+var TILE = {
+  k: function (c, X, Y) { c.fillStyle = C.black; c.fillRect(X, Y, 8, 8); },
+  m: function (c, X, Y) { // 遠くの山の影（上の黒になじませる）
+    c.fillStyle = C.black; c.fillRect(X, Y, 8, 8);
+    for (var x = 0; x < 8; x++) {
+      var gx = X + x, h = 3 + Math.round(2.5 * Math.sin(gx / 9) + 1.5 * Math.sin(gx / 4.3));
+      c.fillStyle = C.far; c.fillRect(gx, Y + 8 - h, 1, h);
+      var h2 = Math.max(0, h - 3 + Math.round(Math.sin(gx / 2.7)));
+      c.fillStyle = C.far2; c.fillRect(gx, Y + 8 - h2, 1, h2);
+    }
+  },
+  o: function (c, X, Y, f) { c.fillStyle = C.w3; c.fillRect(X, Y, 8, 8); c.fillStyle = C.far2; c.fillRect(X, Y, 8, 2); if (((X >> 3) + f) % 5 === 0) { c.fillStyle = C.w1; c.fillRect(X + 2, Y + 5, 3, 1); } },
+  G: grass,
+  F: function (c, X, Y) { grass(c, X, Y); var r = hash(X, Y); c.fillStyle = (r & 1) ? C.fl1 : C.fl2; c.fillRect(X + 2, Y + 2, 1, 1); c.fillRect(X + 5, Y + 5, 1, 1); c.fillStyle = '#fff'; c.fillRect(X + 5, Y + 1, 1, 1); },
+  P: function (c, X, Y) { c.fillStyle = C.p1; c.fillRect(X, Y, 8, 8); for (var i = 0; i < 4; i++) { var r = hash(X + i * 11, Y + i * 5); c.fillStyle = C.p2; c.fillRect(X + r % 8, Y + (r >> 5) % 8, 1, 1); } },
+  S: function (c, X, Y) { c.fillStyle = C.s1; c.fillRect(X, Y, 8, 8); for (var i = 0; i < 3; i++) { var r = hash(X + i * 13, Y + i * 7); c.fillStyle = C.s2; c.fillRect(X + r % 8, Y + (r >> 5) % 8, 1, 1); } },
+  W: function (c, X, Y, f) {
+    c.fillStyle = C.w1; c.fillRect(X, Y, 8, 8);
+    var ph = (f + (X >> 3) + (Y >> 3) * 2) % 4;
+    c.fillStyle = C.w2; c.fillRect(X + ph, Y + 2, 3, 1); c.fillRect(X + ((ph + 4) % 8), Y + 6, 2, 1);
+    c.fillStyle = C.w3; c.fillRect(X + ((ph + 2) % 8), Y + 4, 2, 1);
+  },
+  B: function (c, X, Y, f) { TILE.W(c, X, Y, f); c.fillStyle = C.fence; c.fillRect(X, Y, 8, 8); c.fillStyle = C.bark; for (var y = 1; y < 8; y += 2) c.fillRect(X, Y + y, 8, 1); c.fillStyle = C.p2; c.fillRect(X, Y, 1, 8); c.fillRect(X + 7, Y, 1, 8); },
+  d: function (c, X, Y, f) { TILE.W(c, X, Y, f); c.fillStyle = C.fence; c.fillRect(X + 1, Y, 6, 8); c.fillStyle = C.bark; for (var y = 1; y < 8; y += 3) c.fillRect(X + 1, Y + y, 6, 1); },
+  T: function (c, X, Y) { // 広葉樹
+    grass(c, X, Y);
+    c.fillStyle = C.bark; c.fillRect(X + 3, Y + 5, 2, 3);
+    c.fillStyle = C.tr; c.fillRect(X + 1, Y + 1, 6, 5); c.fillRect(X + 2, Y, 4, 7);
+    c.fillStyle = C.tr2; c.fillRect(X + 2, Y + 1, 4, 3);
+    c.fillStyle = C.tr3; c.fillRect(X + 2, Y + 1, 2, 1); c.fillRect(X + 2, Y + 2, 1, 1);
+  },
+  t: function (c, X, Y) { // 針葉樹
+    grass(c, X, Y);
+    c.fillStyle = C.bark; c.fillRect(X + 3, Y + 6, 2, 2);
+    c.fillStyle = C.pine; c.fillRect(X + 3, Y, 2, 2); c.fillRect(X + 2, Y + 2, 4, 2); c.fillRect(X + 1, Y + 4, 6, 2);
+    c.fillStyle = C.pine2; c.fillRect(X + 3, Y + 1, 1, 1); c.fillRect(X + 2, Y + 3, 2, 1); c.fillRect(X + 2, Y + 5, 2, 1);
+  },
+  M: function (c, X, Y) { // 岩山
+    grass(c, X, Y);
+    for (var y = 0; y < 8; y++) { var half = Math.floor(y / 2) + 1; c.fillStyle = C.rock; c.fillRect(X + 4 - half, Y + y, half, 1); c.fillStyle = C.rock2; c.fillRect(X + 4, Y + y, half, 1); }
+    c.fillStyle = C.snow; c.fillRect(X + 3, Y, 2, 1); c.fillRect(X + 2, Y + 1, 3, 1);
+  },
+  C: function (c, X, Y) { TILE.M(c, X, Y); c.fillStyle = '#000'; c.fillRect(X + 3, Y + 5, 3, 3); c.fillRect(X + 4, Y + 4, 1, 1); },
+  r: function (c, X, Y) { grass(c, X, Y); c.fillStyle = C.rock2; c.fillRect(X + 2, Y + 4, 5, 3); c.fillStyle = C.rock; c.fillRect(X + 2, Y + 3, 4, 3); c.fillStyle = '#b5bac3'; c.fillRect(X + 3, Y + 3, 2, 1); },
+  R: function (c, X, Y) { // 赤い屋根
+    grass(c, X, Y);
+    c.fillStyle = C.roof2; c.fillRect(X, Y + 2, 8, 6);
+    c.fillStyle = C.roof; c.fillRect(X, Y + 2, 8, 5);
+    c.fillStyle = C.roof2; for (var x = 1; x < 8; x += 3) c.fillRect(X + x, Y + 3, 1, 4);
+    c.fillStyle = '#e0705a'; c.fillRect(X, Y + 2, 8, 1);
+  },
+  U: function (c, X, Y) { // 青い屋根
+    grass(c, X, Y);
+    c.fillStyle = C.roofB2; c.fillRect(X, Y + 2, 8, 6);
+    c.fillStyle = C.roofB; c.fillRect(X, Y + 2, 8, 5);
+    c.fillStyle = C.roofB2; for (var x = 1; x < 8; x += 3) c.fillRect(X + x, Y + 3, 1, 4);
+    c.fillStyle = '#6f97de'; c.fillRect(X, Y + 2, 8, 1);
+  },
+  h: function (c, X, Y) { c.fillStyle = C.wall; c.fillRect(X, Y, 8, 8); c.fillStyle = C.wall2; c.fillRect(X, Y + 7, 8, 1); c.fillStyle = C.bark; c.fillRect(X + 2, Y + 2, 4, 3); c.fillStyle = C.win; c.fillRect(X + 3, Y + 3, 2, 1); },
+  D: function (c, X, Y) { c.fillStyle = C.wall; c.fillRect(X, Y, 8, 8); c.fillStyle = C.wall2; c.fillRect(X, Y + 7, 8, 1); c.fillStyle = C.door; c.fillRect(X + 2, Y + 2, 4, 6); c.fillStyle = C.fl1; c.fillRect(X + 5, Y + 5, 1, 1); },
+  K: function (c, X, Y) { grass(c, X, Y); c.fillStyle = C.fence; c.fillRect(X, Y + 3, 8, 1); c.fillRect(X, Y + 5, 8, 1); c.fillRect(X + 1, Y + 2, 1, 5); c.fillRect(X + 5, Y + 2, 1, 5); },
+  w: function (c, X, Y, f) { // 井戸
+    grass(c, X, Y);
+    c.fillStyle = C.stone2; c.fillRect(X + 1, Y + 3, 6, 5); c.fillStyle = C.stone; c.fillRect(X + 1, Y + 3, 6, 2);
+    c.fillStyle = (f % 2) ? C.w2 : C.w1; c.fillRect(X + 2, Y + 4, 4, 1);
+    c.fillStyle = C.bark; c.fillRect(X + 1, Y, 1, 4); c.fillRect(X + 6, Y, 1, 4); c.fillStyle = C.roof; c.fillRect(X, Y, 8, 1);
+  },
+  b: function (c, X, Y, f) { // 小舟
+    TILE.W(c, X, Y, f);
+    var dy = (f % 4 < 2) ? 0 : 1;
+    c.fillStyle = C.bark; c.fillRect(X + 1, Y + 5 + dy, 6, 2); c.fillStyle = C.fence; c.fillRect(X, Y + 4 + dy, 8, 1);
+    c.fillStyle = '#fff'; c.fillRect(X + 4, Y + dy, 1, 4); c.fillRect(X + 2, Y + 1 + dy, 2, 3);
+  },
+  X: function (c, X, Y) { // 城壁の上（凹凸）
+    grass(c, X, Y);
+    c.fillStyle = C.stone2; c.fillRect(X, Y + 3, 8, 5);
+    c.fillStyle = C.stone; c.fillRect(X, Y + 3, 8, 4); c.fillRect(X, Y + 1, 2, 2); c.fillRect(X + 4, Y + 1, 2, 2);
+    c.fillStyle = C.stone2; c.fillRect(X + 2, Y + 5, 1, 1); c.fillRect(X + 6, Y + 4, 1, 1);
+  },
+  n: function (c, X, Y) { // 塔
+    grass(c, X, Y);
+    c.fillStyle = C.stone; c.fillRect(X + 1, Y + 2, 6, 6); c.fillStyle = C.stone2; c.fillRect(X + 5, Y + 2, 2, 6);
+    c.fillStyle = C.roofB; c.fillRect(X + 1, Y + 1, 6, 1); c.fillRect(X + 2, Y, 4, 1);
+    c.fillStyle = '#000'; c.fillRect(X + 3, Y + 4, 2, 2);
+  },
+  c: function (c, X, Y) { c.fillStyle = C.stone; c.fillRect(X, Y, 8, 8); c.fillStyle = C.stone2; c.fillRect(X, Y + 3, 8, 1); c.fillRect(X, Y + 7, 8, 1); c.fillRect(X + ((Y >> 3) % 2 ? 2 : 5), Y, 1, 3); c.fillRect(X + ((Y >> 3) % 2 ? 6 : 1), Y + 4, 1, 3); },
+  q: function (c, X, Y) { TILE.c(c, X, Y); c.fillStyle = '#2a1a0e'; c.fillRect(X + 1, Y + 2, 6, 6); c.fillRect(X + 2, Y + 1, 4, 1); c.fillStyle = C.bark; c.fillRect(X + 1, Y + 4, 6, 1); }
+};
+
+var SCENES = {
+  town: { name: 'A 城下町',
+    map: ['kkkkkkkkkkkkkkkk', 'mmmmmmmmmmmmmmmm', 'tTGGRRGGGGUUUGTt', 'TGGGhDGGGGhDhGGT', 'GGFGGPGGGGGPGGFG', 'PPPPPPPPPPPPPPPP', 'GGGGPGGGGGPGGGGG', 'GRRGPGGwGGPGUUUG',
+          'GhDGPGGGGGPGhDhG', 'GGPPPPPPPPPPGPGG', 'FGGGGGPGGGGGGPGF', 'KKKKKGPGKKKKKPKK', 'GGTGGGPGGGTGGPGG', 'GTTGGGPGGGGGWWWW', 'GGGGGGPGGGGWWWWW', 'GGGGGGPGGGWWWWWW'],
+    route: [[6, 15], [6, 9], [4, 9], [4, 5], [10, 5], [10, 9], [6, 9]] },
+  field: { name: 'B 草原と川',
+    map: ['kkkkkkkkkkkkkkkk', 'mmmmmmmmmmmmmmmm', 'MMMMGGtTtGGMMMMM', 'MMMGGtTtTtGGMCMM', 'GGGGGGGGGGGGGPGG', 'GFGGGGGGrGGGGPGG', 'GGGPPPPPPPPPPPGG', 'GGGPGGGGGGGGGGGG',
+          'WWWBWWWWWWWWWWWW', 'WWWBWWWWWWWWWWWW', 'GGGPGGGFGGGGTTGG', 'GTGPGGGGGGGTTTTG', 'GGGPPPPPPGGGTTGG', 'GFGGGGGGPGGGGGGG', 'GGGGrGGGPGGRRGGG', 'GGGGGGGGPGGhDGGG'],
+    route: [[8, 15], [8, 12], [3, 12], [3, 6], [13, 6], [13, 4]] },
+  port: { name: 'C 港町',
+    map: ['kkkkkkkkkkkkkkkk', 'oooooooooooooooo', 'WWWWWWWWWWWWWWWW', 'WWWWbWWWWWWWWWWW', 'WWWWWWWWWWWbWWWW', 'WWWWWWWWWWWWWWWW', 'SSSWWWWdWWWWWWSS', 'SSSSSSSdSSSSSSSS',
+          'GSSSSSSPSSSSSSSG', 'GGGGGGGPGGGGGGGG', 'GRRRGGGPGGGUUGTG', 'GhDhGGGPGGGhDGGT', 'GGPGGGGPGGGGPGGG', 'PPPPPPPPPPPPPPPG', 'GGTGGFGPGGGTGGGG', 'GTTGGGGPGGGGGGFG'],
+    route: [[7, 15], [7, 13], [2, 13], [7, 13], [7, 6], [7, 13], [12, 13]] },
+  castle: { name: 'D 森の城',
+    map: ['kkkkkkkkkkkkkkkk', 'mmmmmmmmmmmmmmmm', 'ttGGnXXXXXnGGttt', 'ttGGcccqcccGGttt', 'tGGGGGGPGGGGGGtt', 'GGFGGGGPGGGGFGGt', 'GGGGGGGPGGGGGGGG', 'ttGGPPPPPPPGGGtt',
+          'tttGPGGGGGPGGttt', 'ttGGPGGrGGPGGGtt', 'tGGGPGGGGGPGGGGt', 'GGGGPGGFGGPPPPGG', 'tGGGPGGGGGGGGPGG', 'ttGGPGGGGtttGPGt', 'tttGPGGGtttttPtt', 'ttttPGGttttttPtt'],
+    route: [[4, 15], [4, 7], [7, 7], [7, 3]] }
+};
+
+var HERO = [['..1111..', '.122221.', '.123321.', '..1331..', '.144441.', '14444441', '.155551.', '.16..61.'],
+            ['..1111..', '.122221.', '.123321.', '..1331..', '.144441.', '14444441', '.155551.', '..61.6..']];
+var HPAL = { 1: '#111', 2: '#3e6fc4', 3: '#f2c9a0', 4: '#c4442f', 5: '#6b4423', 6: '#333' };
+
+function drawMap(cv, sc, f, hero) {
+  var c = cv.getContext('2d');
+  sc.map.forEach(function (row, ty) { row.split('').forEach(function (ch, tx) { (TILE[ch] || grass)(c, tx * 8, ty * 8, f); }); });
+  if (hero) {
+    var fr = HERO[Math.floor(f / 2) % 2];
+    fr.forEach(function (line, y) { line.split('').forEach(function (ch, x) { if (HPAL[ch]) { c.fillStyle = HPAL[ch]; c.fillRect(Math.round(hero.x) + x, Math.round(hero.y) + y, 1, 1); } }); });
+  }
+}
+
+/* 旅人の位置：route を一定の速さで往復 */
+function heroAt(route, t) {
+  var pts = route.map(function (p) { return { x: p[0] * 8, y: p[1] * 8 }; });
+  var full = pts.concat(pts.slice(0, -1).reverse().slice(0, -1)), segs = [], total = 0;
+  for (var i = 0; i < full.length; i++) { var a = full[i], b = full[(i + 1) % full.length], d = Math.abs(b.x - a.x) + Math.abs(b.y - a.y); segs.push({ a: a, b: b, d: d }); total += d; }
+  var s = (t % total);
+  for (var j = 0; j < segs.length; j++) { if (s <= segs[j].d || j === segs.length - 1) { var k = segs[j].d ? s / segs[j].d : 0; return { x: segs[j].a.x + (segs[j].b.x - segs[j].a.x) * k, y: segs[j].a.y + (segs[j].b.y - segs[j].a.y) * k }; } s -= segs[j].d; }
+}
+
+
+  function drawMap(cv, sc, f, hero) {
+    var c = cv.getContext('2d');
+    sc.map.forEach(function (row, ty) { row.split('').forEach(function (ch, tx) { (TILE[ch] || grass)(c, tx * 8, ty * 8, f); }); });
+    if (hero) {
+      var fr = HERO[Math.floor(f / 2) % 2];
+      fr.forEach(function (line, y) { line.split('').forEach(function (ch, x) { if (HPAL[ch]) { c.fillStyle = HPAL[ch]; c.fillRect(Math.round(hero.x) + x, Math.round(hero.y) + y, 1, 1); } }); });
+    }
+  }
+  // 旅人の位置：route のマスを一定の速さで行って戻る
+  function heroAt(route, t) {
+    var pts = route.map(function (p) { return { x: p[0] * 8, y: p[1] * 8 }; });
+    var full = pts.concat(pts.slice(0, -1).reverse().slice(0, -1)), segs = [], total = 0;
+    for (var i = 0; i < full.length; i++) { var a = full[i], b = full[(i + 1) % full.length], d = Math.abs(b.x - a.x) + Math.abs(b.y - a.y); segs.push({ a: a, b: b, d: d }); total += d; }
+    var s = t % total;
+    for (var j = 0; j < segs.length; j++) {
+      if (s <= segs[j].d || j === segs.length - 1) { var k = segs[j].d ? s / segs[j].d : 0; return { x: segs[j].a.x + (segs[j].b.x - segs[j].a.x) * k, y: segs[j].a.y + (segs[j].b.y - segs[j].a.y) * k }; }
+      s -= segs[j].d;
+    }
+  }
+
+  var cv = document.getElementById('d-scene-cv'), box = document.getElementById('d-scene');
+  if (!cv || !cv.getContext || !cv.getContext('2d')) return; // 絵を描けない環境では何もしない
+  var keys = Object.keys(SCENES), KEY = 'zairyo_d_scene_last', last = '';
+  try { last = localStorage.getItem(KEY) || ''; } catch (e) {}
+  var pool = keys.filter(function (k) { return k !== last; });
+  var sc = SCENES[pool[Math.floor(Math.random() * pool.length)]];
+  try { localStorage.setItem(KEY, keys.filter(function (k) { return SCENES[k] === sc; })[0]); } catch (e) {}
+
+  // 画面の大きさに合わせて、すき間ができないように拡大する（下の地面をそろえ、左右・上ははみ出した分を切る。上は黒い空なので切れても目立たない）
+  function fit() {
+    var w = box.clientWidth, h = box.clientHeight;
+    if (!w || !h) return;
+    var z = Math.max(w / 128, h / 128);
+    cv.style.width = Math.ceil(128 * z) + 'px'; cv.style.height = Math.ceil(128 * z) + 'px';
+  }
+  var frame = 0, step = 0;
+  var still = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  function shown() { return document.documentElement.getAttribute('data-skin') === 'd'; }
+  function draw() { drawMap(cv, sc, frame, heroAt(sc.route, step)); }
+  draw(); fit();
+  window.addEventListener('resize', fit);
+  var wasShown = false;
+  setInterval(function () {
+    var now = shown();
+    if (now && !wasShown) fit(); // TYPE-D に切り替えたとき
+    wasShown = now;
+    if (!now || still || document.hidden) return;
+    frame++; step += 2; draw();
+  }, 125);
 })();
 
 /* ---------- Googleログインの初期化 ---------- */

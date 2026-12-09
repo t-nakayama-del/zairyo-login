@@ -997,7 +997,7 @@ function tanaCandidates_() {
       var mat = alias[raw] || raw;
       var dia = tanaHalf_(r[1]).replace('φ', '') || '0';
       var len = tanaHalf_(r[2]);
-      var tol = fmtTolerance_(r[3]);
+      var tol = tanaTolFromHistory_(r[3]);
       var thk = tanaHalf_(r[4]).replace(/[^0-9A-Za-z.]/g, '');
       var k = len + '|' + tol + '|' + thk;
       map[mat] = map[mat] || {};
@@ -1018,6 +1018,17 @@ function tanaCandidates_() {
   var json = JSON.stringify(out);
   if (json.length < 95000) cache.put('tana_cand', json, 600);
   return out;
+}
+
+// 会社別シートの公差を候補用に整える。昔の記録には「0」「1」「2」のような数字1つだけの値があり、
+// そのまま整えると「-1-0」などになってしまうので、上下2つの値がそろっているものだけ使う。「0-0」も公差なし扱い
+function tanaTolFromHistory_(v) {
+  var s = String(v == null ? '' : v)
+    .replace(/[０-９]/g, function (c) { return String.fromCharCode(c.charCodeAt(0) - 0xFEE0); })
+    .replace(/[．]/g, '.').replace(/[＋]/g, '+').replace(/[－ー―−‐‑‒–—]/g, '-').replace(/\s+/g, '');
+  if (!/[\d.][+\-]/.test(s)) return ''; // 数字1つだけ（区切りの＋－が無い）
+  var t = fmtTolerance_(s);
+  return t === '0-0' ? '' : t;
 }
 
 function tanaClaimCacheKey_(key) {
