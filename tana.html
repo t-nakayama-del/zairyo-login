@@ -147,6 +147,19 @@ td input { height: 44px; font-size: 16px; }
 .card p { margin: 0; color: var(--muted); font-size: 14.5px; }
 .gate { flex: 1; padding: 20px 14px; display: flex; flex-direction: column; gap: 14px; max-width: 560px; width: 100%; margin: 0 auto; }
 #gsi-btn { display: flex; justify-content: center; min-height: 44px; }
+/* 入口の画面（ログイン・ロック確認・開始／参加・確定後）：使っているタブレットの画面いっぱいに、大きな文字とボタンで出す
+   ・画面の真ん中に置き、文字・入力欄・ボタンの大きさは画面の幅に合わせて大きくする（スマホでは今までどおり） */
+.gate { justify-content: center; max-width: none; padding: max(20px, 4vh) max(14px, 4vw); }
+.gate .card { width: 100%; max-width: 760px; margin: 0 auto; padding: clamp(16px, 4.5vw, 44px); gap: clamp(10px, 2vh, 22px); border-radius: clamp(14px, 2vw, 24px); }
+.gate .card h2 { font-size: clamp(20px, 4.6vw, 42px); }
+.gate .card p { font-size: clamp(14.5px, 2.6vw, 23px); }
+.gate .lbl { font-size: clamp(12.5px, 2.2vw, 19px); }
+.gate input { height: clamp(50px, 7.5vw, 72px); font-size: clamp(18px, 3.2vw, 28px); }
+.gate .big { font-size: clamp(17px, 3.2vw, 28px); min-height: clamp(54px, 8.5vw, 80px); }
+.gate .msg { font-size: clamp(14px, 2.3vw, 20px); }
+.gate .card > a { font-size: clamp(14px, 2.3vw, 19px) !important; padding: 6px 0; }
+@media (min-width: 600px) { #gsi-btn { transform: scale(1.4); transform-origin: center; margin: 14px 0; } }
+@media (min-width: 900px) { #gsi-btn { transform: scale(1.6); margin: 20px 0; } }
 .toast { position: fixed; left: 50%; bottom: calc(96px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); background: var(--fg); color: #fff; padding: 10px 16px; border-radius: 10px; font-weight: 700; font-size: 14px; z-index: 80; max-width: 92vw; text-align: center; white-space: pre-line; }
 .toast.err { background: var(--bad); }
 .ov { position: fixed; inset: 0; background: rgba(15,20,30,.55); display: flex; align-items: center; justify-content: center; padding: 16px; z-index: 70; }
