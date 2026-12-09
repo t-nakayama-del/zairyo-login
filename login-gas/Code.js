@@ -89,6 +89,7 @@ var API = {
   tanaSave: function (user, deviceId, deviceLabel, items) { return tanaSave_(user, deviceId, deviceLabel, items); },
   tanaSummary: function (user) { tanaRequireActive_(); return tanaSummary_(); },
   tanaConfirm: function (user) { return tanaConfirm_(user); },
+  tanaEnsureFiles: function (user) { var r = tanaEnsureFiles_(); r.status = tanaStatus_(user); r.status.user = { name: user.name }; return r; },
 
   // 疎通テスト用（雛形のデモボタンから呼ばれる）
   ping: function (user) {
@@ -864,6 +865,55 @@ function tanaInputOf_(session, create) {
   var book = tanaBook_(s);
   var name = (s && s.inputName) || TANA.INPUT_SHEET;
   return create ? tanaInputSheet_(book, name) : book.getSheetByName(name);
+}
+
+/**
+ * 棚卸しアプリにログインしたときに呼ぶ：棚卸し中なら、保管ファイルとその中のシートがあるかを確かめ、無ければ作り直す。
+ *  ・保管ファイル：記録しているIDで開けない（削除・ゴミ箱）ときは、保管フォルダで同じ日付の名前（棚卸し_yyyyMMdd）を探し、
+ *                  それも無ければ同じ名前で新しく作る
+ *  ・在庫マスタ_yyyyMMdd：無ければ今の在庫マスタからコピーする（棚卸し中はロックで在庫マスタは動かないので、開始時と同じ中身）
+ *  ・棚卸し入力_yyyyMMdd：無ければ空で作り、rebuiltAt を更新する（各タブレットが手元の入力を全部送り直す合図）
+ * 戻り値：{ fixed: ['file' | 'found' | 'copy' | 'input', ...] }（何もしなければ空）
+ */
+function tanaEnsureFiles_() {
+  var s0 = tanaSession_();
+  if (!s0 || !s0.active || !s0.archiveName) return { fixed: [] }; // 棚卸し中でない／保管ファイルを使う前に始めた棚卸し
+  return withLock_(function () {
+    var s = tanaSession_();
+    if (!s || !s.active) return { fixed: [] };
+    var fixed = [], book = null, blank = null;
+    try { if (!DriveApp.getFileById(s.archiveId).isTrashed()) book = SpreadsheetApp.openById(s.archiveId); } catch (e) {}
+    if (!book) {
+      var folder = tanaFolder_();
+      var it = folder.getFilesByName(s.archiveName); // 日付の名前で探す
+      while (!book && it.hasNext()) {
+        var f = it.next();
+        if (!f.isTrashed()) { book = SpreadsheetApp.openById(f.getId()); fixed.push('found'); }
+      }
+      if (!book) {
+        book = SpreadsheetApp.create(s.archiveName);
+        DriveApp.getFileById(book.getId()).moveTo(folder);
+        blank = book.getSheets()[0];
+        fixed.push('file');
+      }
+      s.archiveId = book.getId(); s.archiveUrl = book.getUrl();
+    }
+    if (!book.getSheetByName(s.copyName)) {
+      var stock = SpreadsheetApp.openById(ZAIRYO_SPREADSHEET_ID).getSheetByName('在庫マスタ');
+      if (!stock) throw appError_('ERROR', '在庫マスタシートが見つかりません。');
+      stock.copyTo(book).setName(s.copyName);
+      fixed.push('copy');
+    }
+    var inputName = s.inputName || TANA.INPUT_SHEET;
+    if (!book.getSheetByName(inputName)) {
+      tanaInputSheet_(book, inputName);
+      s.rebuiltAt = tanaNow_() + ' ' + Utilities.getUuid().slice(0, 8); // タブレットに送り直してもらう合図
+      fixed.push('input');
+    }
+    if (blank) book.deleteSheet(blank);
+    if (fixed.length) PropertiesService.getScriptProperties().setProperty(TANA.SESSION_PROP, JSON.stringify(s));
+    return { fixed: fixed };
+  });
 }
 
 // 保管フォルダ（スクリプトプロパティ TANA_FOLDER のURL／ID。無ければ TANA.FOLDER_ID）

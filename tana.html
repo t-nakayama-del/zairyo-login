@@ -465,7 +465,17 @@ function boot() {
   callGas('tanaStatus', []).then(function (st) {
     Status = st; Auth.user = st.user; saveSession();
     setWho();
-    route();
+    if (!st.session) { route(); return; }
+    // 棚卸し中：保管ファイル（在庫マスタのコピー・入力シート）があるか確かめ、無ければ作り直してもらう
+    return callGas('tanaEnsureFiles', []).then(function (r) {
+      Status = r.status;
+      var f = r.fixed || [];
+      if (f.indexOf('file') >= 0) toast('保管ファイルが見つからなかったため、作り直しました（入力は各タブレットから送り直します）', true);
+      else if (f.indexOf('input') >= 0) toast('入力シートが見つからなかったため、作り直しました（入力は各タブレットから送り直します）', true);
+      else if (f.indexOf('copy') >= 0) toast('在庫マスタのコピーが見つからなかったため、作り直しました', true);
+    }).catch(function (err) {
+      toast('保管ファイルを確認できませんでした：' + err.message, true);
+    }).then(route);
   }).catch(function (err) {
     showGate('gLogin');
     $('loginErr').textContent = err.message;
@@ -535,6 +545,7 @@ function enterWork() {
     onSpecBase(); onOffBase();
   }).catch(function (err) { toast('材質の候補を読み込めませんでした：' + err.message, true); });
   renderLines(); renderOffRows(); onSpecBase(); renderLists(); renderSync();
+  resendIfRebuilt();
   if (S.pending.length) scheduleFlush(1500);
 }
 function showDone(info) {
@@ -549,6 +560,7 @@ setInterval(function () {
   callGas('tanaStatus', []).then(function (st) {
     st.user = Status.user; Status = st; setPill();
     $('lockWarn').hidden = !!st.systemLocked;
+    if (st.session) resendIfRebuilt();
     if (!st.session) {
       if (st.last && st.last.confirmedAt) { try { sessionStorage.setItem('zairyo_tana_done', st.last.confirmedAt); } catch (e) {} showDone(st.last); }
       else route();
@@ -601,6 +613,15 @@ function flush() {
     sending = false; renderSync(); renderLists();
     if (S.pending.length) scheduleFlush(lastSyncErr ? 20000 : (Object.keys(rejectedIds).length ? 30000 : 3000));
   });
+}
+// 入力シートが作り直されたら（ほかのタブレットで気づいた場合も）、この台の入力を全部もう一度送る
+function resendIfRebuilt() {
+  var r = Status && Status.session && Status.session.rebuiltAt;
+  if (!r || S.rebuiltSeen === r) return;
+  S.rebuiltSeen = r;
+  S.entries.concat(S.offEntries).forEach(function (e) { e.sent = false; if (S.pending.indexOf(e.id) < 0) S.pending.push(e.id); });
+  persist(); renderSync(); renderLists();
+  if (S.pending.length) scheduleFlush(500);
 }
 function markSent(id, v) {
   S.entries.concat(S.offEntries).forEach(function (e) { if (e.id === id) e.sent = v; });
