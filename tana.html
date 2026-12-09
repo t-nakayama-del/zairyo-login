@@ -262,7 +262,7 @@ var CONFIG = {
 var SESSION_KEY = 'zairyo_login_session';   // index.html と同じ（同じタブなら、ログインを引き継ぐ）
 var STATE_KEY = 'zairyo_tana_state_v1';     // この端末に保存する入力（送信前の分も含む）
 var DEVICE_KEY = 'zairyo_tana_device';
-var JOB_RE = /^\d{2}\.\d{2}-\d+$/;           // 手配番号「〇〇.〇〇-◯」
+var JOB_RE = /^\d{1,2}\.\d{1,2}-\d+$/;       // 手配番号「月.日-枚目」（受入操作と同じ。例 4.21-1）
 
 var $ = function (id) { return document.getElementById(id); };
 var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
@@ -728,7 +728,7 @@ function onSpecBase() {
 function renderLines() {
   $('lines').innerHTML = lines.map(function (l, i) {
     return '<div class="ln"><div class="k">' + (i === 0 ? '手配番号なし<small>フリー在庫</small>'
-      : '<input data-job="' + i + '" value="' + esc(l.job) + '" placeholder="12.34-1" inputmode="decimal" aria-label="手配番号"' + (l.job && !JOB_RE.test(l.job) ? ' class="ng"' : '') + '><small>札の番号（〇〇.〇〇-◯）</small>') + '</div>'
+      : '<input data-job="' + i + '" value="' + esc(l.job) + '" placeholder="例: 3.3-10" inputmode="decimal" aria-label="手配番号"' + (l.job && !JOB_RE.test(l.job) ? ' class="ng"' : '') + '><small>札の番号（月.日-枚目）</small>') + '</div>'
       + '<div class="step"><button type="button" data-minus="' + i + '" aria-label="1本へらす">−</button><input data-count="' + i + '" value="' + esc(l.count) + '" inputmode="numeric" aria-label="本数"><button type="button" data-plus="' + i + '" aria-label="1本ふやす">＋</button></div>'
       + (i === 0 ? '<span></span>' : '<button type="button" class="del" data-del="' + i + '" aria-label="この行を消す">✕</button>') + '</div>';
   }).join('');
@@ -769,7 +769,7 @@ function validate() {
   if (!mat) err = '材質を入れてください';
   else if (mode === 'std' && !HIST[mat]) err = '会社別シートの受入履歴にない材質です。「新規」タブで登録してください';
   else if (mode === 'std' && !dia) err = 'φを入れてください（板などは「径なし」を選ぶ）';
-  else if (lines.some(function (l, i) { return i > 0 && (!l.job || !JOB_RE.test(l.job)); })) err = '手配番号は「12.34-1」の形で入れてください';
+  else if (lines.some(function (l, i) { return i > 0 && (!l.job || !JOB_RE.test(l.job)); })) err = '手配番号は「月.日-枚目」の形式で入れてください（例: 4.21-1）';
   else if (total() <= 0) err = '本数を入れてください';
   wantClaim(specKey());
   var cm = claimMsg(), block = false;
