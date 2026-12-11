@@ -70,11 +70,11 @@
   <div class="controls nj-controls">
     <div>
       <label>材質:</label>
-      <div class="og-combo"><input type="text" id="nj-mat" placeholder="文字で絞り込み（例: 304）" autocomplete="off"><div class="og-opts" id="nj-mat-opts"></div></div>
+      <div class="og-combo"><input type="text" id="nj-mat" placeholder="文字で絞り込み／クリックで一覧" autocomplete="off"><div class="og-opts" id="nj-mat-opts"></div></div>
     </div>
     <div>
       <label>径:</label>
-      <select id="nj-dia" disabled onchange="loadNoJobStock()"><option value="">材質を先に選択</option></select>
+      <select id="nj-dia" disabled onchange="loadNoJobStock()"><option value="">材質を先に入力</option></select>
     </div>
     <div>
       <label>担当者 <span style="color:#e8766d;">*</span>:</label>
@@ -85,7 +85,7 @@
     </div>
   </div>
   <div class="og-note og-note-or">手配番号なし：フリー在庫だけが出ます。材質・径を変えても、チェックした材料は「選択中」に残るので、違う材質もまとめて出庫できます。</div>
-  <div id="nj-list" class="table-container"><p class="no-data">材質と径を選ぶと、フリー在庫が出ます。</p></div>
+  <div id="nj-list" class="table-container"><p class="no-data">材質を選ぶと、フリー在庫が出ます。</p></div>
   <div class="og-cart-box">
     <div class="og-cart-head">選択中 <span id="nj-cnt">0</span> 件</div>
     <div class="og-cart" id="nj-cart"></div>

@@ -7,10 +7,16 @@
 .og-req{color:#e8766d}
 .og-reload{padding:8px 16px;border:1px solid rgba(201,169,110,0.6);background:rgba(0,0,0,0.3);color:#d9b76a;border-radius:6px;cursor:pointer;font-weight:bold}
 .og-combo{position:relative;width:240px}
+.nj-controls{flex-wrap:wrap;row-gap:14px}
+.nj-controls > div{display:flex;align-items:center}
+.nj-controls .og-combo{display:inline-block}
+.nj-controls .og-combo input{height:45px;padding:0 12px}
+.nj-controls select{height:45px}
 .og-combo input{width:100%;box-sizing:border-box}
-.og-opts{position:absolute;left:0;right:0;top:100%;z-index:30;max-height:240px;overflow:auto;background:#1b2030;border:1px solid rgba(201,169,110,0.5);border-radius:6px;margin-top:2px;display:none;text-align:left}
+.og-opts{position:absolute;left:0;right:0;top:100%;z-index:30;max-height:220px;overflow-y:auto;background:#1c2030;border:1px solid rgba(201,169,110,0.4);border-radius:6px;margin-top:2px;box-sizing:border-box;box-shadow:0 4px 10px rgba(0,0,0,0.4);display:none;text-align:left}
 .og-opts div{padding:8px 12px;cursor:pointer;color:#e8e4d8}
-.og-opts div:hover,.og-opts div.hi{background:rgba(201,169,110,0.2)}
+.og-opts div:hover{background:rgba(201,169,110,0.15)}
+.og-opts div.hi{background:rgba(201,169,110,0.25)}
 .og-opts .og-add{color:#7ec8e3;border-top:1px solid rgba(201,169,110,0.25)}
 .og-opts .og-none{color:#8a92a8;cursor:default}
 .og-note{font-size:12.5px;padding:9px 12px;border-radius:6px;margin:10px 0}
@@ -96,6 +102,7 @@ function ogMakeCombo(o) {
       if (nv && !list.some(m => m.toUpperCase() === nv)) hit.push({ v: nv, nw: true });
     }
     hi = -1;
+    if (!hit.length && !o.allowNew) { box.style.display = 'none'; return; }
     box.innerHTML = hit.length
       ? hit.map(h => h.nw ? `<div class="og-add" data-new="${ogEsc(h.v)}">＋ ${ogEsc(h.v)}（この名前で入力）</div>` : `<div data-v="${ogEsc(h.v)}">${ogEsc(h.v)}</div>`).join('')
       : '<div class="og-none">該当なし</div>';
@@ -103,6 +110,7 @@ function ogMakeCombo(o) {
   };
   const pick = h => { inp.value = h.v; box.style.display = 'none'; o.onPick(h.v, !!h.nw); };
   inp.addEventListener('focus', draw);
+  inp.addEventListener('click', () => { if (box.style.display === 'none') draw(); });
   inp.addEventListener('input', e => {
     if (!e.isComposing && o.allowNew) {
       const c = inp.selectionStart, before = inp.value;
@@ -122,7 +130,7 @@ function ogMakeCombo(o) {
       [...box.children].forEach((c, i) => c.classList.toggle('hi', i === hi));
       box.children[hi] && box.children[hi].scrollIntoView({ block: 'nearest' });
     } else if (e.key === 'Enter' && hi > -1) {
-      e.preventDefault(); pick(hit[hi]);
+      e.preventDefault(); e.stopPropagation(); pick(hit[hi]);
     } else if (e.key === 'Escape') {
       box.style.display = 'none';
     }
@@ -139,7 +147,7 @@ function ogMakeCombo(o) {
 // =========================================================
 // ① 出庫操作：手配番号なし
 // =========================================================
-let NJ = { materials: [], diameters: {}, mat: null, list: [], sel: new Map() }; // sel: id → { item, count }
+let NJ = { materials: [], diameters: {}, mat: null, mats: [], loaded: false, list: [], sel: new Map() }; // sel: id → { item, count }
 
 function onOutModeChange() {
   const mode = document.querySelector('input[name="out-mode"]:checked')?.value || 'job';
@@ -161,7 +169,7 @@ function resetOutModeToJob() {
 function loadNoJobInit(force) {
   ogMakeCombo({
     input: document.getElementById('nj-mat'), box: document.getElementById('nj-mat-opts'),
-    list: () => NJ.materials, onPick: v => setNoJobMaterial(v), allowNew: false
+    list: () => NJ.materials, onPick: () => njQueueSearch_(0), allowNew: false
   });
   const nameSel = document.getElementById('nj-name');
   const keepName = nameSel ? nameSel.value : '';
@@ -170,41 +178,78 @@ function loadNoJobInit(force) {
     nameSel.innerHTML = '<option value="">選択してください</option>' +
       (data.names || []).map(n => `<option value="${ogEsc(n)}"${n === keepName ? ' selected' : ''}>${ogEsc(n)}</option>`).join('');
     drawNoJobCart();
-  })[force ? 'refreshCheckoutInitialData' : 'getInitialData']();
+  }).withFailureHandler(err => alert('担当者の読み込みに失敗しました: ' + err))[force ? 'refreshCheckoutInitialData' : 'getInitialData']();
+  NJ.loaded = false;
   google.script.run.withSuccessHandler(res => {
-    NJ.materials = res.materials || [];
-    NJ.diameters = res.diameters || {};
-    if (NJ.mat && !NJ.materials.includes(NJ.mat)) { document.getElementById('nj-mat').value = ''; setNoJobMaterial(null); }
-    else if (NJ.mat) loadNoJobStock();
-  }).withFailureHandler(err => alert('フリー在庫の読み込みに失敗しました: ' + err)).getFreeStockMaterials();
+    NJ.materials = (res && res.materials) || [];
+    NJ.diameters = (res && res.diameters) || {};
+    NJ.loaded = true;
+    NJ.mat = null;  // 材質リストが変わったので、今の入力で引き直す
+    njQueueSearch_(0);
+  }).withFailureHandler(err => {
+    document.getElementById('nj-list').innerHTML = `<p class='error'>フリー在庫の読み込みに失敗しました: ${ogEsc(err && err.message || err)}</p>`;
+  }).getFreeStockMaterials();
   drawNoJobCart();
 }
 
+/** 材質欄：候補から選ぶか、候補と同じ材質名を打ち切ったら一覧を出す（受入操作の材質欄と同じ） */
+let njTimer_ = null;
+function njQueueSearch_(ms) {
+  clearTimeout(njTimer_);
+  njTimer_ = setTimeout(() => setNoJobMaterial(document.getElementById('nj-mat').value), ms);
+}
+function njKey_(v) { return ogNormMat(v).trim().toUpperCase(); }
+/** 入力文字と同じ材質（大文字小文字・全角半角は区別しない） */
+function njMatchMaterials_(q) {
+  const k = njKey_(q);
+  return k ? NJ.materials.filter(m => njKey_(m) === k) : [];
+}
+
 function setNoJobMaterial(v) {
-  if (v === NJ.mat) return;
-  NJ.mat = v;
+  const key = njKey_(v);
+  if (key === NJ.mat) return;
+  NJ.mat = key || null;
   const d = document.getElementById('nj-dia');
-  if (!v) {
+  const list = document.getElementById('nj-list');
+  if (!key) {
+    NJ.mats = [];
     d.disabled = true;
-    d.innerHTML = '<option value="">材質を先に選択</option>';
-    document.getElementById('nj-list').innerHTML = "<p class='no-data'>材質と径を選ぶと、フリー在庫が出ます。</p>";
+    d.innerHTML = '<option value="">材質を先に入力</option>';
+    list.innerHTML = "<p class='no-data'>材質を選ぶと、フリー在庫が出ます。</p>";
     return;
   }
+  if (!NJ.loaded) { list.innerHTML = '材質リストを読み込み中...'; NJ.mat = null; return; }
+  NJ.mats = njMatchMaterials_(key);
+  if (!NJ.mats.length) {
+    d.disabled = true;
+    d.innerHTML = '<option value="">－</option>';
+    list.innerHTML = NJ.materials.some(m => njKey_(m).includes(key))
+      ? "<p class='no-data'>候補リストから材質を選んでください。</p>"
+      : `<p class='no-data'>「${ogEsc(v)}」に当たるフリー在庫の材質がありません。</p>`;
+    return;
+  }
+  const keepDia = d.value;
+  const dias = [...new Set(NJ.mats.flatMap(m => NJ.diameters[m] || []))]
+    .sort((a, b) => (Number(a) - Number(b)) || String(a).localeCompare(String(b)));
   d.disabled = false;
-  d.innerHTML = '<option value="">すべての径</option>' + (NJ.diameters[v] || []).map(x => `<option value="${ogEsc(x)}">φ${ogEsc(x)}</option>`).join('');
+  d.innerHTML = '<option value="">すべての径</option>' +
+    dias.map(x => `<option value="${ogEsc(x)}"${x === keepDia ? ' selected' : ''}>φ${ogEsc(x)}</option>`).join('');
   loadNoJobStock();
 }
 
+let njReq_ = 0;
 function loadNoJobStock() {
-  if (!NJ.mat) return;
+  if (!NJ.mats || !NJ.mats.length) return;
   const div = document.getElementById('nj-list');
   div.innerHTML = '最新情報を取得中...';
   const dia = document.getElementById('nj-dia').value;
+  const req = ++njReq_;
   google.script.run.withSuccessHandler(list => {
+    if (req !== njReq_) return;  // 打ち直した後に古い結果が返ってきたら捨てる
     NJ.list = list || [];
     drawNoJobList();
-  }).withFailureHandler(err => { div.innerHTML = `<p class='error'>取得失敗: ${ogEsc(err)}</p>`; })
-    .getFreeStockBy(NJ.mat, dia);
+  }).withFailureHandler(err => { if (req === njReq_) div.innerHTML = `<p class='error'>取得失敗: ${ogEsc(err && err.message || err)}</p>`; })
+    .getFreeStockBy(NJ.mats, dia);
 }
 
 function drawNoJobList() {

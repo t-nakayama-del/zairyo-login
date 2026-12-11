@@ -247,21 +247,29 @@ function getFreeStockMaterials() {
   return { materials: materials, diameters: diameters };
 }
 
-/** 手配番号なし出庫：材質（＋径）でフリー在庫を一覧 */
+/** 手配番号なし出庫：材質（＋径）でフリー在庫を一覧
+ *  material は材質1つ（文字列）か、部分一致で当たった材質の配列。大文字小文字・全角半角は区別しない */
 function getFreeStockBy(material, diameter) {
-  const mat = normalizeSpecValue_(material);
+  const key = v => normalizeSpecValue_(v).toUpperCase();
+  const mats = (Array.isArray(material) ? material : [material]).map(key).filter(m => m);
+  if (!mats.length) return [];
   const dia = normalizeSpecValue_(String(diameter || "").replace("φ", ""));
   const data = getTargetSheet("在庫マスタ").getDataRange().getValues();
   data.shift();
   return data.filter(r => {
     if (!String(r[0] || "").trim() || String(r[9] || "").trim() !== "") return false;
     if (String(r[8]) !== "1" && (Number(r[6]) || 0) <= 0) return false;
-    if (normalizeSpecValue_(r[1]) !== mat) return false;
+    if (mats.indexOf(key(r[1])) < 0) return false;
     if (dia && normalizeSpecValue_(String(r[2]).replace("φ", "")) !== dia) return false;
     return true;
-  }).map(r => createObj(r))
-    .sort((a, b) => (Number(a.diameter) - Number(b.diameter)) || (String(a.type).localeCompare(String(b.type))) ||
-                    (Number(b.length) - Number(a.length)) || a.lot.localeCompare(b.lot));
+  }).map(r => {
+    const o = createObj(r);
+    // 画面へ返す値に日付型が混ざると google.script.run が null を返すので、文字列にそろえる
+    Object.keys(o).forEach(k => { if (o[k] instanceof Date) o[k] = String(o[k]); });
+    return o;
+  }).sort((a, b) => String(a.material).localeCompare(String(b.material)) ||
+                    (Number(a.diameter) - Number(b.diameter)) || (String(a.type).localeCompare(String(b.type))) ||
+                    (Number(b.length) - Number(a.length)) || String(a.lot).localeCompare(String(b.lot)));
 }
 
 // ---------------------------------------------------------
