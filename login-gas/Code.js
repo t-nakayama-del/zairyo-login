@@ -616,11 +616,11 @@ function consumeStockItem_(name, outId) {
   var hv = head.getValues()[0];
   if (String(hv[0]).trim() !== '使い切り日' || String(hv[1]).trim() !== '使い切り処理') head.setValues([['使い切り日', '使い切り処理']]);
   var destRow = dest.getLastRow() + 1;
-  [1, 2, 5, 6, 8, 10, 13].forEach(function (c) { dest.getRange(destRow, c).setNumberFormat('@'); });
+  [1, 2, 5, 6, 8, 10, 13, 16].forEach(function (c) { dest.getRange(destRow, c).setNumberFormat('@'); });
   dest.getRange(destRow, 1, 1, 17).setValues([[
     o[0], o[1], o[2], o[3], o[4], o[5], isOffcut ? '' : (Number(o[6]) || 0), o[7], o[8], o[9],
     '出庫中', o[11], o[12], o[13], o[14],
-    Utilities.formatDate(new Date(), 'Asia/Tokyo', 'yyyy/MM/dd HH:mm'), '材料管理アプリ'
+    Utilities.formatDate(new Date(), 'Asia/Tokyo', 'yyyy/MM/dd'), '材料管理アプリ'
   ]]);
   if (String(dest.getRange(destRow, 1).getValue()) !== id) throw appError_('ERROR', '使い切りシートへのコピーに失敗しました。');
 

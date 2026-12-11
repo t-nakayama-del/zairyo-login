@@ -65,7 +65,6 @@ function withWriteLock_(fn) {
 }
 
 function todayStr_()    { return Utilities.formatDate(new Date(), "JST", "yyyy/MM/dd"); }
-function nowStr_()      { return Utilities.formatDate(new Date(), "JST", "yyyy/MM/dd HH:mm"); }
 function cellDateStr_(v) {
   if (v instanceof Date) return Utilities.formatDate(v, "JST", "yyyy/MM/dd");
   return String(v || "").substring(0, 10).replace(/-/g, "/");
@@ -109,7 +108,7 @@ function appendLogRows_(rows) {
   if (!rows || rows.length === 0) return;
   const logSheet = getTargetSheet("持ち出しログ");
   if (!logSheet) throw new Error("持ち出しログシートが見つかりません。");
-  appendRowsAsText_(logSheet, rows, [1, 2, 5, 6, 8, 10]);
+  appendRowsAsText_(logSheet, rows, [1, 2, 5, 6, 8, 10, 12, 13]); // L出庫日時・M返却日時も yyyy/MM/dd の文字列
 }
 
 /** 使い切りシートに行を足す（A〜Q の17列）。見出しP/Qが無ければ入れる */
@@ -121,7 +120,7 @@ function appendConsumedRows_(rows) {
   if (String(hv[0]).trim() !== "使い切り日" || String(hv[1]).trim() !== "使い切り処理") {
     head.setValues([["使い切り日", "使い切り処理"]]);
   }
-  appendRowsAsText_(sh, rows, [1, 2, 5, 6, 8, 10, 13]);
+  appendRowsAsText_(sh, rows, [1, 2, 5, 6, 8, 10, 13, 16]); // P使い切り日も yyyy/MM/dd の文字列
 }
 
 /** 出庫中の行（配列）→ 使い切りシートの行。count＝使い切った本数 */
@@ -131,7 +130,7 @@ function outRowToConsumedRow_(outRow, count, how) {
     outRow[0], outRow[1], outRow[2], outRow[3], outRow[4], outRow[5],
     isOffcut ? "" : count, outRow[7], outRow[8], outRow[9],
     "出庫中", outRow[11], outRow[12], outRow[13], outRow[14],
-    nowStr_(), how
+    todayStr_(), how
   ];
 }
 
@@ -215,7 +214,7 @@ function execCheckOut(id, userName, outCount, jobNumber, batchId) {
       isOffcut ? "" : take, row[7], isOffcut ? "1" : "", outJob,
       category, userName, row[12], row[13], row[14],
       today, row[0], batchId || ""
-    ]], [1, 2, 5, 6, 8, 10, 13, 17, 18]);
+    ]], [1, 2, 5, 6, 8, 10, 13, 16, 17, 18]);
 
     appendLogRows_([[
       outId, row[1], String(row[2]).replace("φ", ""), row[3], row[4], row[5],
@@ -768,7 +767,7 @@ function execDirectCheckOut(params) {
     appendRowsAsText_(getSendSheet_(), [[
       sendId, row[1], row[2], sendLength, row[4], row[5], sendCount, row[7], sendOffcut, "",
       "送付済", userName, row[12], row[13], row[14], today, destination, row[0], "", "", ""
-    ]], [1, 2, 5, 6, 8, 10, 13, 17, 18, 21]);
+    ]], [1, 2, 5, 6, 8, 10, 13, 16, 17, 18, 21]);
 
     appendLogRows_([[sendId, row[1], String(row[2]).replace("φ", ""), sendLength, row[4], row[5], sendCount, row[7], sendOffcut,
                      "", "", today, "", "客先送付", ""]]);
@@ -900,7 +899,7 @@ function execDeleteWarehouseStock(ids, reason) {
       if (!idSet.has(String(data[i][0]))) continue;
       const r = data[i];
       rows.push([r[0], r[1], r[2], r[3], r[4], r[5], r[6], r[7], r[8], r[9], "在庫", r[11], r[12], r[13], r[14],
-                 nowStr_(), `材料整理タブ（${reason}）`]);
+                 todayStr_(), `材料整理タブ（${reason}）`]);
     }
     appendConsumedRows_(rows); // 先に全部コピー。失敗したら1件も消さない
     let count = 0;
@@ -1008,7 +1007,7 @@ function migrateToOutgoing_(dryRun) {
   withWriteLock_(() => {
     const outSheet = getOutSheet_();
     if (outSheet.getLastRow() > 1) throw new Error("出庫中シートに既にデータがあります。移し替えは一度だけ実行してください。");
-    appendRowsAsText_(outSheet, outRows, [1, 2, 5, 6, 8, 10, 13, 17, 18]);
+    appendRowsAsText_(outSheet, outRows, [1, 2, 5, 6, 8, 10, 13, 16, 17, 18]);
     deleteIdx.sort((a, b) => b - a).forEach(idx => stockSheet.deleteRow(idx + 1));
     if (logSheet.getLastRow() > 1) logSheet.getRange(2, 1, logSheet.getLastRow() - 1, logSheet.getLastColumn()).clearContent();
     appendLogRows_(newLogRows);
