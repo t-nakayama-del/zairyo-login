@@ -143,7 +143,15 @@ function renderStockTable(divId, list, isAllocated) {
 
     let countControlHtml = "";
 
-    if (isOffcut) {
+    if (isAllocated && item.wasSuspended && !isOffcut) {
+      // ★中断保管から再開する材料は全部出庫する（本数は変えられない）
+      countControlHtml = `
+        <div class="count-wrapper">
+          <span style="font-size:0.85em;color:#aed4ea;font-weight:bold;">中断保管分を全部</span>
+          <input type="hidden" id="input_${idSuffix}" value="${item.count}">
+          <span class="max-label">${item.count}本</span>
+        </div>`;
+    } else if (isOffcut) {
       countControlHtml = `
         <div class="count-wrapper">
           <span class="badge-offcut" style="background:#e91e63; color:white; padding:2px 8px; border-radius:10px; font-size:0.85em;">端材</span>
@@ -182,7 +190,7 @@ function renderStockTable(divId, list, isAllocated) {
 
     html += `<tr${rowStyle}>
       <td style="text-align:center;">
-        <input type="checkbox" class="stock-check" value="${item.id}" data-idx="${idSuffix}" onchange="toggleCheckoutButton()"${checkedAttr}>
+        <input type="checkbox" class="stock-check" value="${item.id}" data-idx="${idSuffix}" onchange="toggleCheckoutButton()"${checkedAttr}${isSuspended && isAllocated ? ' disabled title="中断保管から再開する材料は外せません"' : ''}>
       </td>
       <td>${item.material || ""}</td>
       <td>${dDisplay}</td>

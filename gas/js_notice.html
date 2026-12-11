@@ -12,6 +12,7 @@
 let _globalNoticeShortages = null;
 let _globalNoticeSuspended = null;
 let _globalNoticeAliases = null; // 記録なし返却で足された新しい通称名
+let _globalNoticeNoAlias = null; // 在庫マスタにあるのに材料通称名シートに無い材質
 
 function loadGlobalNotices() {
   const bar = document.getElementById('global-notice-bar');
@@ -20,6 +21,12 @@ function loadGlobalNotices() {
   _globalNoticeShortages = null;
   _globalNoticeSuspended = null;
   _globalNoticeAliases = null;
+  _globalNoticeNoAlias = null;
+
+  google.script.run
+    .withSuccessHandler(list => { _globalNoticeNoAlias = list || []; maybeRenderGlobalNotices_(); })
+    .withFailureHandler(() => { _globalNoticeNoAlias = []; maybeRenderGlobalNotices_(); })
+    .getMaterialsWithoutAlias();
 
   google.script.run
     .withSuccessHandler(list => { _globalNoticeAliases = list || []; maybeRenderGlobalNotices_(); })
@@ -38,8 +45,8 @@ function loadGlobalNotices() {
 }
 
 function maybeRenderGlobalNotices_() {
-  if (_globalNoticeShortages === null || _globalNoticeSuspended === null || _globalNoticeAliases === null) return; // 全部そろうまで待つ
-  renderGlobalNotices(_globalNoticeShortages, _globalNoticeSuspended, _globalNoticeAliases);
+  if (_globalNoticeShortages === null || _globalNoticeSuspended === null || _globalNoticeAliases === null || _globalNoticeNoAlias === null) return; // 全部そろうまで待つ
+  renderGlobalNotices(_globalNoticeShortages, _globalNoticeSuspended, _globalNoticeAliases, _globalNoticeNoAlias);
 }
 
 /**
@@ -47,15 +54,16 @@ function maybeRenderGlobalNotices_() {
  * どちらも0件なら欄自体を隠す。どちらか一方だけなら、そのセクションだけを表示する
  * （区切り線は両方揃っている時だけ出す）。
  */
-function renderGlobalNotices(shortages, suspended, aliases) {
+function renderGlobalNotices(shortages, suspended, aliases, noAlias) {
   const bar = document.getElementById('global-notice-bar');
   if (!bar) return;
 
   const hasShortages = shortages && shortages.length > 0;
   const hasSuspended = suspended && suspended.length > 0;
   const hasAliases   = aliases && aliases.length > 0;
+  const hasNoAlias   = noAlias && noAlias.length > 0;
 
-  if (!hasShortages && !hasSuspended && !hasAliases) {
+  if (!hasShortages && !hasSuspended && !hasAliases && !hasNoAlias) {
     bar.style.display = 'none';
     bar.innerHTML = '';
     return;
@@ -129,6 +137,15 @@ function renderGlobalNotices(shortages, suspended, aliases) {
 
     html += buildNoticeFoldSection_('#4a7fa3', 'rgba(20,40,54,0.35)', '#aed4ea',
       `⏸ 中断中（${suspended.length}件）`, lines);
+  }
+
+  // 在庫マスタにあるのに材料通称名シートに無い材質（通称名シートB列に登録すると消える）
+  if (hasNoAlias) {
+    if (html) html += `<div class="global-notice-divider"></div>`;
+    const lines = noAlias.map(n => `<div class="global-notice-line" style="color:#f5d49a;">・${ogEsc(n.name)}（在庫マスタ ${n.rows}行）</div>`).join('') +
+      `<div class="global-notice-line" style="color:#f5d49a; opacity:0.85;">材料通称名シートのB列に登録すると、この表示は消えます。</div>`;
+    html += buildNoticeFoldSection_('#e0a030', 'rgba(60,45,15,0.35)', '#f5d49a',
+      `⚠ 通称名がありません（${noAlias.length}件）`, lines);
   }
 
   bar.innerHTML = html;

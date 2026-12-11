@@ -52,7 +52,7 @@
 <div id="out-tables-area">
   <h4>【専用在庫】手配番号に紐づく材料（チェックを入れないと処理されません）</h4>
   <div id="allocated-list" class="table-container">手配番号を選んでください</div>
-  <div id="allocated-suspend-note" style="display:none; margin-top:8px; padding:10px 14px; background:rgba(20,40,54,0.4); border:1px solid rgba(126,200,227,0.45); border-left:4px solid #4a7fa3; border-radius:8px; font-size:0.85em; color:#aed4ea;">⏸ 太字のものは、前回、中断返却された材料です。</div>
+  <div id="allocated-suspend-note" style="display:none; margin-top:8px; padding:10px 14px; background:rgba(20,40,54,0.4); border:1px solid rgba(126,200,227,0.45); border-left:4px solid #4a7fa3; border-radius:8px; font-size:0.85em; color:#aed4ea;">⏸ 太字のものは、前回、中断返却された材料です。中断保管した分はチェックを外せず、全部出庫します。</div>
 
   <h4>【フリー在庫】材質・径・公差・厚さが同じ材料（チェックを入れないと処理されません）</h4>
   <div id="free-list" class="table-container">手配番号を選んでください</div>
@@ -85,6 +85,7 @@
     </div>
   </div>
   <div class="og-note og-note-or">手配番号なし：フリー在庫だけが出ます。材質・径を変えても、チェックした材料は「選択中」に残るので、違う材質もまとめて出庫できます。</div>
+  <div id="nj-alias-note" class="og-note" style="display:none; color:#f5d49a; border-left:4px solid #e0a030;"></div>
   <div id="nj-list" class="table-container"><p class="no-data">材質を選ぶと、フリー在庫が出ます。</p></div>
   <div class="og-cart-box">
     <div class="og-cart-head">選択中 <span id="nj-cnt">0</span> 件</div>

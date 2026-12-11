@@ -615,7 +615,13 @@ function consumeStockItem_(name, outId) {
   var head = dest.getRange(1, 16, 1, 2);
   var hv = head.getValues()[0];
   if (String(hv[0]).trim() !== '使い切り日' || String(hv[1]).trim() !== '使い切り処理') head.setValues([['使い切り日', '使い切り処理']]);
-  var destRow = dest.getLastRow() + 1;
+  // ★材料入出庫システム（別のGAS・ロックも別）も同じシートに書くため、appendRow で目印を書いて
+  //   行を確保してから中身を書く（同時に書いても同じ行に重ならないように）
+  var token = '__RESERVE__' + Utilities.getUuid();
+  dest.appendRow([token]);
+  var hit = dest.getRange(1, 1, dest.getLastRow(), 1).createTextFinder(token).matchEntireCell(true).findNext();
+  if (!hit) throw appError_('ERROR', '使い切りシートへの書き込み位置が見つかりませんでした。もう一度お試しください。');
+  var destRow = hit.getRow();
   [1, 2, 5, 6, 8, 10, 13, 16].forEach(function (c) { dest.getRange(destRow, c).setNumberFormat('@'); });
   dest.getRange(destRow, 1, 1, 17).setValues([[
     o[0], o[1], o[2], o[3], o[4], o[5], isOffcut ? '' : (Number(o[6]) || 0), o[7], o[8], o[9],

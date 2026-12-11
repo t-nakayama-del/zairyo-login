@@ -207,6 +207,7 @@ function loadNoJobInit(force) {
   google.script.run.withSuccessHandler(res => {
     NJ.materials = (res && res.materials) || [];
     NJ.diameters = (res && res.diameters) || {};
+    NJ.noAlias = (res && res.noAlias) || [];
     NJ.loaded = true;
     NJ.mat = null;  // 材質リストが変わったので、今の入力で引き直す
     njQueueSearch_(0);
@@ -258,6 +259,7 @@ function setNoJobMaterial(v) {
   const list = document.getElementById('nj-list');
   if (!key) {
     NJ.mats = []; NJ.dias = []; NJ.dia = '';
+    njShowAliasNote_();
     d.disabled = true; d.value = '';
     d.placeholder = '材質を先に選択';
     list.innerHTML = "<p class='no-data'>材質を選ぶと、フリー在庫が出ます。</p>";
@@ -265,6 +267,7 @@ function setNoJobMaterial(v) {
   }
   if (!NJ.loaded) { list.innerHTML = '材質リストを読み込み中...'; NJ.mat = null; return; }
   NJ.mats = njMatchMaterials_(key);
+  njShowAliasNote_();
   if (!NJ.mats.length) {
     NJ.dias = []; NJ.dia = '';
     d.disabled = true; d.value = '';
@@ -285,6 +288,15 @@ function setNoJobMaterial(v) {
   else if (prev && !NJ.dias.some(x => sameDiaJs_(x, prev))) d.value = '';
   NJ.dia = d.value.trim();
   loadNoJobStock();
+}
+
+/** 選んだ材質が材料通称名シートに無いときだけ、一覧の上に注意を出す */
+function njShowAliasNote_() {
+  const el = document.getElementById('nj-alias-note');
+  if (!el) return;
+  const miss = (NJ.mats || []).filter(m => (NJ.noAlias || []).includes(m));
+  el.style.display = miss.length ? '' : 'none';
+  el.textContent = miss.length ? `⚠ 「${miss.join('」「')}」は材料通称名シートに通称名がありません（出庫はできます）。` : '';
 }
 
 let njReq_ = 0;

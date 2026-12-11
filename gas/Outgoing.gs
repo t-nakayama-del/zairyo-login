@@ -70,15 +70,23 @@ function cellDateStr_(v) {
   return String(v || "").substring(0, 10).replace(/-/g, "/");
 }
 
-/** シートの最後に1行（または複数行）を書く。textCols の列は文字列のまま入れる */
+/**
+ * シートの最後に1行（または複数行）を書く。textCols の列は文字列のまま入れる。
+ * ★材料管理アプリ（タブレット・別のGAS）も同じシートに書くため、ロックが別々でも行がぶつからないように、
+ *   appendRow（1回で行を確保できる）で目印だけ書いて行を確保し、その行を探して中身を書く。
+ */
 function appendRowsAsText_(sheet, rows, textCols) {
   if (!rows || rows.length === 0) return;
-  const start = sheet.getLastRow() + 1;
   const width = rows[0].length;
-  (textCols || []).forEach(c => {
-    if (c <= width) sheet.getRange(start, c, rows.length, 1).setNumberFormat('@');
+  rows.forEach(r => {
+    const token = "__RESERVE__" + Utilities.getUuid();
+    sheet.appendRow([token]);
+    const hit = sheet.getRange(1, 1, sheet.getLastRow(), 1).createTextFinder(token).matchEntireCell(true).findNext();
+    if (!hit) throw new Error("シートへの書き込み位置が見つかりませんでした。もう一度お試しください。");
+    const row = hit.getRow();
+    (textCols || []).forEach(c => { if (c <= width) sheet.getRange(row, c).setNumberFormat('@'); });
+    sheet.getRange(row, 1, 1, width).setValues([r.map(v => (v === null || v === undefined) ? "" : v)]);
   });
-  sheet.getRange(start, 1, rows.length, width).setValues(rows.map(r => r.map(v => (v === null || v === undefined) ? "" : v)));
 }
 
 function readAll_(sheet) {
@@ -199,6 +207,10 @@ function execCheckOut(id, userName, outCount, jobNumber, batchId) {
       const current = Number(row[6]) || 0;
       take = Math.floor(Number(outCount) || 0);
       if (take < 1 || take > current) throw new Error(`出庫本数が不正です（在庫:${current}本、指定:${take}本）`);
+      // 中断保管から再開する材料は全部出庫する（一部だけ出すと残りの中断保管の扱いがあいまいになるため）
+      if (take < current && getSuspendedStockIdSet_().has(String(row[0]))) {
+        throw new Error(`中断保管した材料は全部（${current}本）出庫してください。`);
+      }
       if (take < current) sheet.getRange(i + 1, 7).setValue(current - take);
       else sheet.deleteRow(i + 1);
     } else {
@@ -227,42 +239,73 @@ function execCheckOut(id, userName, outCount, jobNumber, batchId) {
 
 /** 手配番号なし出庫：材質の候補（材料通称名シートB列・重複は1つ・在庫マスタのフリー在庫にあるものだけ）と、材質ごとの径 */
 function getFreeStockMaterials() {
-  // 候補：材料通称名シートB列（通称名）。同じ通称名が何行あっても1つにまとめる
+  // 候補：材料通称名シートB列（通称名）のうちフリー在庫があるもの＋在庫マスタのフリー在庫にあって通称名シートに無い材質
+  // 同じ名前（大文字小文字・全角半角の違いだけ）は1つにまとめる
+  const aliasKeys = aliasNameKeys_();
+  const aliasNames = {};
   const aliasSheet = getTargetSheet("材料通称名");
-  const seen = {};
-  const materials = [];
   if (aliasSheet && aliasSheet.getLastRow() >= 2) {
     aliasSheet.getRange(2, 2, aliasSheet.getLastRow() - 1, 1).getValues().forEach(r => {
       const m = String(r[0] || "").trim();
       const k = normalizeSpecValue_(m).toUpperCase();
-      if (!m || seen[k]) return;
-      seen[k] = true;
-      materials.push(m);
+      if (m && !aliasNames[k]) aliasNames[k] = m;
     });
   }
-  materials.sort((a, b) => a.localeCompare(b));
 
-  // 径：在庫マスタのフリー在庫（手配番号なし・在庫あり or 端材）から、通称名ごとに集める
+  // 径：在庫マスタのフリー在庫（手配番号なし・在庫あり or 端材）から、材質ごとに集める
   const data = getTargetSheet("在庫マスタ").getDataRange().getValues();
   data.shift();
-  const map = {};
+  const map = {}, stockNames = {};
   data.forEach(r => {
     if (!String(r[0] || "").trim() || String(r[9] || "").trim() !== "") return;
     if (String(r[8]) !== "1" && (Number(r[6]) || 0) <= 0) return;
     const m = String(r[1] || "").trim();
     if (!m) return;
     const k = normalizeSpecValue_(m).toUpperCase();
+    if (!stockNames[k]) stockNames[k] = m;
     const d = String(r[2] || "").replace("φ", "").trim();
     (map[k] = map[k] || {})[d] = true;
   });
-  // 在庫マスタ（フリー在庫）に無い通称名は候補に出さない
-  const inStock = materials.filter(m => map[normalizeSpecValue_(m).toUpperCase()]);
-  const diameters = {};
-  inStock.forEach(m => {
-    const k = normalizeSpecValue_(m).toUpperCase();
-    diameters[m] = Object.keys(map[k]).sort((a, b) => (Number(a) - Number(b)) || a.localeCompare(b));
+  const materials = [], noAlias = [], diameters = {};
+  Object.keys(map).forEach(k => {
+    const name = aliasNames[k] || stockNames[k];
+    materials.push(name);
+    if (!aliasKeys.has(k)) noAlias.push(name);
+    diameters[name] = Object.keys(map[k]).sort((a, b) => (Number(a) - Number(b)) || a.localeCompare(b));
   });
-  return { materials: inStock, diameters: diameters };
+  materials.sort((a, b) => a.localeCompare(b));
+  noAlias.sort((a, b) => a.localeCompare(b));
+  return { materials: materials, diameters: diameters, noAlias: noAlias };
+}
+
+/** 材料通称名シートB列（通称名）の比較用キー（大文字・全角半角をそろえたもの） */
+function aliasNameKeys_() {
+  const set = new Set();
+  const sh = getTargetSheet("材料通称名");
+  if (sh && sh.getLastRow() >= 2) {
+    sh.getRange(2, 2, sh.getLastRow() - 1, 1).getValues().forEach(r => {
+      const m = String(r[0] || "").trim();
+      if (m) set.add(normalizeSpecValue_(m).toUpperCase());
+    });
+  }
+  return set;
+}
+
+/** 上部のお知らせ用：在庫マスタにあるのに材料通称名シート（B列）に無い材質と、その行数 */
+function getMaterialsWithoutAlias() {
+  const keys = aliasNameKeys_();
+  const data = getTargetSheet("在庫マスタ").getDataRange().getValues();
+  data.shift();
+  const map = {};
+  data.forEach(r => {
+    if (!String(r[0] || "").trim()) return;
+    const m = String(r[1] || "").trim();
+    if (!m) return;
+    const k = normalizeSpecValue_(m).toUpperCase();
+    if (keys.has(k)) return;
+    (map[k] = map[k] || { name: m, rows: 0 }).rows++;
+  });
+  return Object.keys(map).map(k => map[k]).sort((a, b) => a.name.localeCompare(b.name));
 }
 
 /** 径の一致（手入力の「8」と「8.0」も同じとみなす） */
@@ -427,10 +470,11 @@ function returnOutgoing_(items, opt) {
       const suspendTargets = []; // [{ stockId, length }]
 
       // 定尺の返却：同じ規格・ロット・受入ID・手配番号（通常はフリー＝空）の行に足す。無ければ新しい行
+      //   ※中断保管は足さずにいつも新しい行にする（中断保管した分だけを、再出庫で全部出せるように）
       if (stdCount > 0) {
         const sData = stockSheet.getDataRange().getValues();
         let target = -1;
-        for (let i = 1; i < sData.length; i++) {
+        for (let i = 1; i < sData.length && !opt.suspend; i++) {
           const r = sData[i];
           if (!String(r[0] || "").trim()) continue;
           if (String(r[8]) === "1") continue;
