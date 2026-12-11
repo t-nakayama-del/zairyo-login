@@ -1654,7 +1654,7 @@ var LOG_STATUS = { out: '出庫中', used: '使い切り', ret: '返却', sus: '
 function logItemHtml(l) {
   var open = !!Zairyo.openLogs[l.key];
   var title = escapeHtml(l.material) + (l.diameter ? ' φ' + escapeHtml(l.diameter) : '');
-  var job = l.jobNum ? '手配 ' + escapeHtml(l.jobNum) : 'フリー出庫';
+  var job = l.jobNum ? '手配 ' + escapeHtml(l.jobNum) : '手配番号なし';
 
   // 一覧の行：「12/01 出庫 1000mm × 10本 → 出庫中」
   var qty = l.isOffcut

@@ -406,48 +406,28 @@ function getZairyoSheet_(name) {
   return sh;
 }
 
-// 本人が現在出庫中の材料
-//   ① 在庫マスタ：ステータス「済」かつ最終出庫者＝本人
-//   ② 持ち出しログ：本人の出庫で、まだ返却も使い切りもされていないもの（過去分すべて）
-//   の両方を合わせ、同じIDは1件にまとめる
+// 本人が現在出庫中の材料：「出庫中」シートで出庫者（L列）＝本人の行（2026-12 出庫中シート方式）
+//   出庫中：A 出庫ID / B 材質 / C 径 / D 長さ / E 公差 / F 厚さ / G 持ち出し本数 / H ロットNo / I 端材 / J 手配番号 /
+//           K 出庫区分 / L 出庫者 / M 受入ID / N 受入名称 / O ミルシート番号 / P 出庫日時 / Q 在庫ID / R バッチID
 function getOutItemsFor_(name) {
-  var master = getZairyoSheet_('在庫マスタ').getDataRange().getValues();
-  var history = buildCheckoutHistory_();
-  var items = [], seen = {};
-
-  // 出庫した本数は在庫マスタには残らない（出庫中の行は在庫数0）ので、持ち出しログの未返却の出庫から引く
-  var pendingById = {};
-  history.forEach(function (h) {
-    if (h.name === name && !h.returnDate) pendingById[h.id] = h;
-  });
-
-  master.slice(1).forEach(function (row) {
+  var data = getZairyoSheet_('出庫中').getDataRange().getValues();
+  var items = [];
+  data.slice(1).forEach(function (row) {
     var id = String(row[0] || '');
-    if (!id || String(row[10]) !== '済' || String(row[11] || '').trim() !== name) return;
-    seen[id] = true;
-    var p = pendingById[id];
+    if (!id || String(row[11] || '').trim() !== name) return;
+    var isOffcut = String(row[8]) === '1';
     items.push({
       id: id,
-      jobNum: String(row[9] || '').trim() || '（フリー出庫）',
+      jobNum: String(row[9] || '').trim() || '（手配番号なし）',
       spec: buildSpecLine_(row[1], row[2], row[4], row[3], row[5], row[7]),
       lot: String(row[7] || ''),
       material: String(row[1] || ''),
       diameter: String(row[2] || '').replace('φ', ''),
       length: String(row[3] === '' || row[3] == null ? '' : row[3]),
-      isOffcut: String(row[8]) === '1',
-      count: p ? p.count : 0 // 0＝不明（画面では本数を出さない）
+      isOffcut: isOffcut,
+      count: isOffcut ? 0 : (Number(row[6]) || 0)
     });
   });
-
-  history.forEach(function (h) {
-    if (h.name !== name || h.returnDate || seen[h.id]) return;
-    seen[h.id] = true;
-    items.push({
-      id: h.id, jobNum: h.jobNum, spec: h.spec, lot: h.lot,
-      material: h.material, diameter: h.diameter, length: h.length, isOffcut: h.isOffcut, count: h.count
-    });
-  });
-
   return items;
 }
 
@@ -534,7 +514,7 @@ function buildCheckoutHistory_() {
         isOffcut: String(row[8]) === '1',
         lot: String(row[7] || ''),
         spec: buildSpecLine_(row[1], row[2], row[4], row[3], row[5], row[7]),
-        jobNum: jobNum || '（フリー出庫）',
+        jobNum: jobNum || '（手配番号なし）',
         freeOut: !jobNum,
         outDate: outDate,
         returnDate: returnDate,
@@ -607,84 +587,51 @@ function fmtTolerance_(tolerance) {
   return (isZero(lAbs) ? '0' : lSign + lAbs) + (isZero(rAbs) ? '-0' : rSign + rAbs);
 }
 
-// 在庫マスタの行を削除する前に、その行（A〜O列）を「使い切り」シートへそのままコピーし、
-// P列に使い切り日、Q列に使い切り処理（どこで処理したか）を書く。誤操作で消したときの保険。
-// gas/Main.gs の archiveStockRowToConsumed_ と同じ処理。列構成を変えたら両方直すこと。
-function archiveStockRowToConsumed_(stockSheet, rowNumber, how) {
-  var COPY_COLS = 15; // A〜O（ID〜ミルシート番号）
-  var ss = stockSheet.getParent();
-  var dest = ss.getSheetByName('使い切り');
-  if (!dest) {
-    dest = ss.insertSheet('使い切り');
-    stockSheet.getRange(1, 1, 1, COPY_COLS).copyTo(dest.getRange(1, 1));
-  }
-  var head = dest.getRange(1, COPY_COLS + 1, 1, 2);
-  var hv = head.getValues()[0];
-  if (String(hv[0]).trim() !== '使い切り日' || String(hv[1]).trim() !== '使い切り処理') {
-    head.setValues([['使い切り日', '使い切り処理']]);
-  }
-
-  // 書き込む行を確保：appendRow は同時に呼ばれても別の行になるので、目印を書いてからその行を探す
-  var token = '__consume_' + Utilities.getUuid();
-  dest.appendRow([token]);
-  var found = dest.getRange(1, 1, dest.getLastRow(), 1)
-    .createTextFinder(token).matchEntireCell(true).findNext();
-  if (!found) throw appError_('ERROR', '使い切りシートへのコピーに失敗しました。');
-  var destRow = found.getRow();
-
-  try {
-    stockSheet.getRange(rowNumber, 1, 1, COPY_COLS).copyTo(dest.getRange(destRow, 1, 1, COPY_COLS));
-    dest.getRange(destRow, COPY_COLS + 1, 1, 2)
-      .setValues([[Utilities.formatDate(new Date(), 'Asia/Tokyo', 'yyyy/MM/dd HH:mm'), how]]);
-    if (String(dest.getRange(destRow, 1).getValue()) !== String(stockSheet.getRange(rowNumber, 1).getValue())) {
-      throw appError_('ERROR', '使い切りシートへのコピーに失敗しました。');
-    }
-  } catch (err) {
-    dest.getRange(destRow, 1, 1, COPY_COLS + 2).clearContent(); // 目印や書きかけを残さない
-    throw err;
-  }
-}
-
-// 使い切り：在庫マスタから行を削除し、中断保管の記録を消し、持ち出しログの返却日時に「使い切り」を記録する
-function consumeStockItem_(name, stockId) {
-  var id = String(stockId || '');
+// 使い切り：本人が出庫中の「出庫中」シートの行を「使い切り」シートへ移し（K=出庫中、Q=材料管理アプリ）、
+// 持ち出しログの出庫の行の返却日時に「使い切り」を記録して、出庫中シートから消す。
+// gas/Outgoing.gs の consumeOutgoing_ と同じ処理。列構成を変えたら両方直すこと。
+function consumeStockItem_(name, outId) {
+  var id = String(outId || '');
   if (!id) throw appError_('ERROR', '対象の材料が指定されていません。');
 
-  var sheet = getZairyoSheet_('在庫マスタ');
+  var outSheet = getZairyoSheet_('出庫中');
   var logSheet = getZairyoSheet_('持ち出しログ');
-
-  var data = sheet.getDataRange().getValues();
+  var data = outSheet.getDataRange().getValues();
   var rowIndex = -1;
   for (var i = 1; i < data.length; i++) {
     if (String(data[i][0]) === id) { rowIndex = i; break; }
   }
-  var row = rowIndex === -1 ? null : data[rowIndex];
-  var isMasterOut = row && String(row[10]) === '済' && String(row[11] || '').trim() === name;
-
-  if (!isMasterOut) {
-    // 在庫マスタで本人の出庫中になっていない場合は、持ち出しログで本人の未返却の出庫があるときだけ許可する
-    var pending = buildCheckoutHistory_().filter(function (h) {
-      return h.id === id && h.name === name && !h.returnDate;
-    });
-    if (pending.length === 0) {
-      throw appError_('FORBIDDEN', 'この材料はご本人が出庫中のものではないため、使い切り処理できません。');
-    }
-    if (row) {
-      // 在庫マスタに在庫として戻っている行は、削除すると実在庫が消えるため止める
-      throw appError_('ERROR', 'この材料は在庫マスタでは出庫中になっていません（持ち出しログと食い違いがあります）。管理者に確認してください。');
-    }
-    // 在庫マスタに行が無い（既に削除済み）：持ち出しログに「使い切り」を記録するだけにする
+  if (rowIndex === -1) {
+    throw appError_('ERROR', 'この材料は出庫中ではありません（既に返却・使い切りされた可能性があります）。「最新にする」を押してください。');
+  }
+  var o = data[rowIndex];
+  if (String(o[11] || '').trim() !== name) {
+    throw appError_('FORBIDDEN', 'この材料はご本人が出庫中のものではないため、使い切り処理できません。');
   }
 
-  if (row) {
-    // 材料システム側の操作とはロックが別なので、読み込んでから今までに行がずれていないか、削除の直前にIDを確かめる
-    if (String(sheet.getRange(rowIndex + 1, 1).getValue()) !== id) {
-      throw appError_('BUSY', '在庫マスタが他の操作で更新されたため中止しました。「最新にする」を押してから、もう一度お試しください。');
-    }
-    archiveStockRowToConsumed_(sheet, rowIndex + 1, '材料管理アプリ'); // 失敗したら例外になり、削除しない
-    sheet.deleteRow(rowIndex + 1);
+  // 使い切りシートへ（A〜Q）
+  var isOffcut = String(o[8]) === '1';
+  var dest = getZairyoSheet_('使い切り');
+  var head = dest.getRange(1, 16, 1, 2);
+  var hv = head.getValues()[0];
+  if (String(hv[0]).trim() !== '使い切り日' || String(hv[1]).trim() !== '使い切り処理') head.setValues([['使い切り日', '使い切り処理']]);
+  var destRow = dest.getLastRow() + 1;
+  [1, 2, 5, 6, 8, 10, 13].forEach(function (c) { dest.getRange(destRow, c).setNumberFormat('@'); });
+  dest.getRange(destRow, 1, 1, 17).setValues([[
+    o[0], o[1], o[2], o[3], o[4], o[5], isOffcut ? '' : (Number(o[6]) || 0), o[7], o[8], o[9],
+    '出庫中', o[11], o[12], o[13], o[14],
+    Utilities.formatDate(new Date(), 'Asia/Tokyo', 'yyyy/MM/dd HH:mm'), '材料管理アプリ'
+  ]]);
+  if (String(dest.getRange(destRow, 1).getValue()) !== id) throw appError_('ERROR', '使い切りシートへのコピーに失敗しました。');
+
+  // 材料システム側の操作とはロックが別なので、消す直前に行がずれていないか確かめる
+  var cur = outSheet.getRange(rowIndex + 1, 1).getValue();
+  if (String(cur) !== id) {
+    var again = outSheet.getDataRange().getValues();
+    rowIndex = -1;
+    for (var k = 1; k < again.length; k++) { if (String(again[k][0]) === id) { rowIndex = k; break; } }
   }
-  removeSuspendEntry_(id);
+  if (rowIndex !== -1) outSheet.deleteRow(rowIndex + 1);
 
   var logData = logSheet.getDataRange().getValues();
   for (var j = logData.length - 1; j >= 1; j--) {
@@ -693,7 +640,6 @@ function consumeStockItem_(name, stockId) {
       break;
     }
   }
-
   return { success: true };
 }
 
@@ -1189,6 +1135,29 @@ function tanaNewId_(used) {
   return id;
 }
 
+/** 案B：受入情報を探す目印（ロットNo・材質・径・長さ。表記ゆれをそろえる） */
+function tanaReceiptKey_(lot, mat, dia, len) {
+  var n = function (v) {
+    return String(v == null ? '' : v).replace(/[０-９]/g, function (c) { return String.fromCharCode(c.charCodeAt(0) - 0xFEE0); })
+      .replace(/φ/g, '').trim();
+  };
+  var numStr = function (v) { var t = n(v); return t !== '' && !isNaN(Number(t)) ? String(Number(t)) : t; };
+  return [n(lot), tanaNormMat_(mat), numStr(dia), numStr(len)].join('|');
+}
+
+/** 案B：開始時コピーの在庫マスタから「目印 → [受入ID, 受入名称, ミルシート番号]」を作る（受入IDのある行だけ） */
+function tanaReceiptMap_(copySheet) {
+  var map = {};
+  if (!copySheet || copySheet.getLastRow() < 2) return map;
+  copySheet.getRange(2, 1, copySheet.getLastRow() - 1, 15).getValues().forEach(function (r) {
+    var rid = String(r[12] || '').trim();
+    if (!rid || !String(r[7] || '').trim()) return;
+    var key = tanaReceiptKey_(r[7], r[1], r[2], r[3]);
+    if (!map[key]) map[key] = [rid, String(r[13] || ''), String(r[14] || '')];
+  });
+  return map;
+}
+
 /** 棚卸し確定：「棚卸し入力」の内容で在庫マスタを作り直す。ロックは外さない */
 function tanaConfirm_(user) {
   var st = tanaRequireActive_();
@@ -1213,10 +1182,17 @@ function tanaConfirm_(user) {
     var used = {};
     var num = function (v) { return v !== '' && /^\d+(\.\d+)?$/.test(v) ? Number(v) : v; };
     var dia = function (v) { return v === '0' ? '' : num(v); };
+    // 案B：開始時のコピー（在庫マスタ_日付）から、ロットNo・材質・径・長さが同じ行の受入ID・受入名称・ミルシート番号を引き継ぐ
+    var recv = tanaReceiptMap_(book.getSheetByName(copyName));
+    var rcv = function (x) {
+      return recv[tanaReceiptKey_(x.lot, x.mat, x.dia, x.len)] || ['', '', ''];
+    };
     var values = b.std.map(function (x) {
-      return [tanaNewId_(used), x.mat, dia(x.dia), num(x.len), x.tol, x.thk, x.count, x.lot, '', x.job, '未', '', '', '', ''];
+      var r = rcv(x);
+      return [tanaNewId_(used), x.mat, dia(x.dia), num(x.len), x.tol, x.thk, x.count, x.lot, '', x.job, '未', '', r[0], r[1], r[2]];
     }).concat(b.off.map(function (x) {
-      return [tanaNewId_(used), x.mat, dia(x.dia), num(x.len), x.tol, x.thk, '', x.lot, '1', '', '未', '', '', '', ''];
+      var r = rcv(x);
+      return [tanaNewId_(used), x.mat, dia(x.dia), num(x.len), x.tol, x.thk, '', x.lot, '1', '', '未', '', r[0], r[1], r[2]];
     }));
 
     var lastRow = stock.getLastRow();
@@ -1224,7 +1200,7 @@ function tanaConfirm_(user) {
     if (lastRow >= 2) stock.getRange(2, 1, lastRow - 1, lastCol).clearContent();
     var n = values.length;
     // 材質・公差・厚さ・ロットNo・手配番号は文字のまま（"2.0" が 2、"+0.03-0" が数式にならないように）
-    [2, 5, 6, 8, 10].forEach(function (c) { stock.getRange(2, c, n, 1).setNumberFormat('@'); });
+    [2, 5, 6, 8, 10, 13].forEach(function (c) { stock.getRange(2, c, n, 1).setNumberFormat('@'); });
     stock.getRange(2, 1, n, 15).setValues(values);
     if (lastRow > n + 1) stock.deleteRows(n + 2, lastRow - (n + 1)); // 前のデータの余った行を消す
 

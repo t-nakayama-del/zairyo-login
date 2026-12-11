@@ -1,149 +1,159 @@
+<style>
+.org-subtabs{display:flex;margin-bottom:12px;border-bottom:2px solid rgba(201,169,110,0.35)}
+.org-subtabs button{min-height:42px;padding:0 20px;font-weight:bold;background:none;border:0;color:#aeb6c8;cursor:pointer;border-bottom:3px solid transparent;margin-bottom:-2px;font-size:15px}
+.org-subtabs button.on{color:#f0d9a0;border-bottom-color:#c9a96e}
+.org-bar{display:flex;gap:14px;flex-wrap:wrap;align-items:center;background:rgba(255,255,255,0.05);padding:12px 16px;border-radius:8px;border:1px solid rgba(201,169,110,0.3);margin-bottom:10px}
+.org-bar label{font-weight:bold;color:#d9b76a}
+.org-legend{display:flex;gap:14px;flex-wrap:wrap;font-size:13px;color:#aeb6c8}
+.org-legend i{display:inline-block;width:14px;height:14px;border-radius:3px;vertical-align:-2px;margin-right:4px}
+.org-warn{color:#e8766d;font-weight:bold;font-size:12px}
+#org-out-list tr.org-old td{background:rgba(217,83,79,0.16)}
+#org-out-list tr.org-old td.org-days{color:#ff9d94;font-weight:bold}
+.org-cat{font-size:12px;font-weight:bold;border-radius:4px;padding:0 6px;color:#fff;white-space:nowrap}
+.org-c-al{background:#4a7fa3}.org-c-fr{background:#b5651d}.org-c-nj{background:#5d6478}
+.org-foot{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-top:12px}
+.org-desc{font-size:12.5px;color:#8a92a8}
+.org-btn{min-height:42px;padding:0 20px;font-weight:bold;border-radius:6px;cursor:pointer;border:0;color:#fff}
+.org-btn-or{background:#b5651d}.org-btn-rd{background:#a8433d}
+.org-btn:disabled{background:#3a3f4c;color:#8a92a8;cursor:not-allowed}
+</style>
 <script>
-// js_organize ─ 材料整理（使い切りや客先送付済の確認・削除）
+// js_organize ─ 材料整理（出庫中の材料を使い切り扱いにする／倉庫に無い在庫マスタの行を消す）
+// サーバー：Outgoing.gs（getOutgoingListForOrganize / execOrganizeConsume / getWarehouseStockList / execDeleteWarehouseStock）
 // ─────────────────────────────────────────────────────────────────
 
 let _organizeLatestLot = "";
+let _orgOut = [], _orgStk = [];
+const _orgSelOut = new Set(), _orgSelStk = new Set();
 
-/**
- * タブ表示時の読み込み：最新ロットNoと客先送付済の一覧を取得
- */
+function switchOrganizeTab(w) {
+  document.getElementById('org-view-out').style.display = w === 'out' ? '' : 'none';
+  document.getElementById('org-view-stk').style.display = w === 'stk' ? '' : 'none';
+  document.getElementById('org-tab-out').classList.toggle('on', w === 'out');
+  document.getElementById('org-tab-stk').classList.toggle('on', w === 'stk');
+}
+
+/** タブ表示時の読み込み：最新ロットNo・出庫中の材料・倉庫の材料 */
 function loadOrganizeList() {
-  const container = document.getElementById('organize-list');
-  if (!container) return;
-  container.innerHTML = '読み込み中...';
-
-  google.script.run
-    .withSuccessHandler(latestLot => {
-      _organizeLatestLot = latestLot || "";
-      google.script.run
-        .withSuccessHandler(renderOrganizeTable)
-        .withFailureHandler(err => { container.innerHTML = 'エラー: ' + err; })
-        .getExhaustedStockList();
-    })
-    .withFailureHandler(() => {
-      _organizeLatestLot = "";
-      google.script.run
-        .withSuccessHandler(renderOrganizeTable)
-        .withFailureHandler(err => { container.innerHTML = 'エラー: ' + err; })
-        .getExhaustedStockList();
-    })
-    .getLatestLotNo();
+  const outDiv = document.getElementById('org-out-list');
+  const stkDiv = document.getElementById('org-stk-list');
+  if (!outDiv) return;
+  outDiv.innerHTML = '読み込み中...';
+  stkDiv.innerHTML = '読み込み中...';
+  _orgSelOut.clear(); _orgSelStk.clear();
+  google.script.run.withSuccessHandler(l => { _organizeLatestLot = l || ""; renderOrganizeOut(); renderOrganizeStock(); }).getLatestLotNo();
+  google.script.run.withSuccessHandler(list => {
+    _orgOut = list || [];
+    const sel = document.getElementById('org-out-who');
+    const keep = sel.value;
+    const names = [...new Set(_orgOut.map(o => o.userName).filter(n => n))].sort();
+    sel.innerHTML = '<option value="">すべて</option>' + names.map(n => `<option value="${ogEsc(n)}"${n === keep ? ' selected' : ''}>${ogEsc(n)}</option>`).join('');
+    renderOrganizeOut();
+  }).withFailureHandler(err => { outDiv.innerHTML = 'エラー: ' + ogEsc(err); }).getOutgoingListForOrganize();
+  google.script.run.withSuccessHandler(list => {
+    _orgStk = list || [];
+    fillOrganizeStockFilters();
+    renderOrganizeStock();
+  }).withFailureHandler(err => { stkDiv.innerHTML = 'エラー: ' + ogEsc(err); }).getWarehouseStockList();
 }
 
-/**
- * 一覧描画
- */
-function renderOrganizeTable(data) {
-  const container = document.getElementById('organize-list');
-  if (!data || data.length === 0) {
-    container.innerHTML = '<p class="no-data">整理対象の材料はありません。</p>';
-    toggleOrganizeDeleteButton();
-    return;
-  }
+function orgWarn_(lot) { return lot && lot === _organizeLatestLot ? '<span class="org-warn">⚠ 最新ロット</span>' : ''; }
+function orgKind_(it) { return String(it.isOffcut) === '1' ? '端材' : '定尺'; }
 
-  let html = '<table><thead><tr>' +
-    '<th>選択</th><th>材質</th><th>径</th><th>長さ</th><th>公差</th><th>厚さ</th>' +
-    '<th>ロット</th><th>種別</th><th>手配番号</th><th>持出状況</th><th>出庫日</th><th>注意</th>' +
-    '</tr></thead><tbody>';
-
-  data.forEach(item => {
-    const isOffcut = String(item.isOffcut) === '1';
-    const isLatest = !!(item.lot && item.lot === _organizeLatestLot);
-    const warnHtml = isLatest
-      ? '<span class="organize-warn" style="color:#e8766d; font-weight:bold; font-size:12px;">⚠ 最新ロット</span>'
-      : '';
-
-    const tolRaw = item.tolerance || "";
-    const tol    = displayTolerance(tolRaw);
-
-    // ステータスに応じて色分け表示（手配経由で使い切ったのか、客先送付したのかを一目で判断できるように）
-    const status = item.status || "";
-    let statusColor = '#8a92a8';
-    if (status === '客先送付済') statusColor = '#e0893d';
-    else if (status === '済')     statusColor = '#7ec8e3';
-
-    html += `<tr${isLatest ? ' style="background:rgba(217,83,79,0.12);"' : ''}>
-      <td style="text-align:center;">
-        <input type="checkbox" class="organize-chk" value="${item.id}" data-latest="${isLatest}" onchange="toggleOrganizeDeleteButton()">
-      </td>
-      <td>${item.material || ""}</td>
-      <td>${item.diameter || ""}</td>
-      <td>${item.length || ""}</td>
-      <td>${tol}</td>
-      <td>${item.thickness || ""}</td>
-      <td>${item.lot || ""}</td>
-      <td>${isOffcut ? '端材' : '定尺'}</td>
-      <td>${item.jobNum || ""}</td>
-      <td style="color:${statusColor}; font-weight:bold;">${status}</td>
-      <td>${item.checkoutDate || ""}</td>
-      <td>${warnHtml}</td>
-    </tr>`;
-  });
-
-  html += '</tbody></table>';
-  container.innerHTML = html;
-  toggleOrganizeDeleteButton();
+function renderOrganizeOut() {
+  const div = document.getElementById('org-out-list');
+  if (!div) return;
+  const who = document.getElementById('org-out-who').value;
+  const rows = _orgOut.filter(o => !who || o.userName === who);
+  if (!rows.length) { div.innerHTML = '<p class="no-data">出庫中の材料はありません。</p>'; toggleOrganizeOutBtn(); return; }
+  div.innerHTML = '<table><thead><tr><th>選択</th><th>材質</th><th>径</th><th>長さ</th><th>公差</th><th>厚さ</th><th>ロット</th><th>種別</th><th>本数</th><th>手配番号</th><th>区分</th><th>出庫者</th><th>出庫日</th><th>経過日数</th><th>注意</th></tr></thead><tbody>' +
+    rows.map(o => {
+      const old = Number(o.days) >= 60;
+      const c = o.checkoutCategory;
+      const cat = `<span class="org-cat ${c === '専用在庫' ? 'org-c-al' : c === 'フリー' ? 'org-c-fr' : 'org-c-nj'}">${c === '専用在庫' ? '引当品' : ogEsc(c || '—')}</span>`;
+      return `<tr class="${old ? 'org-old' : ''}">
+        <td style="text-align:center;"><input type="checkbox" class="org-out-chk" value="${ogEsc(o.id)}" ${_orgSelOut.has(o.id) ? 'checked' : ''} onchange="onOrgOutCheck(this)"></td>
+        <td>${ogEsc(o.material)}</td><td>${ogEsc(o.diameter)}</td><td>${ogEsc(o.length)}</td><td>${ogEsc(displayTolerance(o.tolerance))}</td>
+        <td>${ogEsc(o.thickness)}</td><td>${ogEsc(o.lot)}</td><td>${orgKind_(o)}</td><td>${orgKind_(o) === '端材' ? '' : ogEsc(o.count) + '本'}</td>
+        <td>${ogEsc(o.jobNum)}</td><td>${cat}</td><td>${ogEsc(o.userName)}</td><td>${ogEsc(o.outDate)}</td>
+        <td class="org-days" style="text-align:right;">${o.days === '' ? '' : ogEsc(o.days) + '日'}</td><td>${orgWarn_(o.lot)}</td></tr>`;
+    }).join('') + '</tbody></table>';
+  toggleOrganizeOutBtn();
 }
 
-/**
- * 一覧内の全チェックボックスを一括選択⇔一括解除する
- * （1件でも未選択があれば全選択、全て選択済みなら全解除にする）
- */
-function toggleSelectAllOrganize() {
-  const checks = document.querySelectorAll('.organize-chk');
-  if (checks.length === 0) return;
-  const anyUnchecked = Array.from(checks).some(cb => !cb.checked);
-  checks.forEach(cb => { cb.checked = anyUnchecked; });
-  toggleOrganizeDeleteButton();
+function onOrgOutCheck(cb) { cb.checked ? _orgSelOut.add(cb.value) : _orgSelOut.delete(cb.value); toggleOrganizeOutBtn(); }
+function toggleOrganizeOutBtn() { const b = document.getElementById('org-out-go'); if (b) b.disabled = _orgSelOut.size === 0; }
+
+function execOrganizeConsumeSelected() {
+  const picked = _orgOut.filter(o => _orgSelOut.has(o.id));
+  if (!picked.length) return;
+  const lines = picked.map(o => `・${o.material} φ${o.diameter}×${o.length} ロット${o.lot || '---'} ${orgKind_(o) === '端材' ? '端材' : o.count + '本'} ${o.userName} ${o.days}日`);
+  if (!confirm(`使い切り扱いにしますか？\n${lines.join('\n')}\n\n使い切りシートに移し、持ち出しログに使い切りと記録して、出庫中シートから消します。`)) return;
+  const btn = document.getElementById('org-out-go');
+  btn.disabled = true; btn.textContent = '処理中...';
+  google.script.run.withSuccessHandler(res => {
+    alert(res.msg);
+    btn.textContent = '使い切り扱いにする';
+    loadOrganizeList();
+  }).withFailureHandler(err => {
+    alert('エラー: ' + err);
+    btn.textContent = '使い切り扱いにする';
+    toggleOrganizeOutBtn();
+  }).execOrganizeConsume([..._orgSelOut]);
 }
 
-/**
- * 削除ボタンの活性化判定
- */
-function toggleOrganizeDeleteButton() {
-  const checked = document.querySelectorAll('.organize-chk:checked');
-  const btn = document.getElementById('btn-organize-delete');
-  if (!btn) return;
-
-  if (checked.length > 0) {
-    btn.disabled = false;
-    btn.style.cssText = 'padding:8px 16px; background:#d9534f; color:white; border:none; border-radius:6px; cursor:pointer; font-weight:bold;';
-  } else {
-    btn.disabled = true;
-    btn.style.cssText = 'padding:8px 16px; background:rgba(255,255,255,0.08); color:#6a7180; border:1px solid rgba(255,255,255,0.1); border-radius:6px; cursor:not-allowed; font-weight:bold;';
-  }
+function fillOrganizeStockFilters() {
+  const ms = document.getElementById('org-stk-mat'), ds = document.getElementById('org-stk-dia');
+  const m = ms.value, d = ds.value;
+  const mats = [...new Set(_orgStk.map(s => s.material).filter(x => x))].sort();
+  ms.innerHTML = '<option value="">すべて</option>' + mats.map(x => `<option value="${ogEsc(x)}">${ogEsc(x)}</option>`).join('');
+  if (mats.includes(m)) ms.value = m;
+  const dias = [...new Set(_orgStk.filter(s => !ms.value || s.material === ms.value).map(s => String(s.diameter)))]
+    .sort((a, b) => (Number(a) - Number(b)) || a.localeCompare(b));
+  ds.innerHTML = '<option value="">すべて</option>' + dias.map(x => `<option value="${ogEsc(x)}">φ${ogEsc(x)}</option>`).join('');
+  if (dias.includes(d)) ds.value = d;
 }
 
-/**
- * 選択行の削除実行
- */
-function execOrganizeDelete() {
-  const checked = Array.from(document.querySelectorAll('.organize-chk:checked'));
-  if (checked.length === 0) return;
+function renderOrganizeStock() {
+  const div = document.getElementById('org-stk-list');
+  if (!div) return;
+  const m = document.getElementById('org-stk-mat').value, d = document.getElementById('org-stk-dia').value;
+  const rows = _orgStk.filter(s => (!m || s.material === m) && (!d || String(s.diameter) === d));
+  if (!rows.length) { div.innerHTML = '<p class="no-data">該当する在庫はありません。</p>'; toggleOrganizeStockBtn(); return; }
+  div.innerHTML = '<table><thead><tr><th>選択</th><th>材質</th><th>径</th><th>長さ</th><th>公差</th><th>厚さ</th><th>ロット</th><th>種別</th><th>在庫</th><th>手配番号</th><th>注意</th></tr></thead><tbody>' +
+    rows.map(s => `<tr>
+      <td style="text-align:center;"><input type="checkbox" class="org-stk-chk" value="${ogEsc(s.id)}" ${_orgSelStk.has(s.id) ? 'checked' : ''} onchange="onOrgStkCheck(this)"></td>
+      <td>${ogEsc(s.material)}</td><td>${ogEsc(s.diameter)}</td><td>${ogEsc(s.length)}</td><td>${ogEsc(displayTolerance(s.tolerance))}</td>
+      <td>${ogEsc(s.thickness)}</td><td>${ogEsc(s.lot)}</td><td>${orgKind_(s)}</td><td>${orgKind_(s) === '端材' ? '端材' : ogEsc(s.count) + '本'}</td>
+      <td>${ogEsc(s.jobNum)}</td><td>${orgWarn_(s.lot)}</td></tr>`).join('') + '</tbody></table>';
+  toggleOrganizeStockBtn();
+}
 
-  const hasLatestWarning = checked.some(cb => cb.dataset.latest === 'true');
+function onOrgStkCheck(cb) { cb.checked ? _orgSelStk.add(cb.value) : _orgSelStk.delete(cb.value); toggleOrganizeStockBtn(); }
+function toggleOrganizeStockBtn() {
+  const b = document.getElementById('org-stk-go');
+  if (b) b.disabled = !(_orgSelStk.size > 0 && document.getElementById('org-stk-why').value);
+}
 
-  let confirmMsg = `${checked.length}件を削除します。よろしいですか？`;
-  if (hasLatestWarning) {
-    confirmMsg = '⚠ 選択中に最新ロットの材料が含まれています。削除すると次回のロットNo採番に影響する可能性があります。\n\n' + confirmMsg;
-  }
-  if (!confirm(confirmMsg)) return;
-
-  const ids = checked.map(cb => cb.value);
-  const btn = document.getElementById('btn-organize-delete');
-  btn.disabled = true;
-  btn.textContent = '削除中...';
-
-  google.script.run
-    .withSuccessHandler(res => {
-      alert(res.msg);
-      loadOrganizeList();
-    })
-    .withFailureHandler(err => {
-      alert('エラー: ' + err);
-      btn.disabled = false;
-      btn.textContent = '選択した行を削除';
-    })
-    .execDeleteExhaustedStock(ids);
+function execOrganizeDeleteStock() {
+  const why = document.getElementById('org-stk-why').value;
+  const picked = _orgStk.filter(s => _orgSelStk.has(s.id));
+  if (!picked.length || !why) return;
+  const hasLatest = picked.some(s => s.lot && s.lot === _organizeLatestLot);
+  const lines = picked.map(s => `・${s.material} φ${s.diameter}×${s.length} ロット${s.lot || '---'} ${orgKind_(s) === '端材' ? '端材' : s.count + '本'}${s.jobNum ? ' 手配番号 ' + s.jobNum : ''}`);
+  let msg = `在庫から消しますか？（理由：${why}）\n${lines.join('\n')}\n\n使い切りシートに移します。`;
+  if (hasLatest) msg = '⚠ 最新ロットの材料が含まれています。\n\n' + msg;
+  if (!confirm(msg)) return;
+  const btn = document.getElementById('org-stk-go');
+  btn.disabled = true; btn.textContent = '処理中...';
+  google.script.run.withSuccessHandler(res => {
+    alert(res.msg);
+    btn.textContent = '選んだ行を在庫から消す';
+    loadOrganizeList();
+  }).withFailureHandler(err => {
+    alert('エラー: ' + err);
+    btn.textContent = '選んだ行を在庫から消す';
+    toggleOrganizeStockBtn();
+  }).execDeleteWarehouseStock([..._orgSelStk], why);
 }
 </script>

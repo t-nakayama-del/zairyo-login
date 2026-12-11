@@ -1,14 +1,42 @@
 <h3 class="page-title">材料整理</h3>
-<p style="color:#FFFFFF; font-size:13px; margin-top:0; margin-bottom:15px;">
-  出庫している材料・出庫し使い切った材料・客先送付によって在庫が尽きた材料（定尺・端材）の一覧です。不要な行があれば削除してください。(在庫マスタから削除されます)<br>
-  <b>⚠ が付いている行は現在の最新ロットNoです。</b><br>削除すると次回のロットNo採番に影響する可能性があるため、内容をよく確認してください。
-</p>
 
-<div class="controls" style="margin-bottom:15px; display:flex; gap:10px; align-items:center; background:rgba(255,255,255,0.05); padding:15px 20px; border-radius:8px; border:1px solid rgba(201,169,110,0.3);">
-  <button class="btn-outline" onclick="loadOrganizeList()" style="padding:8px 16px; border:1px solid rgba(201,169,110,0.6); background:rgba(0,0,0,0.3); color:#d9b76a; border-radius:6px; cursor:pointer; font-weight:bold;">再読み込み</button>
-  <button id="btn-organize-select-all" onclick="toggleSelectAllOrganize()" style="padding:8px 16px; border:1px solid #7ec8e3; background:rgba(0,0,0,0.3); color:#7ec8e3; border-radius:6px; cursor:pointer; font-weight:bold;">一括選択 / 解除</button>
-  <button id="btn-organize-delete" onclick="execOrganizeDelete()" disabled
-          style="padding:8px 16px; background:rgba(255,255,255,0.08); color:#6a7180; border:1px solid rgba(255,255,255,0.1); border-radius:6px; cursor:not-allowed; font-weight:bold;">選択した行を削除</button>
+<div class="org-subtabs">
+  <button type="button" id="org-tab-out" class="on" onclick="switchOrganizeTab('out')">出庫中の材料</button>
+  <button type="button" id="org-tab-stk" onclick="switchOrganizeTab('stk')">倉庫の材料</button>
 </div>
 
-<div id="organize-list">読み込み中...</div>
+<!-- 出庫中の材料：出庫中シートの全行（出庫日の古い順）。使い切りと判断したものを使い切り扱いにする -->
+<div id="org-view-out">
+  <div class="org-bar">
+    <div><label for="org-out-who">担当者:</label>
+      <select id="org-out-who" onchange="renderOrganizeOut()"><option value="">すべて</option></select></div>
+    <button type="button" class="og-reload" onclick="loadOrganizeList()">再読み込み</button>
+    <div class="org-legend">
+      <span><i style="background:rgba(217,83,79,0.45)"></i>持ち出して60日以上</span>
+      <span><span class="org-warn">⚠ 最新ロット</span>：最近入ったロット（まだ使っている途中かも）</span>
+    </div>
+  </div>
+  <div id="org-out-list" class="table-container">読み込み中...</div>
+  <div class="org-foot">
+    <span class="org-desc">出庫日の古い順。使い切り扱いにすると、使い切りシートに移して出庫中から消します。</span>
+    <button type="button" id="org-out-go" class="org-btn org-btn-or" disabled onclick="execOrganizeConsumeSelected()">使い切り扱いにする</button>
+  </div>
+</div>
+
+<!-- 倉庫の材料：在庫マスタの行。倉庫に無いのに残っている行を、理由を選んで消す -->
+<div id="org-view-stk" style="display:none;">
+  <div class="org-bar">
+    <div><label for="org-stk-mat">材質:</label>
+      <select id="org-stk-mat" onchange="fillOrganizeStockFilters(); renderOrganizeStock();"><option value="">すべて</option></select></div>
+    <div><label for="org-stk-dia">径:</label>
+      <select id="org-stk-dia" onchange="renderOrganizeStock()"><option value="">すべて</option></select></div>
+    <div><label for="org-stk-why">理由 <span style="color:#e8766d;">*</span>:</label>
+      <select id="org-stk-why" onchange="toggleOrganizeStockBtn()"><option value="">選択してください</option><option>廃棄</option><option>入力ミス</option><option>紛失</option></select></div>
+    <button type="button" class="og-reload" onclick="loadOrganizeList()">再読み込み</button>
+  </div>
+  <div id="org-stk-list" class="table-container">読み込み中...</div>
+  <div class="org-foot">
+    <span class="org-desc">倉庫に無いのに在庫マスタに残っている行（廃棄した・入力ミス・見つからない）を消します。消した行は使い切りシートに移るので、間違えても戻せます。</span>
+    <button type="button" id="org-stk-go" class="org-btn org-btn-rd" disabled onclick="execOrganizeDeleteStock()">選んだ行を在庫から消す</button>
+  </div>
+</div>

@@ -20,6 +20,13 @@
   </div>
 </div>
 
+<!-- 手配番号あり／なし（なし＝フリー在庫を材質・径から選んで出庫。返却は通常返却で担当者から探す） -->
+<div class="out-mode-box">
+  <label><input type="radio" name="out-mode" value="job" checked onchange="onOutModeChange()"> 手配番号あり</label>
+  <label><input type="radio" name="out-mode" value="none" onchange="onOutModeChange()"> 手配番号なし</label>
+</div>
+
+<div id="out-job-area">
 <div class="controls">
   <div>
     <label>手配番号:</label>
@@ -55,4 +62,35 @@
   <button id="btn-exec-checkout" class="btn-main" disabled onclick="runCheckOut()">出庫する</button>
   <p id="checkout-zero-warning" style="display:none; color:#e8766d; font-size:0.85em; font-weight:bold; margin-top:10px;">※チェックした材料の中に、出庫本数が0のものがあります</p>
   <p id="checkout-no-allocated-warning" style="display:none; color:#e8766d; font-size:0.85em; font-weight:bold; margin-top:10px;">※専用在庫が選択されていません</p>
+</div>
+</div><!-- /#out-job-area -->
+
+<!-- 手配番号なし出庫 -->
+<div id="out-nojob-area" style="display:none;">
+  <div class="controls nj-controls">
+    <div>
+      <label>材質:</label>
+      <div class="og-combo"><input type="text" id="nj-mat" placeholder="文字で絞り込み（例: 304）" autocomplete="off"><div class="og-opts" id="nj-mat-opts"></div></div>
+    </div>
+    <div>
+      <label>径:</label>
+      <select id="nj-dia" disabled onchange="loadNoJobStock()"><option value="">材質を先に選択</option></select>
+    </div>
+    <div>
+      <label>担当者 <span style="color:#e8766d;">*</span>:</label>
+      <select id="nj-name" onchange="drawNoJobCart()"><option value="">選択してください</option></select>
+    </div>
+    <div>
+      <button type="button" onclick="loadNoJobInit(true)" class="og-reload">再読み込み</button>
+    </div>
+  </div>
+  <div class="og-note og-note-or">手配番号なし：フリー在庫だけが出ます。材質・径を変えても、チェックした材料は「選択中」に残るので、違う材質もまとめて出庫できます。</div>
+  <div id="nj-list" class="table-container"><p class="no-data">材質と径を選ぶと、フリー在庫が出ます。</p></div>
+  <div class="og-cart-box">
+    <div class="og-cart-head">選択中 <span id="nj-cnt">0</span> 件</div>
+    <div class="og-cart" id="nj-cart"></div>
+  </div>
+  <div class="action-area">
+    <button id="btn-exec-nojob" class="btn-main" disabled onclick="runNoJobCheckOut()">出庫する</button>
+  </div>
 </div>

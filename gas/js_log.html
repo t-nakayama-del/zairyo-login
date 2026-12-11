@@ -87,13 +87,16 @@ function getLogTypeInfo(row) {
   if (retDate === "使い切り")   return { label: "使い切り",     bg: "rgba(217,83,79,0.18)",  color: "#f3b5b0" };
   if (outDate && !retDate) {
     if (category === "客先送付") return { label: "客先送付",    bg: "rgba(224,137,61,0.18)", color: "#f0c08f" };
-    if (category === "寸法出し") return { label: "寸法出し",    bg: "rgba(154,99,199,0.2)",  color: "#d9bfee" };
+    if (category === "寸法出し" || category === "手配番号なし")
+                                 return { label: "出庫（手配番号なし）", bg: "rgba(154,99,199,0.2)", color: "#d9bfee" };
     if (!jobNum)                 return { label: "出庫（直接）", bg: "rgba(74,127,163,0.22)", color: "#aed4ea" };
     if (isOffcut)                return { label: "出庫（端材）", bg: "rgba(74,127,163,0.22)", color: "#aed4ea" };
                                  return { label: "出庫",         bg: "rgba(74,127,163,0.22)", color: "#aed4ea" };
   }
   if (!outDate && retDate) {
     if (category === "寸法出し") return { label: "返却（寸法）", bg: "rgba(76,169,122,0.22)", color: "#a8e6c3" };
+    if (category === "記録なし返却") return { label: "記録なし返却", bg: "rgba(76,169,122,0.22)", color: "#a8e6c3" };
+    if (category === "客先返却") return { label: "客先返却",     bg: "rgba(224,137,61,0.18)", color: "#f0c08f" };
     if (isOffcut)                return { label: "返却（端材）", bg: "rgba(76,169,122,0.22)", color: "#a8e6c3" };
                                  return { label: "返却（定尺）", bg: "rgba(76,169,122,0.22)", color: "#a8e6c3" };
   }
@@ -137,6 +140,7 @@ function applyOutOnlyFilter() {
     displayData = _logData.filter(row =>
       latestRowById.get(String(row[0] || "").trim()) === row &&
       String(row[11] || "").trim() !== "" &&  // L列: 出庫日時あり（出庫の行）
+      String(row[13] || "").trim() !== "客先送付" && // 客先送付は持ち出しではない（客先送付シートで管理）
       String(row[12] || "").trim() === ""     // M列: 返却日時なし（返却・使い切りされていない）
     );
   }

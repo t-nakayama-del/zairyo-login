@@ -254,6 +254,7 @@
    <?!= include('js_price'); ?>
    <?!= include('js_millsheet'); ?>
    <?!= include('js_latestprice'); ?>
+   <?!= include('js_outgoing'); ?>
    <?!= include('js_notice'); ?>
    <?!= include('js_lock'); ?>
 
@@ -291,6 +292,7 @@
            if (typeof loadPricePage === 'function') loadPricePage();
          }
          else if (tabId === 'tab-out' && typeof loadInitialData === 'function') {
+           if (typeof resetOutModeToJob === 'function') resetOutModeToJob(); // 出庫タブを開くたびに「手配番号あり」に戻す
            loadInitialData();
          }
          else if (tabId === 'tab-return' && typeof loadReturnData === 'function') {

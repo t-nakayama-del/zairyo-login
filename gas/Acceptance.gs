@@ -427,7 +427,7 @@ function getOrCreateVendorMaterialSheet(vendorName) {
  * 【材料マスタ（会社別シート）列構成】
  *   A=ID, B=受入業者, C=入庫日, D=材質, E=径, F=長さ, G=公差, H=厚さ,
  *   I=受入数, J=重量(kg), K=単価, L=本単価, M=金額(生), N=総額(最終),
- *   O=(空欄), P=本×単価チェック, Q=備考, R=ミルシート番号, S=完了フラグ
+ *   O=ロットNo（2026-12 から受入時に記載。過去分は手入力）, P=本×単価チェック, Q=備考, R=ミルシート番号, S=完了フラグ
  *
  * 【在庫マスタ列構成】（長さ・公差入替、厚さ列追加、M=元ID・N=受入名称・O=ミルシート番号 追加後）
  *   A=ID, B=材質, C=径, D=長さ, E=公差（統合）, F=厚さ, G=在庫数,
@@ -515,7 +515,7 @@ function execInbound(formData) {
       "",                        // L: 本単価（金額登録時に記載）
       "",                        // M: 金額(生)（金額登録時に記載）
       "",                        // N: 総額(最終)（金額登録時に記載）
-      "",                        // O: (空欄)
+      finalLot,                  // O: ロットNo（在庫マスタH列と同じ番号。受入IDが無い行でもロットNoで受入元を辿れるようにする）
       "",                        // P: 本×単価チェック（金額登録時に記載）
       "",                        // Q: 備考
       formData.millSheet || "",  // R: ミルシート番号
@@ -530,6 +530,7 @@ function execInbound(formData) {
     // ★公差（G列）・厚さ（H列）も文字のまま残す。"+0.03-0" のような公差が数式として計算されたり、
     //   厚さ "2.0" が数値の 2 になったりしないようにする
     mSheet.getRange(mSheet.getLastRow(), 7, 1, 2).setNumberFormat('@').setValues([[tolerance, formData.thickness || ""]]);
+    mSheet.getRange(mSheet.getLastRow(), 15).setNumberFormat('@').setValue(finalLot); // O列: ロットNo（文字のまま）
 
     // ── 在庫マスタへの登録 ──────────────────────────────────
     // ★B列（材質）は材料通称名シートで変換した統一名（stockMaterial）を登録し、

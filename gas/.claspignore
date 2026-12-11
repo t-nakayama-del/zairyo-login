@@ -1,5 +1,5 @@
 # 材料入出庫システム：clasp push で送らないファイル
-# （GAS側に入っているのは Main / Acceptance / appsscript.json / 画面の .html だけ）
+# （GAS側に入っているのは Main / Acceptance / Outgoing / appsscript.json / 画面の .html だけ）
 
 # バックアップ・古いコピー
 backups/**

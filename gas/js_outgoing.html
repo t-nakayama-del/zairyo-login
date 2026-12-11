@@ -1,0 +1,616 @@
+<style>
+/* ── 出庫中シート方式で足した画面（手配番号なし出庫・記録なし返却・客先返却）── */
+.out-mode-box{display:flex;gap:24px;align-items:center;flex-wrap:wrap;margin-bottom:16px;padding:10px 16px;background:rgba(255,255,255,0.05);border-radius:8px;border:1px solid rgba(201,169,110,0.25)}
+.out-mode-box label{display:flex;align-items:center;gap:6px;cursor:pointer;font-weight:bold;font-size:14px}
+.og-box{background:rgba(255,255,255,0.05);border:1px solid rgba(201,169,110,0.3);border-radius:8px;padding:14px 18px;margin-bottom:16px}
+.og-lb{font-weight:bold;color:#d9b76a;font-size:13px}
+.og-req{color:#e8766d}
+.og-reload{padding:8px 16px;border:1px solid rgba(201,169,110,0.6);background:rgba(0,0,0,0.3);color:#d9b76a;border-radius:6px;cursor:pointer;font-weight:bold}
+.og-combo{position:relative;width:240px}
+.og-combo input{width:100%;box-sizing:border-box}
+.og-opts{position:absolute;left:0;right:0;top:100%;z-index:30;max-height:240px;overflow:auto;background:#1b2030;border:1px solid rgba(201,169,110,0.5);border-radius:6px;margin-top:2px;display:none;text-align:left}
+.og-opts div{padding:8px 12px;cursor:pointer;color:#e8e4d8}
+.og-opts div:hover,.og-opts div.hi{background:rgba(201,169,110,0.2)}
+.og-opts .og-add{color:#7ec8e3;border-top:1px solid rgba(201,169,110,0.25)}
+.og-opts .og-none{color:#8a92a8;cursor:default}
+.og-note{font-size:12.5px;padding:9px 12px;border-radius:6px;margin:10px 0}
+.og-note-or{background:rgba(224,137,61,0.15);border:1px solid rgba(224,137,61,0.4);color:#f0c08f}
+.og-cart-box{margin-top:14px;padding:10px 14px;background:rgba(255,255,255,0.05);border:1px solid rgba(201,169,110,0.3);border-radius:8px}
+.og-cart-head{font-weight:bold;color:#d9b76a;font-size:13px}
+.og-cart{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.og-cart span{background:rgba(126,200,227,0.14);border:1px solid rgba(126,200,227,0.4);border-radius:14px;padding:3px 10px;font-size:13px}
+.og-cart span.og-empty{background:none;border:0;color:#8a92a8}
+.og-cart button{background:none;border:0;color:#e8766d;cursor:pointer;font-size:14px;margin-left:4px}
+.og-chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:4px}
+.og-chips button{min-height:32px;padding:0 12px;border-radius:16px;border:1px solid rgba(201,169,110,0.45);background:rgba(255,255,255,0.06);color:#e8e4d8;cursor:pointer;font-weight:bold}
+.og-tag{color:#fff;font-size:11px;padding:1px 6px;border-radius:4px;margin-left:4px}
+.og-t-std{background:#4a7fa3}.og-t-off{background:#e0893d}
+/* 記録なし返却 */
+.ur-frm{display:flex;gap:20px 36px;flex-wrap:wrap;align-items:flex-start;margin-bottom:20px}
+.ur-fld{display:flex;flex-direction:column;gap:6px}
+.ur-fh{display:flex;align-items:center;gap:12px;flex-wrap:wrap;min-height:30px}
+.ur-cand{min-height:30px;font-size:13px;padding:0 8px;border:1px solid #9a63c7;background:rgba(154,99,199,0.18);color:#d9bfee;width:190px}
+.ur-tolrow{display:flex;gap:15px;flex-wrap:wrap}
+.ur-tolrow div{display:flex;gap:5px;align-items:center}
+.ur-tolrow input{width:90px;min-height:42px}
+.ur-sg{width:42px;height:42px;border-radius:6px;border:1px solid rgba(201,169,110,0.45);background:rgba(255,255,255,0.08);color:#e8e4d8;font-weight:bold;font-size:16px;cursor:pointer}
+.ur-sg.plus{color:#e8766d;background:rgba(217,83,79,0.15);border-color:#e8766d}
+.ur-gen{font-size:13px;color:#aeb6c8;margin:2px 0 0}
+.ur-ck{display:flex;align-items:center;gap:5px;font-size:14px;cursor:pointer}
+.ur-rt td{vertical-align:middle;padding:6px 8px}
+.ur-rt tr.ro td{background:rgba(224,137,61,0.07)}
+.ur-rt input[type=text]{min-height:38px}
+.ur-rt .w-len{width:90px}.ur-rt .w-lot{width:110px}.ur-rt .w-cnt{width:52px;text-align:center}
+.ur-rt .bad{border-color:#e8766d !important;background:rgba(217,83,79,0.15) !important}
+.ur-step{display:inline-flex;align-items:center;gap:2px}
+.ur-step button{width:32px;height:32px;border:1px solid rgba(201,169,110,0.45);background:rgba(201,169,110,0.2);color:#f0d9a0;font-size:17px;cursor:pointer;border-radius:4px}
+.ur-x{background:none;border:1px solid #e8766d;color:#e8766d;border-radius:6px;min-height:34px;padding:0 10px;cursor:pointer}
+.ur-addbar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:10px}
+.ur-add{background:none;border:1px dashed #7ec8e3;color:#7ec8e3;border-radius:6px;min-height:36px;padding:0 14px;cursor:pointer;font-weight:bold}
+.ur-aoff{border-color:#e0893d;color:#f0c08f}
+.ur-chl{font-size:13px;color:#aeb6c8;margin-left:8px}
+.ur-sum{margin-top:10px;font-weight:bold;color:#f0d9a0}
+/* 客先返却（受入操作） */
+.cr-table tr.sel td{background:rgba(201,169,110,0.2)}
+.cr-table td,.cr-table th{white-space:nowrap}
+</style>
+<script>
+/**
+ * ============================================================
+ * js_outgoing.html — 出庫中シート方式で足した画面の処理
+ *   ① 出庫操作「手配番号なし」：材質・径でフリー在庫を出し、選んだものをまとめて出庫（execCheckOut を手配番号なしで呼ぶ）
+ *   ② 返却操作「記録なし返却」：材料の情報だけを入れてフリー在庫に戻す（execUnrecordedReturn）
+ *   ③ 受入操作「客先返却」：客先送付シートの送付済から選んで在庫に戻す（execCustomerReturn）
+ * ============================================================
+ */
+const ogEsc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const ogHw  = v => String(v || '').replace(/[０-９]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0)).replace(/．/g, '.');
+const ogDigits = el => { el.value = ogHw(el.value).replace(/[^0-9]/g, ''); };
+const ogNumDot = el => { el.value = ogHw(el.value).replace(/[^0-9.]/g, ''); };
+/** 材質の入力：受入操作と同じ（全角英数→半角・ハイフンは文脈で・全角括弧→半角・全角スペース→半角） */
+function ogNormMat(v) {
+  let s = String(v || '').replace(/[Ａ-Ｚａ-ｚ０-９]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0));
+  if (typeof normalizeHyphensByContext === 'function') s = normalizeHyphensByContext(s);
+  return s.replace(/（/g, '(').replace(/）/g, ')').replace(/　/g, ' ');
+}
+function ogBatchId() { return 'B' + Date.now().toString(36) + Math.random().toString(36).substring(2, 6); }
+
+/**
+ * 材質の絞り込み欄（受入操作と同じ：先頭一致→部分一致。↑↓・Enter・Esc で選べる）
+ * @param {Object} o - { input, box, list: () => string[], onPick: (value|null, isNew) => void, allowNew }
+ */
+function ogMakeCombo(o) {
+  const inp = o.input, box = o.box;
+  if (!inp || !box || inp.dataset.ogCombo) return;
+  inp.dataset.ogCombo = '1';
+  let hit = [], hi = -1;
+  const draw = () => {
+    const list = o.list() || [];
+    const q = inp.value.trim().toUpperCase();
+    hit = !q ? list.slice()
+      : list.filter(m => m.toUpperCase().startsWith(q))
+          .concat(list.filter(m => !m.toUpperCase().startsWith(q) && m.toUpperCase().includes(q)));
+    hit = hit.map(m => ({ v: m }));
+    if (o.allowNew) {
+      const nv = ogNormMat(inp.value).trim().toUpperCase();
+      if (nv && !list.some(m => m.toUpperCase() === nv)) hit.push({ v: nv, nw: true });
+    }
+    hi = -1;
+    box.innerHTML = hit.length
+      ? hit.map(h => h.nw ? `<div class="og-add" data-new="${ogEsc(h.v)}">＋ ${ogEsc(h.v)}（この名前で入力）</div>` : `<div data-v="${ogEsc(h.v)}">${ogEsc(h.v)}</div>`).join('')
+      : '<div class="og-none">該当なし</div>';
+    box.style.display = 'block';
+  };
+  const pick = h => { inp.value = h.v; box.style.display = 'none'; o.onPick(h.v, !!h.nw); };
+  inp.addEventListener('focus', draw);
+  inp.addEventListener('input', e => {
+    if (!e.isComposing && o.allowNew) {
+      const c = inp.selectionStart, before = inp.value;
+      inp.value = ogNormMat(inp.value);
+      if (before.length === inp.value.length) inp.setSelectionRange(c, c);
+    }
+    draw();
+    const list = o.list() || [];
+    o.onPick(list.includes(inp.value) ? inp.value : null, false);
+  });
+  inp.addEventListener('compositionend', () => { if (o.allowNew) inp.value = ogNormMat(inp.value); draw(); });
+  inp.addEventListener('keydown', e => {
+    if (box.style.display === 'none' || !hit.length) return;
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      hi = e.key === 'ArrowDown' ? Math.min(hi + 1, hit.length - 1) : Math.max(hi - 1, 0);
+      [...box.children].forEach((c, i) => c.classList.toggle('hi', i === hi));
+      box.children[hi] && box.children[hi].scrollIntoView({ block: 'nearest' });
+    } else if (e.key === 'Enter' && hi > -1) {
+      e.preventDefault(); pick(hit[hi]);
+    } else if (e.key === 'Escape') {
+      box.style.display = 'none';
+    }
+  });
+  box.addEventListener('mousedown', e => {
+    const d = e.target.closest('[data-v],[data-new]');
+    if (!d) return;
+    e.preventDefault();
+    pick(d.dataset.new ? { v: d.dataset.new, nw: true } : { v: d.dataset.v });
+  });
+  inp.addEventListener('blur', () => setTimeout(() => { box.style.display = 'none'; }, 150));
+}
+
+// =========================================================
+// ① 出庫操作：手配番号なし
+// =========================================================
+let NJ = { materials: [], diameters: {}, mat: null, list: [], sel: new Map() }; // sel: id → { item, count }
+
+function onOutModeChange() {
+  const mode = document.querySelector('input[name="out-mode"]:checked')?.value || 'job';
+  document.getElementById('out-job-area').style.display   = mode === 'job' ? '' : 'none';
+  document.getElementById('out-nojob-area').style.display = mode === 'none' ? '' : 'none';
+  if (mode === 'none') loadNoJobInit(false);
+}
+
+/** 出庫タブを開き直したときは「手配番号あり」に戻す（js_out の loadInitialData から呼ぶ） */
+function resetOutModeToJob() {
+  const r = document.querySelector('input[name="out-mode"][value="job"]');
+  if (r) r.checked = true;
+  const a = document.getElementById('out-job-area'), b = document.getElementById('out-nojob-area');
+  if (a) a.style.display = '';
+  if (b) b.style.display = 'none';
+  NJ.sel.clear();
+}
+
+function loadNoJobInit(force) {
+  ogMakeCombo({
+    input: document.getElementById('nj-mat'), box: document.getElementById('nj-mat-opts'),
+    list: () => NJ.materials, onPick: v => setNoJobMaterial(v), allowNew: false
+  });
+  const nameSel = document.getElementById('nj-name');
+  const keepName = nameSel ? nameSel.value : '';
+  google.script.run.withSuccessHandler(data => {
+    if (!nameSel) return;
+    nameSel.innerHTML = '<option value="">選択してください</option>' +
+      (data.names || []).map(n => `<option value="${ogEsc(n)}"${n === keepName ? ' selected' : ''}>${ogEsc(n)}</option>`).join('');
+    drawNoJobCart();
+  })[force ? 'refreshCheckoutInitialData' : 'getInitialData']();
+  google.script.run.withSuccessHandler(res => {
+    NJ.materials = res.materials || [];
+    NJ.diameters = res.diameters || {};
+    if (NJ.mat && !NJ.materials.includes(NJ.mat)) { document.getElementById('nj-mat').value = ''; setNoJobMaterial(null); }
+    else if (NJ.mat) loadNoJobStock();
+  }).withFailureHandler(err => alert('フリー在庫の読み込みに失敗しました: ' + err)).getFreeStockMaterials();
+  drawNoJobCart();
+}
+
+function setNoJobMaterial(v) {
+  if (v === NJ.mat) return;
+  NJ.mat = v;
+  const d = document.getElementById('nj-dia');
+  if (!v) {
+    d.disabled = true;
+    d.innerHTML = '<option value="">材質を先に選択</option>';
+    document.getElementById('nj-list').innerHTML = "<p class='no-data'>材質と径を選ぶと、フリー在庫が出ます。</p>";
+    return;
+  }
+  d.disabled = false;
+  d.innerHTML = '<option value="">すべての径</option>' + (NJ.diameters[v] || []).map(x => `<option value="${ogEsc(x)}">φ${ogEsc(x)}</option>`).join('');
+  loadNoJobStock();
+}
+
+function loadNoJobStock() {
+  if (!NJ.mat) return;
+  const div = document.getElementById('nj-list');
+  div.innerHTML = '最新情報を取得中...';
+  const dia = document.getElementById('nj-dia').value;
+  google.script.run.withSuccessHandler(list => {
+    NJ.list = list || [];
+    drawNoJobList();
+  }).withFailureHandler(err => { div.innerHTML = `<p class='error'>取得失敗: ${ogEsc(err)}</p>`; })
+    .getFreeStockBy(NJ.mat, dia);
+}
+
+function drawNoJobList() {
+  const div = document.getElementById('nj-list');
+  if (!NJ.list.length) { div.innerHTML = "<p class='no-data'>この材質・径のフリー在庫はありません</p>"; return; }
+  div.innerHTML = '<table><thead><tr><th>選択</th><th>材質</th><th>径</th><th>長さ</th><th>公差</th><th>厚さ</th><th>ロット</th><th>在庫</th><th>出庫数</th></tr></thead><tbody>' +
+    NJ.list.map(it => {
+      const off = String(it.isOffcut) === '1';
+      const s = NJ.sel.get(it.id);
+      const q = s ? s.count : 1;
+      return `<tr>
+        <td style="text-align:center;"><input type="checkbox" class="nj-chk" data-id="${ogEsc(it.id)}" ${s ? 'checked' : ''}></td>
+        <td>${ogEsc(it.material)}<span class="og-tag ${off ? 'og-t-off' : 'og-t-std'}">${off ? '端材' : '定尺'}</span></td>
+        <td>φ${ogEsc(it.diameter)}</td><td>${ogEsc(it.length)}</td><td>${ogEsc(displayTolerance(it.tolerance))}</td>
+        <td>${ogEsc(it.thickness)}</td><td>${ogEsc(it.lot)}</td><td>${off ? '1本' : ogEsc(it.count) + '本'}</td>
+        <td>${off ? '<span style="color:#8a92a8;font-size:12px">端材（1本）</span>'
+          : `<div class="count-wrapper"><div class="count-control">
+              <button type="button" data-step="-1" data-id="${ogEsc(it.id)}">-</button>
+              <input type="text" class="nj-q" data-id="${ogEsc(it.id)}" value="${q}" inputmode="numeric" style="min-width:0;">
+              <button type="button" data-step="1" data-id="${ogEsc(it.id)}">+</button></div>
+              <span class="max-label">/ ${ogEsc(it.count)}本</span></div>`}</td>
+      </tr>`;
+    }).join('') + '</tbody></table>';
+}
+
+function njItem_(id) { return NJ.list.find(x => x.id === id) || (NJ.sel.get(id) || {}).item; }
+function njClamp_(id, v) {
+  const it = njItem_(id);
+  const max = it ? (String(it.isOffcut) === '1' ? 1 : Number(it.count) || 1) : 1;
+  return Math.max(1, Math.min(max, parseInt(ogHw(v), 10) || 1));
+}
+
+document.addEventListener('change', e => {
+  if (e.target.classList && e.target.classList.contains('nj-chk')) {
+    const id = e.target.dataset.id;
+    if (e.target.checked) {
+      const q = document.querySelector(`#nj-list .nj-q[data-id="${CSS.escape(id)}"]`);
+      NJ.sel.set(id, { item: njItem_(id), count: q ? njClamp_(id, q.value) : 1 });
+    } else NJ.sel.delete(id);
+    drawNoJobCart();
+  }
+  if (e.target.classList && e.target.classList.contains('nj-q')) {
+    const id = e.target.dataset.id;
+    e.target.value = njClamp_(id, e.target.value);
+    if (NJ.sel.has(id)) { NJ.sel.get(id).count = Number(e.target.value); drawNoJobCart(); }
+  }
+});
+document.addEventListener('click', e => {
+  const b = e.target.closest && e.target.closest('#nj-list button[data-step]');
+  if (b) {
+    const id = b.dataset.id;
+    const q = document.querySelector(`#nj-list .nj-q[data-id="${CSS.escape(id)}"]`);
+    q.value = njClamp_(id, (parseInt(q.value, 10) || 1) + Number(b.dataset.step));
+    if (NJ.sel.has(id)) { NJ.sel.get(id).count = Number(q.value); drawNoJobCart(); }
+    return;
+  }
+  const rm = e.target.closest && e.target.closest('#nj-cart button[data-rm]');
+  if (rm) { NJ.sel.delete(rm.dataset.rm); drawNoJobCart(); drawNoJobList(); }
+});
+
+function drawNoJobCart() {
+  const cart = document.getElementById('nj-cart');
+  if (!cart) return;
+  document.getElementById('nj-cnt').textContent = NJ.sel.size;
+  cart.innerHTML = NJ.sel.size ? [...NJ.sel].map(([id, s]) => {
+    const it = s.item, off = String(it.isOffcut) === '1';
+    return `<span>${ogEsc(it.material)} φ${ogEsc(it.diameter)}×${ogEsc(it.length)}　ロット${ogEsc(it.lot || '---')}　${off ? '端材' : s.count + '本'}<button type="button" data-rm="${ogEsc(id)}" aria-label="外す">×</button></span>`;
+  }).join('') : '<span class="og-empty">まだありません</span>';
+  const btn = document.getElementById('btn-exec-nojob');
+  const ok = NJ.sel.size > 0 && !!document.getElementById('nj-name').value;
+  btn.disabled = !ok;
+  btn.classList.toggle('active', ok);
+}
+
+async function runNoJobCheckOut() {
+  const name = document.getElementById('nj-name').value;
+  if (!name || NJ.sel.size === 0) return;
+  const lines = [...NJ.sel].map(([id, s]) => {
+    const it = s.item;
+    return `・${it.material} φ${it.diameter}×${it.length} ロット${it.lot || '---'} ${String(it.isOffcut) === '1' ? '端材' : s.count + '本'}`;
+  });
+  if (!confirm(`手配番号なしで出庫しますか？\n担当者：${name}\n${lines.join('\n')}`)) return;
+
+  const btn = document.getElementById('btn-exec-nojob');
+  btn.disabled = true; btn.innerText = '処理中...';
+  const batchId = ogBatchId();
+  const done = [];
+  try {
+    for (const [id, s] of [...NJ.sel]) {
+      await new Promise((resolve, reject) => {
+        google.script.run.withSuccessHandler(resolve).withFailureHandler(reject)
+          .execCheckOut(id, name, s.count, '', batchId);
+      });
+      done.push(id);
+    }
+    alert('出庫を完了しました（返却は「通常返却」で担当者から探すと出てきます）');
+  } catch (err) {
+    alert('エラーが発生しました: ' + err + (done.length ? `\n（${done.length}件は出庫済みです）` : ''));
+  } finally {
+    done.forEach(id => NJ.sel.delete(id));
+    btn.innerText = '出庫する';
+    drawNoJobCart();
+    loadNoJobInit(true);
+  }
+}
+
+// =========================================================
+// ② 返却操作：記録なし返却
+// =========================================================
+let UR = { materials: [], diameters: {}, mat: null, isNew: false, rows: [], lastStd: -1 };
+
+function loadUnrecordedInit() {
+  ogMakeCombo({
+    input: document.getElementById('ur-mat'), box: document.getElementById('ur-mat-opts'),
+    list: () => UR.materials, onPick: (v, isNew) => urSetMat(v, isNew), allowNew: true
+  });
+  urBindOnce_();
+  google.script.run.withSuccessHandler(res => {
+    UR.materials = res.materials || [];
+    UR.diameters = res.diameters || {};
+    const sel = document.getElementById('ur-name');
+    const keep = sel.value;
+    sel.innerHTML = '<option value="">選択してください</option>' +
+      (res.names || []).map(n => `<option value="${ogEsc(n)}"${n === keep ? ' selected' : ''}>${ogEsc(n)}</option>`).join('');
+    urCheck();
+  }).withFailureHandler(err => alert('読み込みに失敗しました: ' + err)).getUnrecordedReturnInit();
+  if (!UR.rows.length) urAddRow(false);
+}
+
+function urBindOnce_() {
+  const root = document.getElementById('unrecorded-return-area');
+  if (!root || root.dataset.bound) return;
+  root.dataset.bound = '1';
+  const $ = id => document.getElementById(id);
+  $('ur-dia').addEventListener('input', e => { ogNumDot(e.target); urOnDia(); });
+  $('ur-dia-chips').addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b) return;
+    $('ur-dia').value = b.textContent; urOnDia();
+  });
+  $('ur-thk-ck').addEventListener('change', urThkToggle);
+  $('ur-thkc').addEventListener('change', e => {
+    if (!e.target.value) return;
+    if (!$('ur-thk-ck').checked) { $('ur-thk-ck').checked = true; urThkToggle(); }
+    $('ur-thk').value = e.target.value; e.target.value = '';
+  });
+  $('ur-thk').addEventListener('input', e => {
+    e.target.value = e.target.value.replace(/[０-９Ａ-Ｚａ-ｚ]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0)).replace(/．/g, '.').replace(/[^0-9A-Za-z.]/g, '');
+  });
+  root.querySelectorAll('.ur-sg').forEach(b => b.addEventListener('click', () => urSetSign(b, b.textContent === 'ー')));
+  ['ur-tmin', 'ur-tmax'].forEach(id => $(id).addEventListener('input', e => ogNumDot(e.target)));
+  $('ur-tolc').addEventListener('change', e => {
+    const v = e.target.value; if (!v) return;
+    const p = parseToleranceStr(v);
+    [['ur-tmin', p.min], ['ur-tmax', p.max]].forEach(([id, x]) => {
+      $(id).value = String(x || '').replace(/^[+-]/, '');
+      urSetSign(root.querySelector(`.ur-sg[data-t="${id}"]`), String(x || '').startsWith('+'));
+    });
+    e.target.value = '';
+  });
+  $('ur-add-std').addEventListener('click', () => urAddRow(false));
+  $('ur-add-off').addEventListener('click', () => urAddRow(true));
+  const rowsEl = $('ur-rows');
+  rowsEl.addEventListener('focusin', e => { const tr = e.target.closest('tr'); if (tr && !UR.rows[tr.dataset.i].off) UR.lastStd = Number(tr.dataset.i); });
+  rowsEl.addEventListener('input', e => {
+    const tr = e.target.closest('tr'), k = e.target.dataset.k;
+    if (!tr || !k || k === 'lotx') return;
+    const r = UR.rows[tr.dataset.i];
+    ogDigits(e.target);
+    r[k] = e.target.value;
+    if (k === 'lot') e.target.classList.toggle('bad', !!r.lot && !/^\d{6}$/.test(r.lot));
+    urDrawSum();
+  });
+  rowsEl.addEventListener('change', e => {
+    const tr = e.target.closest('tr'), k = e.target.dataset.k;
+    if (!tr) return;
+    const r = UR.rows[tr.dataset.i];
+    if (k === 'lotx') { r.lotx = e.target.checked; if (r.lotx) r.lot = ''; urDrawRows(); }
+    if (k === 'cnt') { r.cnt = Math.max(1, Number(r.cnt) || 1); e.target.value = r.cnt; urDrawSum(); }
+  });
+  rowsEl.addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b) return;
+    const i = Number(b.closest('tr').dataset.i);
+    if (b.dataset.del != null) { UR.rows.splice(i, 1); UR.lastStd = -1; urDrawRows(); return; }
+    if (b.dataset.s) { UR.rows[i].cnt = Math.max(1, (Number(UR.rows[i].cnt) || 1) + Number(b.dataset.s)); urDrawRows(); }
+  });
+  $('ur-len-chips').addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b) return;
+    let i = UR.lastStd > -1 && UR.rows[UR.lastStd] && !UR.rows[UR.lastStd].off ? UR.lastStd
+      : UR.rows.map((r, j) => !r.off ? j : -1).filter(j => j > -1).pop();
+    if (i == null || i < 0) { urAddRow(false); i = UR.rows.length - 1; }
+    UR.rows[i].len = b.textContent; UR.lastStd = i;
+    urDrawRows({ i: i, k: 'lot' });
+  });
+}
+
+function urSetSign(b, plus) { if (!b) return; b.textContent = plus ? '＋' : 'ー'; b.classList.toggle('plus', plus); }
+
+function urSetMat(v, isNew) {
+  if (v !== UR.mat) document.getElementById('ur-dia').value = '';
+  UR.mat = v; UR.isNew = !!isNew;
+  // 径：その材質で在庫にある径を、押すだけで入るボタンとして出す（無い径は手で入力）
+  const ds = v ? (UR.diameters[v] || []) : [];
+  document.getElementById('ur-dia-chips').innerHTML = ds.map(d => `<button type="button">${ogEsc(d)}</button>`).join('');
+  // 材質名に TP（パイプ）が入っていれば厚さ「あり」に自動で切り替え（受入操作と同じ）
+  const pipe = !!(v && v.toUpperCase().includes('TP'));
+  const ck = document.getElementById('ur-thk-ck');
+  if (ck.checked !== pipe) { ck.checked = pipe; urThkToggle(); }
+  urOnDia();
+}
+
+function urOnDia() {
+  const $ = id => document.getElementById(id);
+  $('ur-tmin').value = ''; $('ur-tmax').value = '';
+  document.querySelectorAll('#unrecorded-return-area .ur-sg').forEach(b => urSetSign(b, false));
+  $('ur-tolc').innerHTML = '<option value="">登録済みの公差候補から選択</option>';
+  $('ur-thkc').innerHTML = '<option value="">登録済みの厚さ候補</option>';
+  if (!$('ur-thk-ck').checked) $('ur-thk').value = '';
+  const dia = $('ur-dia').value;
+  if (UR.mat && Number(dia) > 0) {
+    const mat = UR.mat;
+    google.script.run.withSuccessHandler(c => {
+      if (UR.mat !== mat || $('ur-dia').value !== dia) return; // 入力が変わっていたら捨てる
+      const t = c.tolerances || [], k = c.thicknesses || [];
+      $('ur-tolc').innerHTML = '<option value="">登録済みの公差候補から選択</option>' +
+        (t.length ? t.map(x => `<option value="${ogEsc(x.tolerance)}">${ogEsc(displayTolerance(x.tolerance))}</option>`).join('') : '<option disabled>候補なし</option>');
+      $('ur-thkc').innerHTML = '<option value="">登録済みの厚さ候補</option>' +
+        (k.length ? k.map(x => `<option value="${ogEsc(x.thickness)}">${ogEsc(x.thickness)}</option>`).join('') : '<option disabled>候補なし</option>');
+    }).getStockSpecCandidates(mat, dia);
+  }
+  urCheck();
+}
+
+function urThkToggle() {
+  const on = document.getElementById('ur-thk-ck').checked, t = document.getElementById('ur-thk');
+  t.disabled = !on;
+  if (!on) t.value = '';
+  urCheck();
+}
+
+const urRowOk = r => Number(r.len) > 0 && Number(r.cnt) >= 1 && (r.lotx || /^\d{6}$/.test(r.lot));
+
+function urDrawRows(focus) {
+  const el = document.getElementById('ur-rows');
+  el.innerHTML = UR.rows.map((r, i) => `<tr data-i="${i}" class="${r.off ? 'ro' : 'rs'}">
+    <td><span class="og-tag ${r.off ? 'og-t-off' : 'og-t-std'}">${r.off ? '端材' : '定尺'}</span></td>
+    <td><input type="text" class="w-len" data-k="len" maxlength="4" inputmode="numeric" placeholder="0500" value="${ogEsc(r.len)}"> <b style="color:#8a92a8;font-size:13px">mm</b></td>
+    <td><div class="ur-step"><button type="button" data-s="-1" aria-label="減らす">−</button><input type="text" class="w-cnt" data-k="cnt" maxlength="3" inputmode="numeric" value="${ogEsc(r.cnt)}"><button type="button" data-s="1" aria-label="増やす">＋</button></div></td>
+    <td><input type="text" class="w-lot${!r.lotx && r.lot && !/^\d{6}$/.test(r.lot) ? ' bad' : ''}" data-k="lot" maxlength="6" inputmode="numeric" placeholder="260661" value="${ogEsc(r.lot)}" ${r.lotx ? 'disabled' : ''}></td>
+    <td style="text-align:center"><input type="checkbox" data-k="lotx" style="width:20px;height:20px" ${r.lotx ? 'checked' : ''}></td>
+    <td>${UR.rows.length > 1 ? `<button type="button" class="ur-x" data-del="${i}">削除</button>` : ''}</td></tr>`).join('');
+  if (focus) { const f = el.querySelector(`tr[data-i="${focus.i}"] [data-k="${focus.k}"]`); if (f) f.focus(); }
+  urDrawSum();
+}
+
+function urAddRow(off) {
+  const prev = [...UR.rows].reverse().find(r => r.off === off);
+  UR.rows.push({ off: off, len: prev ? prev.len : '', cnt: 1, lot: '', lotx: false });
+  urDrawRows({ i: UR.rows.length - 1, k: prev && prev.len ? 'lot' : 'len' });
+}
+
+function urDrawSum() {
+  const n = a => a.reduce((s, r) => s + (Number(r.cnt) || 0), 0);
+  const lots = new Set(UR.rows.filter(r => /^\d{6}$/.test(r.lot)).map(r => r.lot)).size;
+  document.getElementById('ur-sum').textContent =
+    `合計：定尺 ${n(UR.rows.filter(r => !r.off))}本・端材 ${n(UR.rows.filter(r => r.off))}本（${UR.rows.length}行・ロット ${lots}種${UR.rows.some(r => r.lotx) ? '＋ロット不明あり' : ''}）`;
+  urCheck();
+}
+
+function urCheck() {
+  const btn = document.getElementById('btn-exec-unrecorded');
+  if (!btn) return;
+  const ok = !!document.getElementById('ur-name').value && !!UR.mat &&
+    Number(document.getElementById('ur-dia').value) > 0 && UR.rows.length > 0 && UR.rows.every(urRowOk);
+  btn.disabled = !ok;
+  btn.classList.toggle('active', ok);
+}
+
+function urTolerance_() {
+  const v = id => document.getElementById(id).value;
+  const sg = id => document.querySelector(`#unrecorded-return-area .ur-sg[data-t="${id}"]`).textContent === '＋' ? '+' : '-';
+  const a = v('ur-tmin'), b = v('ur-tmax');
+  if (!a && !b) return '';
+  return formatToleranceStr(a ? sg('ur-tmin') + a : '0', b ? sg('ur-tmax') + b : '0');
+}
+
+function runUnrecordedReturn() {
+  const name = document.getElementById('ur-name').value;
+  const dia  = document.getElementById('ur-dia').value;
+  const thk  = document.getElementById('ur-thk-ck').checked ? document.getElementById('ur-thk').value.trim() : '';
+  const tol  = urTolerance_();
+  const anyX = UR.rows.some(r => r.lotx);
+  const lines = UR.rows.map(r => `・${r.off ? '端材' : '定尺'} ${r.len}mm ${r.cnt}本 ロット${r.lotx ? '不明' : r.lot}`);
+  const head = `${UR.mat} φ${dia}${thk ? ' 厚さ' + thk : ''} 公差：${tol ? displayTolerance(tol) : '空欄（一般公差）'}`;
+  if (!confirm(`${anyX ? 'ロット不明ですが返却を実行しますか？' : 'この内容で返却しますか？'}\n返却する人：${name}\n${head}\n${lines.join('\n')}`)) return;
+
+  const btn = document.getElementById('btn-exec-unrecorded');
+  btn.disabled = true; btn.innerText = '処理中...';
+  google.script.run.withSuccessHandler(res => {
+    alert(`返却しました：${res.material} φ${dia}`);
+    if (res.newAlias && typeof loadGlobalNotices === 'function') loadGlobalNotices();
+    // 次の入力のために、人以外を空にする
+    document.getElementById('ur-mat').value = '';
+    document.getElementById('ur-dia').value = '';
+    UR.rows = []; UR.lastStd = -1;
+    urSetMat(null, false);
+    urAddRow(false);
+    loadUnrecordedInit();
+    if (typeof loadCheckoutLogs === 'function') loadCheckoutLogs();
+  }).withFailureHandler(err => {
+    alert('エラーが発生しました: ' + err);
+  }).execUnrecordedReturn({
+    userName: name, material: UR.mat, diameter: dia, tolerance: tol, thickness: thk, batchId: ogBatchId(),
+    rows: UR.rows.map(r => ({ offcut: r.off, length: r.len, count: r.cnt, lot: r.lotx ? '' : r.lot }))
+  });
+  btn.innerText = '返却する';
+}
+
+// =========================================================
+// ③ 受入操作：客先返却（客先送付した材料が戻ってきたとき。ロットを付け直せる）
+// =========================================================
+let CR = { list: [], sel: null };
+
+function openCustomerReturnModal() {
+  document.getElementById('cr-modal-overlay')?.remove();
+  const ov = document.createElement('div');
+  ov.id = 'cr-modal-overlay';
+  ov.className = 'modal-overlay';
+  ov.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,0.6);display:flex;align-items:center;justify-content:center;z-index:1000;padding:16px;';
+  ov.innerHTML = `<div style="background:#1b2030;border:1px solid rgba(201,169,110,0.5);border-radius:12px;max-width:900px;width:100%;max-height:90vh;overflow:auto;">
+    <div style="padding:12px 18px;background:rgba(201,169,110,0.16);font-weight:bold;color:#f0d9a0;font-size:17px;">客先返却（客先送付した材料が戻ってきたとき）</div>
+    <div style="padding:16px 18px;">
+      <div id="cr-list" class="table-container">読み込み中...</div>
+      <div id="cr-form" style="display:none;margin-top:14px;padding:12px 15px;background:rgba(255,255,255,0.05);border:1px solid rgba(201,169,110,0.3);border-radius:8px;">
+        <div id="cr-sel-info" style="font-weight:bold;color:#f0d9a0;margin-bottom:10px;"></div>
+        <div style="display:flex;gap:24px;flex-wrap:wrap;align-items:flex-end;">
+          <div><span class="og-lb" id="cr-qty-label">戻った本数</span><br>
+            <input type="text" id="cr-qty" inputmode="numeric" style="width:110px;min-height:38px;" oninput="ogDigits(this);crCheck()"> <span id="cr-qty-max" style="color:#8a92a8;font-size:13px;"></span></div>
+          <div><span class="og-lb">ロットNo</span><br>
+            <label style="margin-right:14px;cursor:pointer;"><input type="radio" name="cr-lot" value="new" checked> 新しいロットを付ける</label>
+            <label style="cursor:pointer;"><input type="radio" name="cr-lot" value="same"> 送ったときと同じロット（<span id="cr-old-lot"></span>）</label></div>
+        </div>
+      </div>
+      <div style="display:flex;gap:12px;justify-content:flex-end;margin-top:16px;">
+        <button type="button" class="btn-gray" onclick="document.getElementById('cr-modal-overlay').remove()">閉じる</button>
+        <button type="button" id="cr-go" class="btn-disabled" disabled style="padding:10px 22px;" onclick="runCustomerReturn()">在庫に戻す</button>
+      </div>
+    </div></div>`;
+  document.body.appendChild(ov);
+  CR.sel = null;
+  google.script.run.withSuccessHandler(list => {
+    CR.list = list || [];
+    const el = document.getElementById('cr-list');
+    if (!el) return;
+    if (!CR.list.length) { el.innerHTML = "<p class='no-data'>客先送付中（送付済）の材料はありません</p>"; return; }
+    el.innerHTML = '<table class="cr-table"><thead><tr><th>選択</th><th>送付日</th><th>材質</th><th>径</th><th>長さ</th><th>公差</th><th>厚さ</th><th>ロット</th><th>送付</th><th>処理者</th><th>送付先</th></tr></thead><tbody>' +
+      CR.list.map((r, i) => `<tr data-i="${i}">
+        <td style="text-align:center;"><input type="radio" name="cr-pick" value="${i}" onchange="crPick(${i})"></td>
+        <td>${ogEsc(r.sendDate)}</td><td>${ogEsc(r.material)}</td><td>φ${ogEsc(r.diameter)}</td><td>${ogEsc(r.length)}</td>
+        <td>${ogEsc(displayTolerance(r.tolerance))}</td><td>${ogEsc(r.thickness)}</td><td>${ogEsc(r.lot)}</td>
+        <td>${r.isOffcut === '1' ? '端材' : ogEsc(r.count) + '本'}</td><td>${ogEsc(r.userName)}</td><td>${ogEsc(r.destination)}</td></tr>`).join('') +
+      '</tbody></table>';
+  }).withFailureHandler(err => {
+    const el = document.getElementById('cr-list');
+    if (el) el.innerHTML = `<p class='error'>読み込み失敗: ${ogEsc(err)}</p>`;
+  }).getCustomerSentList();
+}
+
+function crPick(i) {
+  CR.sel = CR.list[i];
+  document.querySelectorAll('#cr-list tr[data-i]').forEach(tr => tr.classList.toggle('sel', Number(tr.dataset.i) === i));
+  const r = CR.sel, off = r.isOffcut === '1';
+  document.getElementById('cr-form').style.display = '';
+  document.getElementById('cr-sel-info').textContent = `${r.material} φ${r.diameter}×${r.length}mm ロット${r.lot || '---'}（${r.sendDate} 送付）`;
+  document.getElementById('cr-qty-label').textContent = off ? '戻った長さ（mm）' : '戻った本数';
+  document.getElementById('cr-qty-max').textContent = off ? `/ ${r.length}mm まで` : `/ ${r.count}本 まで`;
+  document.getElementById('cr-qty').value = off ? String(r.length) : String(r.count);
+  document.getElementById('cr-old-lot').textContent = r.lot || 'なし';
+  crCheck();
+}
+
+function crCheck() {
+  const btn = document.getElementById('cr-go');
+  if (!btn) return;
+  const r = CR.sel;
+  const q = Number(document.getElementById('cr-qty')?.value || 0);
+  const ok = !!r && q >= 1 && q <= (r.isOffcut === '1' ? Number(r.length) : Number(r.count));
+  btn.disabled = !ok;
+  btn.className = ok ? 'btn-orange' : 'btn-disabled';
+  btn.style.cssText = `padding:10px 22px; ${ok ? 'background:#fd7e14; color:white; cursor:pointer;' : 'background:rgba(255,255,255,0.08); color:#6a7180; cursor:not-allowed;'}`;
+}
+
+function runCustomerReturn() {
+  const r = CR.sel; if (!r) return;
+  const off = r.isOffcut === '1';
+  const q = document.getElementById('cr-qty').value;
+  const lotMode = document.querySelector('input[name="cr-lot"]:checked')?.value || 'new';
+  if (!confirm(`客先返却しますか？\n${r.material} φ${r.diameter} ${off ? q + 'mm（端材）' : r.length + 'mm ' + q + '本'}\nロット：${lotMode === 'new' ? '新しいロットを付ける' : '同じロット（' + (r.lot || 'なし') + '）'}`)) return;
+  const btn = document.getElementById('cr-go');
+  btn.disabled = true; btn.textContent = '処理中...';
+  google.script.run.withSuccessHandler(res => {
+    alert(res.msg);
+    document.getElementById('cr-modal-overlay')?.remove();
+  }).withFailureHandler(err => {
+    alert('エラー: ' + err);
+    btn.textContent = '在庫に戻す';
+    crCheck();
+  }).execCustomerReturn({ sendId: r.sendId, count: off ? '' : q, length: off ? q : '', lotMode: lotMode });
+}
+</script>

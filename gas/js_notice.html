@@ -11,6 +11,7 @@
  */
 let _globalNoticeShortages = null;
 let _globalNoticeSuspended = null;
+let _globalNoticeAliases = null; // 記録なし返却で足された新しい通称名
 
 function loadGlobalNotices() {
   const bar = document.getElementById('global-notice-bar');
@@ -18,6 +19,12 @@ function loadGlobalNotices() {
 
   _globalNoticeShortages = null;
   _globalNoticeSuspended = null;
+  _globalNoticeAliases = null;
+
+  google.script.run
+    .withSuccessHandler(list => { _globalNoticeAliases = list || []; maybeRenderGlobalNotices_(); })
+    .withFailureHandler(() => { _globalNoticeAliases = []; maybeRenderGlobalNotices_(); })
+    .getNewAliasNotices();
 
   google.script.run
     .withSuccessHandler(list => { _globalNoticeShortages = list || []; maybeRenderGlobalNotices_(); })
@@ -31,8 +38,8 @@ function loadGlobalNotices() {
 }
 
 function maybeRenderGlobalNotices_() {
-  if (_globalNoticeShortages === null || _globalNoticeSuspended === null) return; // 両方そろうまで待つ
-  renderGlobalNotices(_globalNoticeShortages, _globalNoticeSuspended);
+  if (_globalNoticeShortages === null || _globalNoticeSuspended === null || _globalNoticeAliases === null) return; // 全部そろうまで待つ
+  renderGlobalNotices(_globalNoticeShortages, _globalNoticeSuspended, _globalNoticeAliases);
 }
 
 /**
@@ -40,20 +47,33 @@ function maybeRenderGlobalNotices_() {
  * どちらも0件なら欄自体を隠す。どちらか一方だけなら、そのセクションだけを表示する
  * （区切り線は両方揃っている時だけ出す）。
  */
-function renderGlobalNotices(shortages, suspended) {
+function renderGlobalNotices(shortages, suspended, aliases) {
   const bar = document.getElementById('global-notice-bar');
   if (!bar) return;
 
   const hasShortages = shortages && shortages.length > 0;
   const hasSuspended = suspended && suspended.length > 0;
+  const hasAliases   = aliases && aliases.length > 0;
 
-  if (!hasShortages && !hasSuspended) {
+  if (!hasShortages && !hasSuspended && !hasAliases) {
     bar.style.display = 'none';
     bar.innerHTML = '';
     return;
   }
 
   let html = '';
+
+  // 記録なし返却で新しい通称名が足されたとき（「確認済み」で消す。折りたたまずに出す）
+  if (hasAliases) {
+    html += aliases.map(a => {
+      const enc = encodeURIComponent(a.name);
+      return `<div class="global-notice-section" style="border-left:4px solid #7ec8e3; background:rgba(20,40,54,0.35); display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap;">
+        <span style="color:#aed4ea; font-weight:bold;">記録なし返却で新しい通称名『${ogEsc(a.name)}』が追加されました${a.date ? `（${ogEsc(a.date)}）` : ''}</span>
+        <button type="button" onclick="ackAliasNotice('${enc}', this)" style="min-height:32px; padding:0 14px; border:1px solid #7ec8e3; background:transparent; color:#7ec8e3; border-radius:6px; cursor:pointer; font-weight:bold;">確認済み</button>
+      </div>`;
+    }).join('');
+    if (hasShortages || hasSuspended) html += `<div class="global-notice-divider"></div>`;
+  }
 
   if (hasShortages) {
     const lines = shortages.map(s => {
@@ -113,6 +133,14 @@ function renderGlobalNotices(shortages, suspended) {
 
   bar.innerHTML = html;
   bar.style.display = 'block';
+}
+
+/** 新しい通称名のお知らせを「確認済み」にして消す */
+function ackAliasNotice(encName, btn) {
+  if (btn) btn.disabled = true;
+  google.script.run.withSuccessHandler(() => loadGlobalNotices())
+    .withFailureHandler(err => { alert('エラー: ' + err); if (btn) btn.disabled = false; })
+    .ackNewAliasNotice(decodeURIComponent(encName));
 }
 
 /**

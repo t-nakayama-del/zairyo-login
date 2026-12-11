@@ -219,10 +219,6 @@ function openAllocateModal(encodedItem) {
           <input type="radio" name="alloc-mode" value="direct" onchange="onAllocModeChange()">
           客先送付
         </label>
-        <label style="display:flex; align-items:center; gap:6px; cursor:pointer; font-size:14px; font-weight:bold;">
-          <input type="radio" name="alloc-mode" value="dimension" onchange="onAllocModeChange()">
-          寸法出し
-        </label>
       </div>
     </div>
 
@@ -233,7 +229,22 @@ function openAllocateModal(encodedItem) {
         : '※手配数量分、元の在庫行から差し引かれます。残数が0になっても行は残ります（返却可能なため）。'}
     </div>
     <div id="alloc-note-direct" style="display:none; margin-bottom:15px; background:rgba(224,137,61,0.15); border:1px solid rgba(224,137,61,0.4); padding:10px; border-radius:6px; font-size:12px; color:#f0c08f;">
-      ※客先送付：手配番号なしで在庫を直接減らします。残数が0または端材を使い切った場合、行は削除せずステータスを「客先送付済」にして残します（棚卸し・履歴追跡のため）。
+      ※客先送付：在庫から減らして、客先送付シートに記録します。手配番号は付けません。
+    </div>
+    <div id="alloc-direct-section" style="display:none;">
+      <div style="margin-bottom:16px;">
+        <label style="font-size:14px; font-weight:bold; display:block; margin-bottom:6px;">処理者 <span style="color:#e8766d;">*</span></label>
+        <select id="alloc-send-name" onchange="onAllocModeChange()"
+                style="width:100%; padding:10px; border:1px solid rgba(201,169,110,0.45); border-radius:6px; font-size:15px; box-sizing:border-box;">
+          <option value="">処理者を選択</option>
+        </select>
+      </div>
+      <div style="margin-bottom:16px;">
+        <label style="font-size:14px; font-weight:bold; display:block; margin-bottom:6px;">送付先 <span style="font-size:12px; font-weight:normal; color:#8a92a8; margin-left:6px;">空欄でもよい</span></label>
+        <div class="og-combo" style="width:100%;"><input type="text" id="alloc-send-dest" placeholder="例：〇〇工業" autocomplete="off"
+               style="width:100%; padding:10px; border:1px solid rgba(201,169,110,0.45); border-radius:6px; font-size:15px; box-sizing:border-box;"><div class="og-opts" id="alloc-send-dest-opts"></div></div>
+        <div style="font-size:12px; color:#8a92a8; margin-top:4px;">過去に入れた送付先が候補に出ます。選ぶと同じ表記で入ります。</div>
+      </div>
     </div>
     <div id="alloc-cut-section" style="display:none; margin-bottom:15px; padding:12px 15px; background:rgba(74,127,163,0.12); border:1px solid rgba(126,200,227,0.3); border-radius:6px;">
       <label style="display:flex; align-items:center; gap:8px; cursor:pointer; font-weight:bold; font-size:14px;">
@@ -248,10 +259,6 @@ function openAllocateModal(encodedItem) {
         <div id="alloc-cut-length-err" style="font-size:12px; color:#e8766d; margin-top:4px; min-height:14px;"></div>
       </div>
     </div>
-    <div id="alloc-note-dimension" style="display:none; margin-bottom:15px; background:rgba(76,169,122,0.18); border:1px solid rgba(168,230,195,0.4); padding:10px; border-radius:6px; font-size:12px; color:#a8e6c3;">
-      ※寸法出し：担当者名を付与して在庫を減らします。残数が0になっても行は削除しません（返却時にログで追跡可能なため）。
-    </div>
-
     <!-- 手配番号入力（通常手配時のみ） -->
     <div id="alloc-jobnum-section" style="margin-bottom:16px;">
       <label style="font-size:14px; font-weight:bold; display:block; margin-bottom:6px;">
@@ -262,17 +269,6 @@ function openAllocateModal(encodedItem) {
              oninput="onAllocJobNumInput(this)"
              style="width:100%; padding:10px; border:1px solid rgba(201,169,110,0.45); border-radius:6px; font-size:16px; box-sizing:border-box;">
       <div id="alloc-jobnum-err" style="font-size:12px; color:#e8766d; margin-top:4px; min-height:16px;"></div>
-    </div>
-
-    <!-- 担当者選択（寸法出し時のみ） -->
-    <div id="alloc-name-section" style="display:none; margin-bottom:16px;">
-      <label style="font-size:14px; font-weight:bold; display:block; margin-bottom:6px;">
-        担当者 <span style="color:#e8766d;">*</span>
-      </label>
-      <select id="alloc-dim-name" onchange="onAllocDimNameChange()"
-              style="width:100%; padding:10px; border:1px solid rgba(201,169,110,0.45); border-radius:6px; font-size:15px; box-sizing:border-box;">
-        <option value="">担当者を選択</option>
-      </select>
     </div>
 
     <div id="alloc-count-section" style="margin-bottom:24px;">
@@ -472,22 +468,15 @@ function openBulkAllocateModal() {
 
 // ─── バリデーション・入力処理 ──────────────────────────────────
 
-// 出庫区分ラジオ変更時
+// 出庫区分ラジオ変更時（通常手配＝手配番号だけ／客先送付＝処理者・送付先・切り出し）
 function onAllocModeChange() {
   const mode = document.querySelector('input[name="alloc-mode"]:checked')?.value || 'normal';
-  const jobnumSection  = document.getElementById('alloc-jobnum-section');
-  const nameSection    = document.getElementById('alloc-name-section');
-  const noteNormal     = document.getElementById('alloc-note-normal');
-  const noteDirect     = document.getElementById('alloc-note-direct');
-  const noteDimension  = document.getElementById('alloc-note-dimension');
-  const cutSection     = document.getElementById('alloc-cut-section');
-
-  jobnumSection.style.display  = mode === 'normal'    ? '' : 'none';
-  nameSection.style.display    = mode === 'dimension' ? '' : 'none';
-  noteNormal.style.display     = mode === 'normal'    ? '' : 'none';
-  noteDirect.style.display     = mode === 'direct'    ? '' : 'none';
-  noteDimension.style.display  = mode === 'dimension' ? '' : 'none';
-  if (cutSection) cutSection.style.display = mode === 'direct' ? '' : 'none';
+  const show = (id, on) => { const el = document.getElementById(id); if (el) el.style.display = on ? '' : 'none'; };
+  show('alloc-jobnum-section', mode === 'normal');
+  show('alloc-note-normal',    mode === 'normal');
+  show('alloc-note-direct',    mode === 'direct');
+  show('alloc-direct-section', mode === 'direct');
+  show('alloc-cut-section',    mode === 'direct');
 
   // 客先送付モード以外に切り替えたら、切り出しチェックをリセット
   if (mode !== 'direct') {
@@ -501,18 +490,40 @@ function onAllocModeChange() {
   if (mode === 'normal') {
     const jobNum = document.getElementById('alloc-jobnum')?.value || '';
     setAllocBtnActive(/^(\d{1,2})\.(\d{1,2})-(\d+)$/.test(jobNum));
-  } else if (mode === 'direct') {
-    const cutCheck = document.getElementById('alloc-cut-check');
-    setAllocBtnActive(!(cutCheck && cutCheck.checked));
   } else {
-    // dimension: 担当者名リスト読み込み（未ロード時のみ）
-    const sel = document.getElementById('alloc-dim-name');
-    if (sel && sel.options.length <= 1) {
-      loadAllocDimNameList();
-    }
-    const name = sel ? sel.value : '';
-    setAllocBtnActive(!!name);
+    loadAllocSendLists_();
+    setAllocBtnActive(isAllocDirectReady_());
   }
+}
+
+// 客先送付：処理者（名前マスタ）と送付先の候補を読み込む（1回だけ）
+let _allocSendDestinations = [];
+function loadAllocSendLists_() {
+  const sel = document.getElementById('alloc-send-name');
+  if (sel && sel.options.length <= 1 && !sel.dataset.loading) {
+    sel.dataset.loading = '1';
+    google.script.run.withSuccessHandler(data => {
+      sel.innerHTML = '<option value="">処理者を選択</option>' +
+        (data.names || []).map(n => `<option value="${n}">${n}</option>`).join('');
+    }).getInitialData();
+  }
+  const dest = document.getElementById('alloc-send-dest');
+  if (dest && !dest.dataset.ogCombo && typeof ogMakeCombo === 'function') {
+    ogMakeCombo({ input: dest, box: document.getElementById('alloc-send-dest-opts'),
+      list: () => _allocSendDestinations, onPick: () => {}, allowNew: false });
+    google.script.run.withSuccessHandler(list => { _allocSendDestinations = list || []; }).getSendDestinations();
+  }
+}
+
+// 客先送付の登録ボタンを押せるか（処理者必須・切り出しなら長さが正しいこと）
+function isAllocDirectReady_() {
+  const name = document.getElementById('alloc-send-name')?.value || '';
+  const cut = document.getElementById('alloc-cut-check')?.checked;
+  if (!name) return false;
+  if (!cut) return true;
+  const len = Number(document.getElementById('alloc-cut-length')?.value || 0);
+  const cur = _allocModalItem ? Number(_allocModalItem.length) : 0;
+  return len > 0 && len < cur;
 }
 
 // 切り出しチェックボックス変更時
@@ -534,7 +545,7 @@ function onAllocCutToggle() {
     if (err) err.textContent = '';
     setAllocBtnActive(false);  // 長さ未入力の間は無効
   } else {
-    setAllocBtnActive(true);
+    setAllocBtnActive(isAllocDirectReady_());
   }
 }
 
@@ -557,26 +568,7 @@ function onAllocCutLengthInput(el) {
     if (err) err.textContent = '';
     ok = true;
   }
-  setAllocBtnActive(ok);
-}
-
-// 寸法出しモード時の担当者リスト読み込み
-function loadAllocDimNameList() {
-  google.script.run
-    .withSuccessHandler(data => {
-      const sel = document.getElementById('alloc-dim-name');
-      if (!sel) return;
-      sel.innerHTML = '<option value="">担当者を選択</option>' +
-        (data.names || []).map(n => `<option value="${n}">${n}</option>`).join('');
-    })
-    .withFailureHandler(() => {})
-    .getInitialData();
-}
-
-// 寸法出しモード 担当者変更時
-function onAllocDimNameChange() {
-  const sel = document.getElementById('alloc-dim-name');
-  setAllocBtnActive(!!(sel && sel.value));
+  setAllocBtnActive(ok && isAllocDirectReady_());
 }
 
 function onAllocJobNumInput(el) {
@@ -618,12 +610,18 @@ function submitSingleAllocate(encodedItem) {
   btn.disabled = true; btn.textContent = '処理中...';
 
   if (mode === 'direct') {
-    // 客先送付：直接出庫（在庫が尽きたら行は削除せずステータス化）
+    // 客先送付：在庫から減らして客先送付シートに記録（Outgoing.gs の execDirectCheckOut）
     const cutChecked = document.getElementById('alloc-cut-check')?.checked;
     const cutLength   = cutChecked ? document.getElementById('alloc-cut-length').value : null;
-    const payload = cutChecked
-      ? { id: item.id, cutLength: Number(cutLength) }
-      : { id: item.id, outCount: Number(count) };
+    const userName    = document.getElementById('alloc-send-name')?.value || '';
+    const destination = (document.getElementById('alloc-send-dest')?.value || '').trim();
+    if (!userName) { alert('処理者を選択してください'); btn.disabled = false; btn.textContent = '登録する'; return; }
+    const what = cutChecked ? `${cutLength}mm（切り出し）` : (item.isOffcut == '1' || item.isOffcut === true ? '端材' : `${count}本`);
+    if (!confirm(`客先送付しますか？\n${item.material} φ${item.diameter} ${what} ロット${item.lot || '---'}\n処理者：${userName}\n送付先：${destination || '（空欄）'}`)) {
+      btn.disabled = false; btn.textContent = '登録する'; return;
+    }
+    const payload = { id: item.id, userName: userName, destination: destination,
+      cutLength: cutChecked ? Number(cutLength) : null, outCount: Number(count) };
 
     google.script.run
       .withSuccessHandler(res => {
@@ -636,27 +634,6 @@ function submitSingleAllocate(encodedItem) {
         btn.disabled = false; btn.textContent = '登録する';
       })
       .execDirectCheckOut(payload);
-
-  } else if (mode === 'dimension') {
-    // 寸法出し：担当者名付き、0でも行を残す
-    const userName = document.getElementById('alloc-dim-name').value;
-    if (!userName) {
-      alert('担当者を選択してください');
-      btn.disabled = false; btn.textContent = '登録する';
-      return;
-    }
-    const batchId = 'B' + Date.now().toString(36) + Math.random().toString(36).substring(2, 6);
-    google.script.run
-      .withSuccessHandler(res => {
-        alert(res.msg);
-        document.getElementById('alloc-modal-overlay').remove();
-        loadMasterList();
-      })
-      .withFailureHandler(err => {
-        alert('エラー: ' + err);
-        btn.disabled = false; btn.textContent = '登録する';
-      })
-      .execDimensionCheckOut({ id: item.id, userName: userName, outCount: Number(count), batchId: batchId });
 
   } else {
     // 通常手配

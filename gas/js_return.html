@@ -7,8 +7,8 @@
  *   通常返却:
  *     ① 手配番号で検索 → getCompletedStockByJob()
  *     ② 担当者名で検索 → getCompletedStockByName()
- *   寸法出し返却:
- *     担当者名で検索 → getDimensionCheckOutsByName()
+ *   記録なし返却: 材料の情報を入れてフリー在庫に戻す → execUnrecordedReturn()（js_outgoing.html）
+ *   ※出庫中の材料は「出庫中」シートから探す（Outgoing.gs）。カードのIDは出庫ID。
  *
  * 【列構成（在庫マスタ・長さ⇔公差入替、厚さ列追加後）】
  *   A=ID, B=材質, C=径, D=長さ, E=公差, F=厚さ, G=在庫数,
@@ -26,12 +26,7 @@ function loadReturnData(forceRefresh) {
   const normalRadio = document.getElementById('radio-return-normal');
   if (normalRadio) normalRadio.checked = true;
 
-  const normalCtrl    = document.getElementById('normal-return-controls');
-  const dimCtrl       = document.getElementById('dimension-return-controls');
-  const suspendFields = document.getElementById('suspend-return-fields');
-  if (normalCtrl) normalCtrl.style.display = '';
-  if (dimCtrl)    dimCtrl.style.display    = 'none';
-  if (suspendFields) suspendFields.style.display = 'none';
+  applyReturnModeAreas_('normal');
 
   const jobSel  = document.getElementById('return-job-select');
   const nameSel = document.getElementById('return-name-select');
@@ -75,32 +70,41 @@ function loadReturnData(forceRefresh) {
 }
 
 /**
- * モード切替（通常返却 ↔ 寸法出し返却 ↔ 中断保管返却）
+ * モード切替（通常返却 ↔ 中断保管返却 ↔ 記録なし返却）
  * ★中断保管返却は「出庫中の材料を探す」部分が通常返却と全く同じ（手配番号・担当者で検索）
  *   なので、normal-return-controls（手配番号・担当者プルダウン）はそのまま使い、
  *   追加で依頼元・図番・理由の入力欄（suspend-return-fields）だけを表示する。
+ * ★記録なし返却は、出庫中の材料は探さず、材料の情報を入れる専用の欄（unrecorded-return-area）に切り替える。
  */
 function onReturnModeChange() {
-  const mode         = document.querySelector('input[name="return-mode"]:checked')?.value || 'normal';
-  const normalCtrl   = document.getElementById('normal-return-controls');
-  const dimCtrl      = document.getElementById('dimension-return-controls');
-  const suspendFields = document.getElementById('suspend-return-fields');
-  const container    = document.getElementById('return-list');
-  const btn          = document.getElementById('btn-exec-return');
-
-  if (mode === 'dimension') {
-    if (normalCtrl) normalCtrl.style.display = 'none';
-    if (dimCtrl)    dimCtrl.style.display    = '';
-    if (suspendFields) suspendFields.style.display = 'none';
-    loadDimReturnNames();
-  } else {
-    if (normalCtrl) normalCtrl.style.display = '';
-    if (dimCtrl)    dimCtrl.style.display    = 'none';
-    if (suspendFields) suspendFields.style.display = (mode === 'suspend') ? '' : 'none';
+  const mode      = document.querySelector('input[name="return-mode"]:checked')?.value || 'normal';
+  const container = document.getElementById('return-list');
+  const btn       = document.getElementById('btn-exec-return');
+  applyReturnModeAreas_(mode);
+  if (mode === 'unrecorded') {
+    if (typeof loadUnrecordedInit === 'function') loadUnrecordedInit();
+    return;
   }
+  // 選んである手配番号・担当者で一覧を出し直す（中断保管できない材料の枠などがモードで変わるため）
+  const job  = document.getElementById('return-job-select')?.value || '';
+  const name = document.getElementById('return-name-select')?.value || '';
+  if (job) onReturnJobChange();
+  else if (name) onReturnNameChange();
+  else {
+    if (container) container.innerHTML = "<p class='no-data'>手配番号または担当者を選んでください</p>";
+    if (btn) { btn.disabled = true; btn.classList.remove('active'); }
+  }
+}
 
-  if (container) container.innerHTML = "<p class='no-data'>担当者を選んでください</p>";
-  if (btn) { btn.disabled = true; btn.classList.remove('active'); }
+/** モードに合わせて、表示する欄を切り替える */
+function applyReturnModeAreas_(mode) {
+  const show = (id, on) => { const el = document.getElementById(id); if (el) el.style.display = on ? '' : 'none'; };
+  const ur = mode === 'unrecorded';
+  show('normal-return-controls', !ur);
+  show('suspend-return-fields', mode === 'suspend');
+  show('return-tables-area', !ur);
+  show('return-action-area', !ur);
+  show('unrecorded-return-area', ur);
 }
 
 /**
@@ -109,24 +113,6 @@ function onReturnModeChange() {
  */
 function onSuspendFieldsInput() {
   toggleReturnButton();
-}
-
-/**
- * 寸法出し返却: 担当者名リストを getDimensionCheckOutNames() から取得
- */
-function loadDimReturnNames() {
-  const sel = document.getElementById('dim-return-name-select');
-  if (!sel) return;
-  sel.innerHTML = '<option value="">読込中...</option>';
-  google.script.run
-    .withSuccessHandler(names => {
-      sel.innerHTML = '<option value="">名前を選択</option>' +
-        (names || []).map(n => `<option value="${n}">${n}</option>`).join('');
-    })
-    .withFailureHandler(() => {
-      sel.innerHTML = '<option value="">取得失敗</option>';
-    })
-    .getDimensionCheckOutNames();
 }
 
 /**
@@ -178,45 +164,16 @@ function onReturnNameChange() {
 }
 
 /**
- * 2c. 【イベント】担当者名プルダウン変更時（寸法出し返却）
- */
-function onDimReturnNameChange() {
-  const sel       = document.getElementById('dim-return-name-select');
-  const container = document.getElementById('return-list');
-  const name      = sel ? sel.value : "";
-
-  if (!name) {
-    container.innerHTML = "<p class='no-data'>担当者を選んでください</p>";
-    toggleReturnButton();
-    return;
-  }
-
-  container.innerHTML = "最新情報を取得中...";
-
-  google.script.run
-    .withSuccessHandler(list => {
-      renderReturnTable(list);
-      toggleReturnButton();
-    })
-    .withFailureHandler(err => {
-      container.innerHTML = `<p class='error'>取得失敗: ${err}</p>`;
-    })
-    .getDimensionCheckOutsByName(name);
-}
-
-/**
  * 3. 【リセット】全入力を初期状態に戻す
  */
 function resetReturnInputs() {
   const jobSel  = document.getElementById('return-job-select');
   const nameSel = document.getElementById('return-name-select');
-  const dimSel  = document.getElementById('dim-return-name-select');
   const btn     = document.getElementById('btn-exec-return');
   const container = document.getElementById('return-list');
 
   if (jobSel)  jobSel.selectedIndex  = 0;
   if (nameSel) nameSel.selectedIndex = 0;
-  if (dimSel)  dimSel.selectedIndex  = 0;
 
   // 中断保管返却の依頼元・図番・理由欄もクリアする（次回の返却に前回分が残らないように）
   ['suspend-requester', 'suspend-drawing-no', 'suspend-reason'].forEach(id => {
@@ -248,18 +205,10 @@ function toggleReturnButton() {
   const btn  = document.getElementById('btn-exec-return');
   const mode = document.querySelector('input[name="return-mode"]:checked')?.value || 'normal';
 
-  let hasSelection = false;
-  if (mode === 'dimension') {
-    const dimSel = document.getElementById('dim-return-name-select');
-    hasSelection = !!(dimSel && dimSel.value);
-  } else {
-    // 中断保管返却も、出庫中の材料を探す部分は通常返却と同じプルダウンを使う
-    const jobSel  = document.getElementById('return-job-select');
-    const nameSel = document.getElementById('return-name-select');
-    const job  = jobSel  ? jobSel.value  : "";
-    const name = nameSel ? nameSel.value : "";
-    hasSelection = job !== "" || name !== "";
-  }
+  // 中断保管返却も、出庫中の材料を探す部分は通常返却と同じプルダウンを使う
+  const jobSel  = document.getElementById('return-job-select');
+  const nameSel = document.getElementById('return-name-select');
+  const hasSelection = (jobSel ? jobSel.value : "") !== "" || (nameSel ? nameSel.value : "") !== "";
 
   // 中断保管返却：加工依頼元は必須（後で誰のための材料か分からなくなるのを防ぐため）
   const isSuspendOk = mode !== 'suspend' ||
@@ -293,7 +242,8 @@ function toggleReturnButton() {
 /**
  * 5. 【実行】返却処理
  *    通常モード: execReturnToStock / execConsumed
- *    寸法出しモード: execReturnToStock(items, "", "寸法出し") / execDimensionConsumed
+ *    中断保管モード: execSuspendReturn / execConsumed
+ *    ★1回で完結：定尺・端材で返さなかった残りは、サーバー側で使い切りとして記録し、出庫中から消す
  */
 async function runReturn() {
   const container = document.getElementById('return-list');
@@ -304,11 +254,11 @@ async function runReturn() {
   const jobSel  = document.getElementById('return-job-select');
   const nameSel = document.getElementById('return-name-select');
   // 中断保管返却も、出庫中の材料を探すプルダウンは通常返却と同じものを使う
-  const jobNumber = (mode !== 'dimension' && jobSel && jobSel.value) ? jobSel.value : "";
+  const jobNumber = (jobSel && jobSel.value) ? jobSel.value : "";
 
   // ★この返却操作でまとめてチェックした行を、持ち出しログタブで同一グループとして
   //   表示できるよう、出庫操作と同じ考え方で1回の操作につき1つのバッチIDを発行する
-  //   （通常返却=execReturnToStock・寸法出し返却=execDimensionReturnが対応。
+  //   （通常返却=execReturnToStock・中断保管返却=execSuspendReturnが対応。
   //    使い切りは既存行のM列を上書きするだけで新規行を追加しないため対象外）
   const batchId = 'B' + Date.now().toString(36) + Math.random().toString(36).substring(2, 6);
 
@@ -316,7 +266,7 @@ async function runReturn() {
   const consumedItems = [];
   const cards = container.querySelectorAll('.return-card');
   let hasError = false;
-  let returnedCards = 0, stdTotal = 0, offTotal = 0; // 確認メッセージ用
+  let returnedCards = 0, stdTotal = 0, offTotal = 0, restTotal = 0; // 確認メッセージ用
 
   cards.forEach((card, idx) => {
     const idSuffix    = `ret_${idx}`;
@@ -377,6 +327,8 @@ async function runReturn() {
         hasError = true;
       }
       returnedCards++;
+      const rest = max - currentCardOffcutCount - currentCardStandardCount;
+      if (rest > 0) restTotal += rest;
       stdTotal += currentCardStandardCount;
       offTotal += currentCardOffcutCount;
     }
@@ -395,6 +347,7 @@ async function runReturn() {
   const confirmLines = [];
   if (returnItems.length  > 0) confirmLines.push(`返却：${returnedCards}件（定尺${stdTotal}本・端材${offTotal}本）`);
   if (consumedItems.length > 0) confirmLines.push(`使い切り：${consumedItems.length}件`);
+  if (restTotal > 0) confirmLines.push(`返却しない残り：${restTotal}本（使い切りとして記録します）`);
   if (mode === 'suspend' && pauseInfo) {
     confirmLines.push(`（中断保管：手配番号を維持／依頼元:${pauseInfo.requester}${pauseInfo.drawingNo ? ' ／図番:' + pauseInfo.drawingNo : ''}）`);
   }
@@ -406,25 +359,7 @@ async function runReturn() {
   }
 
   try {
-    if (mode === 'dimension') {
-      // 寸法出し返却: 専用関数で処理（既存行を変更せず端材は新規ID追加）
-      if (returnItems.length > 0) {
-        await new Promise((resolve, reject) => {
-          google.script.run
-            .withSuccessHandler(resolve)
-            .withFailureHandler(reject)
-            .execDimensionReturn(returnItems, batchId);
-        });
-      }
-      if (consumedItems.length > 0) {
-        await new Promise((resolve, reject) => {
-          google.script.run
-            .withSuccessHandler(resolve)
-            .withFailureHandler(reject)
-            .execDimensionConsumed(consumedItems);
-        });
-      }
-    } else if (mode === 'suspend') {
+    if (mode === 'suspend') {
       // 中断保管返却: 手配番号を維持したまま在庫マスタへ戻し、依頼元・図番・理由を記録する
       if (returnItems.length > 0) {
         await new Promise((resolve, reject) => {
@@ -464,15 +399,8 @@ async function runReturn() {
 
     alert("処理を完了しました");
 
-    if (mode === 'dimension') {
-      // 寸法出し: モードを維持したまま名前リストだけ再取得
-      // （loadReturnData は通常返却のデータしかリロードせず、寸法出し名前リストは更新されない）
-      resetReturnInputs();
-      loadDimReturnNames();
-    } else {
-      loadReturnData();
-      resetReturnInputs();
-    }
+    loadReturnData(true);
+    resetReturnInputs();
 
     // ★中断保管返却を行うと共通お知らせ欄に新しい「中断中」項目が増えるため、
     //   どのタブからでも最新状態に更新する
@@ -511,14 +439,12 @@ function renderReturnTable(list) {
   RETURN_OFFCUTS = {};
 
   if (!list || list.length === 0) {
-    container.innerHTML = "<p class='no-data'>該当する「済」データがありません</p>";
+    container.innerHTML = "<p class='no-data'>出庫中の材料はありません</p>";
     return;
   }
 
   const mode = document.querySelector('input[name="return-mode"]:checked')?.value || 'normal';
-  const consumedDesc = mode === 'dimension'
-    ? '全て消費 → ログに記録（在庫数はそのまま）'
-    : '全て消費 → ログに記録して在庫行を削除';
+  const consumedDesc = ''; // 使い切りの横の説明文は出さない（2026-12 ユーザー指定）
 
   const isSuspend = mode === 'suspend';
   const okList = isSuspend ? list.filter(it => String(it.jobNum || '').trim() !== '') : list;
@@ -631,12 +557,12 @@ function returnCardHtml_(item, idSuffix, consumedDesc, locked) {
   const actualOutCount     = isOriginallyOffcut ? 1 : (Number(item.count) || 0);
   const dis                = locked ? 'disabled' : '';
 
-  // ★出庫時に専用在庫／フリー在庫／寸法出しのどれだったかで、バッジの文言・カードの色を分ける
-  //   （持ち出しログN列「区分」。execCheckOut・execDimensionCheckOut参照）
+  // ★出庫時に専用在庫／フリー在庫／手配番号なしのどれだったかで、バッジの文言・カードの色を分ける
+  //   （出庫中シートK列「出庫区分」。Outgoing.gs の execCheckOut 参照）
   const cardClass = item.checkoutCategory === '専用在庫' ? 'allocated-item' : 'free-item';
   const badgeText = item.checkoutCategory === '専用在庫' ? '引当品'
                    : item.checkoutCategory === 'フリー'   ? 'フリー'
-                   : item.checkoutCategory === '寸法出し' ? '寸法出し' : '';
+                   : item.checkoutCategory === '手配番号なし' ? '手配番号なし' : '';
 
   const tolRaw = item.tolerance || "";
   const tolFormatted = displayTolerance(tolRaw);
@@ -709,7 +635,7 @@ function returnCardHtml_(item, idSuffix, consumedDesc, locked) {
               data-item='${itemJson}' onchange="handleExclusiveCheck('${idSuffix}', 'consumed')">
             使い切り
           </label>
-          <span class="return-consumed-desc">${consumedDesc}</span>
+          ${consumedDesc ? `<span class="return-consumed-desc">${consumedDesc}</span>` : ''}
         </div>
 
         <div class="return-meter" id="meter_${idSuffix}" hidden></div>
