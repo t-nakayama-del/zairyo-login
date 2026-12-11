@@ -29,6 +29,11 @@
 .og-cart button{background:none;border:0;color:#e8766d;cursor:pointer;font-size:14px;margin-left:4px}
 .og-chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:4px}
 .og-chips button{min-height:32px;padding:0 12px;border-radius:16px;border:1px solid rgba(201,169,110,0.45);background:rgba(255,255,255,0.06);color:#e8e4d8;cursor:pointer;font-weight:bold}
+.nj-table th:first-child,.nj-table td:first-child{text-align:center;width:56px}
+.nj-table th:last-child{width:220px}
+.nj-table .count-wrapper{justify-content:flex-start}
+.nj-table .max-label{display:inline-block;min-width:60px}
+.nj-off{display:inline-flex;align-items:center;justify-content:center;width:106px;height:34px;box-sizing:border-box;color:#8a92a8;font-size:12px;border:1px dashed rgba(201,169,110,0.3);border-radius:6px}
 .og-tag{color:#fff;font-size:11px;padding:1px 6px;border-radius:4px;margin-left:4px}
 .og-t-std{background:#4a7fa3}.og-t-off{background:#e0893d}
 /* 記録なし返却 */
@@ -255,7 +260,7 @@ function loadNoJobStock() {
 function drawNoJobList() {
   const div = document.getElementById('nj-list');
   if (!NJ.list.length) { div.innerHTML = "<p class='no-data'>この材質・径のフリー在庫はありません</p>"; return; }
-  div.innerHTML = '<table><thead><tr><th>選択</th><th>材質</th><th>径</th><th>長さ</th><th>公差</th><th>厚さ</th><th>ロット</th><th>在庫</th><th>出庫数</th></tr></thead><tbody>' +
+  div.innerHTML = '<table class="nj-table"><thead><tr><th>選択</th><th>材質</th><th>径</th><th>長さ</th><th>公差</th><th>厚さ</th><th>ロット</th><th>在庫</th><th>出庫数</th></tr></thead><tbody>' +
     NJ.list.map(it => {
       const off = String(it.isOffcut) === '1';
       const s = NJ.sel.get(it.id);
@@ -265,7 +270,7 @@ function drawNoJobList() {
         <td>${ogEsc(it.material)}<span class="og-tag ${off ? 'og-t-off' : 'og-t-std'}">${off ? '端材' : '定尺'}</span></td>
         <td>φ${ogEsc(it.diameter)}</td><td>${ogEsc(it.length)}</td><td>${ogEsc(displayTolerance(it.tolerance))}</td>
         <td>${ogEsc(it.thickness)}</td><td>${ogEsc(it.lot)}</td><td>${off ? '1本' : ogEsc(it.count) + '本'}</td>
-        <td>${off ? '<span style="color:#8a92a8;font-size:12px">端材（1本）</span>'
+        <td>${off ? '<div class="count-wrapper"><span class="nj-off">端材は1本</span><span class="max-label">/ 1本</span></div>'
           : `<div class="count-wrapper"><div class="count-control">
               <button type="button" data-step="-1" data-id="${ogEsc(it.id)}">-</button>
               <input type="text" class="nj-q" data-id="${ogEsc(it.id)}" value="${q}" inputmode="numeric" style="min-width:0;">

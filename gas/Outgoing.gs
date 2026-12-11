@@ -226,8 +226,24 @@ function execCheckOut(id, userName, outCount, jobNumber, batchId) {
   });
 }
 
-/** 手配番号なし出庫：フリー在庫（手配番号なし）にある材質と、材質ごとの径 */
+/** 手配番号なし出庫：材質の候補（材料通称名シートB列・重複は1つ）と、材質ごとのフリー在庫の径 */
 function getFreeStockMaterials() {
+  // 候補：材料通称名シートB列（通称名）。同じ通称名が何行あっても1つにまとめる
+  const aliasSheet = getTargetSheet("材料通称名");
+  const seen = {};
+  const materials = [];
+  if (aliasSheet && aliasSheet.getLastRow() >= 2) {
+    aliasSheet.getRange(2, 2, aliasSheet.getLastRow() - 1, 1).getValues().forEach(r => {
+      const m = String(r[0] || "").trim();
+      const k = normalizeSpecValue_(m).toUpperCase();
+      if (!m || seen[k]) return;
+      seen[k] = true;
+      materials.push(m);
+    });
+  }
+  materials.sort((a, b) => a.localeCompare(b));
+
+  // 径：在庫マスタのフリー在庫（手配番号なし・在庫あり or 端材）から、通称名ごとに集める
   const data = getTargetSheet("在庫マスタ").getDataRange().getValues();
   data.shift();
   const map = {};
@@ -236,13 +252,14 @@ function getFreeStockMaterials() {
     if (String(r[8]) !== "1" && (Number(r[6]) || 0) <= 0) return;
     const m = String(r[1] || "").trim();
     if (!m) return;
+    const k = normalizeSpecValue_(m).toUpperCase();
     const d = String(r[2] || "").replace("φ", "").trim();
-    (map[m] = map[m] || {})[d] = true;
+    (map[k] = map[k] || {})[d] = true;
   });
-  const materials = Object.keys(map).sort();
   const diameters = {};
   materials.forEach(m => {
-    diameters[m] = Object.keys(map[m]).sort((a, b) => (Number(a) - Number(b)) || a.localeCompare(b));
+    const k = normalizeSpecValue_(m).toUpperCase();
+    diameters[m] = Object.keys(map[k] || {}).sort((a, b) => (Number(a) - Number(b)) || a.localeCompare(b));
   });
   return { materials: materials, diameters: diameters };
 }
