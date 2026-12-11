@@ -226,7 +226,7 @@ function execCheckOut(id, userName, outCount, jobNumber, batchId) {
   });
 }
 
-/** 手配番号なし出庫：材質の候補（材料通称名シートB列・重複は1つ）と、材質ごとのフリー在庫の径 */
+/** 手配番号なし出庫：材質の候補（材料通称名シートB列・重複は1つ・在庫マスタのフリー在庫にあるものだけ）と、材質ごとの径 */
 function getFreeStockMaterials() {
   // 候補：材料通称名シートB列（通称名）。同じ通称名が何行あっても1つにまとめる
   const aliasSheet = getTargetSheet("材料通称名");
@@ -256,12 +256,21 @@ function getFreeStockMaterials() {
     const d = String(r[2] || "").replace("φ", "").trim();
     (map[k] = map[k] || {})[d] = true;
   });
+  // 在庫マスタ（フリー在庫）に無い通称名は候補に出さない
+  const inStock = materials.filter(m => map[normalizeSpecValue_(m).toUpperCase()]);
   const diameters = {};
-  materials.forEach(m => {
+  inStock.forEach(m => {
     const k = normalizeSpecValue_(m).toUpperCase();
-    diameters[m] = Object.keys(map[k] || {}).sort((a, b) => (Number(a) - Number(b)) || a.localeCompare(b));
+    diameters[m] = Object.keys(map[k]).sort((a, b) => (Number(a) - Number(b)) || a.localeCompare(b));
   });
-  return { materials: materials, diameters: diameters };
+  return { materials: inStock, diameters: diameters };
+}
+
+/** 径の一致（手入力の「8」と「8.0」も同じとみなす） */
+function sameDiameter_(a, b) {
+  const x = normalizeSpecValue_(a), y = normalizeSpecValue_(b);
+  if (x === y) return true;
+  return x !== "" && y !== "" && !isNaN(Number(x)) && !isNaN(Number(y)) && Number(x) === Number(y);
 }
 
 /** 手配番号なし出庫：材質（＋径）でフリー在庫を一覧
@@ -277,7 +286,7 @@ function getFreeStockBy(material, diameter) {
     if (!String(r[0] || "").trim() || String(r[9] || "").trim() !== "") return false;
     if (String(r[8]) !== "1" && (Number(r[6]) || 0) <= 0) return false;
     if (mats.indexOf(key(r[1])) < 0) return false;
-    if (dia && normalizeSpecValue_(String(r[2]).replace("φ", "")) !== dia) return false;
+    if (dia && !sameDiameter_(String(r[2]).replace("φ", ""), dia)) return false;
     return true;
   }).map(r => {
     const o = createObj(r);
