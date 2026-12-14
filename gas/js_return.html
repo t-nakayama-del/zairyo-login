@@ -216,14 +216,15 @@ function toggleReturnButton() {
 
   const checkboxes = document.querySelectorAll('.check-offcut:checked, .check-standard:checked, .check-consumed:checked');
 
-  // 端材チェックあり → 端材が1本も追加されていない
+  // 端材チェックあり → 長さが1本も入っていない（追加した札も、長さ欄の長さも無い）
   const offcutWithoutLength = [...document.querySelectorAll('.check-offcut:checked')].some(chk => {
-    return !(RETURN_OFFCUTS[chk.id.replace('chk_off_', '')] || []).length;
+    return !allOffcuts_(chk.id.replace('chk_off_', '')).length;
   });
 
-  // 長さを入れたが「追加」を押していない（返却したつもりで漏れるのを防ぐ）
+  // 長さを入れたのに端材のチェックが無い（返却したつもりで漏れるのを防ぐ）
   const lengthWithoutOffcut = [...document.querySelectorAll('#return-list .input-mm')].some(input => {
-    return !input.disabled && parseInt(input.value) > 0;
+    const chk = document.getElementById(input.id.replace('len_', 'chk_off_'));
+    return !input.disabled && parseInt(input.value) > 0 && chk && !chk.checked;
   });
 
   updateReturnAccBadges();
@@ -285,8 +286,8 @@ async function runReturn() {
     let currentCardStandardCount = 0;
     let itemBase = null;
 
-    // ── 端材として返却（追加した端材を1本ずつ返却アイテムにする） ──
-    const offs = RETURN_OFFCUTS[idSuffix] || [];
+    // ── 端材として返却（追加した札＋長さ欄の長さを1本ずつ返却アイテムにする） ──
+    const offs = allOffcuts_(idSuffix);
     if (chkOff && chkOff.checked && offs.length > 0) {
       itemBase = JSON.parse(chkOff.getAttribute('data-item'));
       const maxLen = parseInt(itemBase.length) || 0;
@@ -601,7 +602,8 @@ function returnCardHtml_(item, idSuffix, consumedDesc, locked) {
               oninput="formatNumberInput(this); validateReturnLength(this);"
               onkeydown="if (event.key === 'Enter') { event.preventDefault(); addReturnOffcut('${idSuffix}'); }">
             <span class="unit-label unit-label-short">mm</span>
-            <button type="button" class="btn-add-offcut" id="addoff_${idSuffix}" ${dis}
+            <button type="button" class="btn-add-offcut" id="addoff_${idSuffix}" disabled
+              ${(isOriginallyOffcut || actualOutCount <= 1) ? 'style="display:none"' : ''}
               onclick="addReturnOffcut('${idSuffix}')">追加</button>
           </div>
           <div class="offcut-chips" id="offs_${idSuffix}"></div>
@@ -685,7 +687,25 @@ function getReturnCardParts_(suffix) {
 }
 
 /**
- * 【端材の追加】長さ欄の値を端材1本として追加し、札にして並べる
+ * 長さ欄に今入っている長さ（正しい長さのときだけ。追加を押していなくても端材1本と数える）
+ */
+function pendingOffcutLen_(p) {
+  if (!p || !p.lenInput || p.lenInput.disabled) return '';
+  const len = parseInt(p.lenInput.value, 10);
+  const maxLen = parseInt(p.item.length, 10) || 0;
+  return (len > 0 && !(maxLen > 0 && len > maxLen)) ? String(len) : '';
+}
+/** 返却する端材の長さの一覧：追加した札 ＋ 長さ欄の長さ */
+function allOffcuts_(suffix) {
+  const p = getReturnCardParts_(suffix);
+  const offs = (RETURN_OFFCUTS[suffix] || []).slice();
+  const pend = p && p.chkOff.checked ? pendingOffcutLen_(p) : '';
+  if (pend) offs.push(pend);
+  return offs;
+}
+
+/**
+ * 【端材の追加】長さ欄の値を端材1本として札にして並べ、長さ欄を空ける（次の端材の長さを入れられるように）
  */
 function addReturnOffcut(suffix) {
   const p = getReturnCardParts_(suffix);
@@ -701,7 +721,7 @@ function addReturnOffcut(suffix) {
 
   const offs = RETURN_OFFCUTS[suffix] || (RETURN_OFFCUTS[suffix] = []);
   const std  = p.chkStd.checked ? (parseInt(p.countInput.value, 10) || 0) : 0;
-  if (offs.length + std >= p.max) return; // 持ち出し本数に達している
+  if (offs.length + 1 + std >= p.max) return; // 次の端材を入れる余りが無い（今の長さは追加しなくても1本と数える）
 
   offs.push(String(len));
   p.lenInput.value = '';
@@ -740,7 +760,7 @@ function stepReturnCount(idSuffix, step, max) {
   if (!input || !chkStd || chkStd.disabled && !chkStd.checked) return;
 
   // ★定尺の上限＝持ち出し本数−返却する端材の本数（合計が持ち出し本数を超えないように）
-  const effectiveMax = max - (RETURN_OFFCUTS[idSuffix] || []).length;
+  const effectiveMax = max - allOffcuts_(idSuffix).length;
   if (effectiveMax < 1) return;
 
   let val = parseInt(input.value) || 0;
@@ -762,7 +782,7 @@ function onReturnCountInput(el, idSuffix, actualOutCount) {
   const chkStd = document.getElementById(`chk_std_${idSuffix}`);
   if (!chkStd) return;
 
-  const effectiveMax = Math.max(1, actualOutCount - (RETURN_OFFCUTS[idSuffix] || []).length);
+  const effectiveMax = Math.max(1, actualOutCount - allOffcuts_(idSuffix).length);
 
   const v = el.value
     .replace(/[０-９]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0))
@@ -785,13 +805,10 @@ function handleExclusiveCheck(suffix, type) {
 
   if (type === 'offcut') {
     if (!p.chkOff.checked) {
-      // 端材のチェックを外したら、追加済みの端材も取り消す
+      // 端材のチェックを外したら、追加済みの端材と長さ欄も取り消す
       RETURN_OFFCUTS[suffix] = [];
+      p.lenInput.value = '';
       renderOffcutChips_(suffix);
-    } else if (!(RETURN_OFFCUTS[suffix] || []).length && parseInt(p.lenInput.value, 10)) {
-      // 長さを入れてからチェックした場合は、その長さを1本目として追加する
-      addReturnOffcut(suffix);
-      if ((RETURN_OFFCUTS[suffix] || []).length) return; // 追加できた場合は addReturnOffcut の中でもう一度ここが呼ばれる
     }
   }
 
@@ -800,6 +817,7 @@ function handleExclusiveCheck(suffix, type) {
     p.chkOff.checked = false;
     p.chkStd.checked = false;
     RETURN_OFFCUTS[suffix] = [];
+    p.lenInput.value = '';
     renderOffcutChips_(suffix);
   }
 
@@ -818,7 +836,8 @@ function refreshReturnCard_(suffix) {
   const p = getReturnCardParts_(suffix);
   if (!p || !p.chkStd || p.chkOff.closest('.return-card').classList.contains('locked')) return;
 
-  const offs     = RETURN_OFFCUTS[suffix] || [];
+  const chips    = RETURN_OFFCUTS[suffix] || [];
+  const offs     = allOffcuts_(suffix);          // 札＋長さ欄の長さ
   const consumed = !!(p.chkConsumed && p.chkConsumed.checked);
   const stdMax   = p.max - offs.length;
 
@@ -829,14 +848,18 @@ function refreshReturnCard_(suffix) {
   }
   const std  = p.chkStd.checked ? (parseInt(p.countInput.value, 10) || 0) : 0;
   const full = offs.length + std >= p.max;
+  const pend = p.chkOff.checked && !!pendingOffcutLen_(p);
+  const canAddMore = pend && chips.length + 1 + std < p.max; // 今の長さを札にして、もう1本入れられる
 
   const rowOff = p.chkOff.closest('.return-row');
   const rowStd = p.chkStd.closest('.return-row');
   const rowCon = p.chkConsumed ? p.chkConsumed.closest('.return-row') : null;
 
-  // 端材：使い切り中、または合計が持ち出し本数に達したら追加できない
-  p.lenInput.disabled = consumed || full;
-  p.addBtn.disabled   = consumed || full;
+  // 端材：使い切り中、または札と定尺だけで持ち出し本数に達したら長さは入れられない
+  //   （長さ欄に入っている1本は数に入っているので、その欄は書き直せるようにしておく）
+  p.lenInput.disabled = consumed || chips.length + std >= p.max;
+  p.addBtn.disabled   = consumed || !canAddMore;
+  p.addBtn.style.display = p.max <= 1 ? 'none' : ''; // 1本だけ持ち出した材料は、端材は1本しか無いので「追加」は出さない
   p.chkOff.disabled   = consumed || (offs.length === 0 && full);
   rowOff.classList.toggle('disabled-row', consumed || (offs.length === 0 && full));
 
@@ -857,13 +880,11 @@ function refreshReturnCard_(suffix) {
   if (p.meter) {
     if (p.chkOff.checked || p.chkStd.checked) {
       let txt = `返却 <b>${offs.length + std}</b> / ${p.max}本（定尺${std}・端材${offs.length}）`;
-      if (full) txt += `<span class="return-meter-full">持ち出し本数に達したため、これ以上追加できません</span>`;
-      if (p.chkOff.checked && offs.length === 0) txt += `<span class="return-meter-warn">端材の長さを入れて「追加」を押してください</span>`;
-      else if (pending) txt += `<span class="return-meter-warn">長さを入れたら「追加」を押してください</span>`;
+      if (full && p.max > 1) txt += `<span class="return-meter-full">持ち出し本数に達したため、これ以上追加できません</span>`;
+      if (p.chkOff.checked && offs.length === 0) txt += `<span class="return-meter-warn">端材の長さを入れてください</span>`;
+      else if (canAddMore) txt += `<span class="return-meter-hint">端材がほかにもあるときは「追加」を押して、次の長さを入れてください</span>`;
+      else if (chips.length && !pend && !full) txt += `<span class="return-meter-hint">次の端材があれば長さを入れてください（無ければこのまま返却できます）</span>`;
       p.meter.innerHTML = txt;
-      p.meter.hidden = false;
-    } else if (pending) {
-      p.meter.innerHTML = `<span class="return-meter-warn">長さを入れたら「追加」を押してください</span>`;
       p.meter.hidden = false;
     } else {
       p.meter.hidden = true;
@@ -893,7 +914,11 @@ function validateReturnLength(el) {
     el.value = String(val);
   }
   el.style.border = "";
-  refreshReturnCard_(el.id.replace('len_', '')); // 「追加を押してください」の案内を出し入れする
+  // 長さを入れたら「端材として返却」に自動でチェックを入れる（追加を押さなくても1本として返却できる）
+  const sfx = el.id.replace('len_', '');
+  const chk = document.getElementById('chk_off_' + sfx);
+  if (chk && !chk.checked && !chk.disabled && val > 0) { chk.checked = true; handleExclusiveCheck(sfx, 'offcut'); return; }
+  refreshReturnCard_(sfx);
   toggleReturnButton();
 }
 </script>

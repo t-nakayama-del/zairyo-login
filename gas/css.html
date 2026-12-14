@@ -228,9 +228,7 @@
     background: rgba(201,169,110,0.16);
     font-weight: bold;
     color: #f0d9a0;
-    position: sticky;
-    top: 0;
-    z-index: 10;
+    /* 項目の行はスクロールしても上に残さない（在庫マスタと同じく表と一緒に動く。2026-12-14） */
   }
 
   tbody tr:nth-child(even) td {
@@ -608,6 +606,8 @@
   .return-meter b { color: #f0d9a0; }
   .return-meter-full { color: #6cc496; font-weight: bold; }
   .return-meter-warn { color: #e0893d; font-weight: bold; }
+  /* 端材が2本以上あるときだけ「追加」を使う案内（1本なら長さを入れるだけで返却できる） */
+  .return-meter-hint { display: block; color: #9fd0ea; font-weight: bold; }
 
   /* ★中断保管返却：手配番号のない材料は下の枠にまとめ、グレーアウトして操作できなくする */
   .return-locked-box { margin-top: 18px; border: 1px dashed rgba(232,118,109,0.5); border-radius: 10px; padding: 12px; }

@@ -24,8 +24,8 @@
 <!-- 「ランダム」を選んでいるときは、ログイン画面を出すたび（タブを開いたとき・ログアウトしたとき）にスタンダード以外から選ぶ。
      選んだものはタブを閉じるまで sessionStorage に控えるので、画面を更新しても変わらない。前回と同じものは続けて出さない -->
 <script>
-  var SKIN_IDS = ['standard', 'f', 'd', 'g', 'e', 'k'];   // 選べるスキン（SKINS と同じ id）
-  var SKIN_RANDOM_POOL = ['f', 'd', 'g', 'e', 'k'];        // 「ランダム」で出るスキン
+  var SKIN_IDS = ['standard', 'f', 'd', 'g', 'e', 'k', 't'];   // 選べるスキン（SKINS と同じ id）
+  var SKIN_RANDOM_POOL = ['f', 'd', 'g', 'e', 'k', 't'];      // 「ランダム」で出るスキン
   function pickRandomSkin(avoid) {
     var last = avoid, s;
     try { if (!last) last = localStorage.getItem('zairyo_skin_last'); } catch (e) {}
@@ -74,7 +74,7 @@
 
   /* 窓（ガラス風） */
   .win {
-    background: linear-gradient(180deg, rgba(76,120,235,.55), rgba(18,34,110,.75));
+    background: linear-gradient(180deg, rgba(76,120,235,.95), rgba(18,34,110,.95)); /* 窓の濃さ95%（2026-12-14） */
     border: 1.5px solid rgba(220,232,255,.85); border-radius: 12px;
     box-shadow: inset 0 1px 0 rgba(255,255,255,.5), inset 0 -18px 30px rgba(0,0,30,.25), 0 8px 20px rgba(0,0,0,.45);
     text-shadow: 1px 1px 0 rgba(5,10,40,.8);
@@ -124,7 +124,7 @@
   .f-scene { display: none; }
   html[data-skin="f"] .f-scene { display: block; position: fixed; inset: 0; overflow: hidden; z-index: 0; pointer-events: none; }
   html[data-skin="f"] .f-scene canvas { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); image-rendering: pixelated; image-rendering: crisp-edges; }
-  html[data-skin="f"] .f-dim { position: absolute; inset: 0; background: #020414; opacity: .68; }
+  html[data-skin="f"] .f-dim { position: absolute; inset: 0; background: #020414; opacity: .35; } /* 背景を少し明るく（2026-12-14：.68→.35） */
   html[data-skin="f"] #login-stars { display: none; }
   html[data-skin="f"] #login-screen { z-index: 1; }
   html[data-skin="f"] #app-shell { position: relative; z-index: 1; }
@@ -898,7 +898,7 @@
      ・対象はログイン後の画面の窓（一覧・メニュー #app-main の中、名前の欄 #app-header）だけ。ログイン画面の窓は変えない
      ・名前の欄に専用の板があるスキン（TYPE-G の白・TYPE-K の銀）は、名前の欄はそのまま（一覧とメニューだけ）
      ・スタンダードはもともと窓に色がないので指定なし */
-  html[data-skin="f"] #app-main .win, html[data-skin="f"] #app-header { background: linear-gradient(180deg, rgba(76,120,235,.28), rgba(18,34,110,.40)); }
+  html[data-skin="f"] #app-main .win, html[data-skin="f"] #app-header { background: linear-gradient(180deg, rgba(76,120,235,.95), rgba(18,34,110,.95)); } /* 窓95%（TYPE-D と同じくらい濃く） */
   html[data-skin="d"] #app-main .win, html[data-skin="d"] #app-header { background: rgba(0,0,0,.90); }
   html[data-skin="g"] #app-main .win { background: rgba(24,28,35,.55); border-color: rgba(120,130,150,.8); }
   html[data-skin="e"] #app-main .win, html[data-skin="e"] #app-header { background: rgba(20,10,0,.5); }
@@ -917,6 +917,182 @@
   html[data-skin="e"] .tana-btn { color: #ffb466; }
   html[data-skin="k"] .tana-btn { color: #ffd6d7; }
   html[data-skin="g"] .tana-btn { color: #e8edf5; }
+  /* ==========================================================
+   * スキン：TYPE-T（機械の目の視界：赤い画面に照準と解析の文字）
+   *  ログイン画面の動きは3種類（A 照準ロック／B スキャン解析／C 起動ログ→レンズ）から、ログイン画面を出すたびにランダム
+   *  ログイン後の背景も3種類（1 解析の記録が下から上／2 数字と記号の雨／3 横に流れる帯＋奥の格子）からログインのたびにランダム
+   *  飾りの要素（.t-hud .t-bg .t-reticle .t-bar .t-eye）は TYPE-T のときだけ出す。動きは JS の tLoginStart / tBgBuild
+   * ========================================================== */
+  .t-hud, .t-bg, .t-reticle, .t-bar, .t-eye { display: none; }
+  html[data-skin="t"] .t-hud { display: block; }
+  html:not([data-skin="t"]) .t-boot, html:not([data-skin="t"]) .t-sweep, html:not([data-skin="t"]) .t-sweepline { display: none; }
+@keyframes tScan { from { transform: translateY(-100%); } to { transform: translateY(100vh); } }
+@keyframes tBlink { 50% { opacity: .2; } }
+@keyframes tSpin { to { transform: rotate(360deg); } }
+@keyframes tFlick { 0%,100% { opacity: 1; } 92% { opacity: 1; } 93% { opacity: .55; } 94% { opacity: 1; } }
+@keyframes tType { from { width: 0; } }
+html[data-skin="t"] { --cur: #ff3b30; --sub: #ffb3ab; }
+html[data-skin="t"] body { color: #ffe1dc; font-family: "Share Tech Mono", "Zen Kaku Gothic New", monospace; font-weight: 700;
+  background: radial-gradient(ellipse at 50% 42%, #6e0b06 0%, #3a0503 38%, #150100 75%, #070000 100%); }
+html[data-skin="t"] .stars, html[data-skin="t"] .gem-row, html[data-skin="t"] .logo, html[data-skin="t"] .f-scene, html[data-skin="t"] #login-stars { display: none !important; }
+/* 視界の重ね：走査線・ゆっくり下りる光の帯・四隅のかぎ括弧 */
+.t-hud { position: fixed; inset: 0; z-index: 3; pointer-events: none; }
+.t-hud::before { content: ""; position: absolute; inset: 0; background: repeating-linear-gradient(0deg, rgba(0,0,0,.22) 0 1px, transparent 1px 3px); }
+.t-hud::after { content: ""; position: absolute; left: 0; right: 0; height: 120px; background: linear-gradient(180deg, transparent, rgba(255,70,50,.10), transparent); animation: tScan 6s linear infinite; }
+.t-hud .cn { position: absolute; width: 34px; height: 34px; border: 2px solid rgba(255,80,60,.85); }
+.t-hud .cn.a { top: 10px; left: 10px; border-right: 0; border-bottom: 0; } .t-hud .cn.b { top: 10px; right: 10px; border-left: 0; border-bottom: 0; }
+.t-hud .cn.c { bottom: 10px; left: 10px; border-right: 0; border-top: 0; } .t-hud .cn.d { bottom: 10px; right: 10px; border-left: 0; border-top: 0; }
+.t-hud .rd { position: absolute; top: 18px; right: 54px; font: 12px/1.55 "Share Tech Mono", monospace; color: rgba(255,170,160,.85); text-align: right; white-space: pre; }
+.t-hud .rd b { color: #fff; font-weight: 400; }
+.t-hud .rl { position: absolute; bottom: 18px; left: 54px; font: 12px/1.55 "Share Tech Mono", monospace; color: rgba(255,170,160,.75); white-space: pre; }
+.t-hud .rl .blk { animation: tBlink 1s steps(2) infinite; color: #fff; }
+/* 窓 */
+html[data-skin="t"] .win { background: rgba(28,2,0,.82); border: 1px solid rgba(255,70,50,.85); border-radius: 0; text-shadow: 0 0 6px rgba(255,60,40,.45);
+  box-shadow: 0 0 0 1px rgba(0,0,0,.6), 0 0 18px rgba(255,40,20,.25) inset; }
+html[data-skin="t"] #app-main .win, html[data-skin="t"] #app-header { background: rgba(28,2,0,.82); }
+/* ログイン画面：真ん中に回る照準、文字は解析の表示風 */
+html[data-skin="t"] #login-screen { font-family: "Share Tech Mono", "Zen Kaku Gothic New", monospace; animation: tFlick 5s infinite; }
+html[data-skin="t"] .t-reticle { display: block; position: relative; width: 150px; height: 150px; margin-bottom: 8px; }
+html[data-skin="t"] .t-reticle svg { position: absolute; inset: 0; }
+html[data-skin="t"] .t-reticle .spin { animation: tSpin 8s linear infinite; transform-origin: 75px 75px; }
+html[data-skin="t"] .t-reticle .tag { position: absolute; left: 118px; top: 8px; font: 11px "Share Tech Mono", monospace; color: #fff; white-space: nowrap; text-align: left; line-height: 1.4; }
+html[data-skin="t"] #login-screen h1 { font-family: "Share Tech Mono", "Zen Kaku Gothic New", monospace; font-weight: 700; color: #fff; letter-spacing: .12em; text-shadow: 0 0 10px rgba(255,60,40,.9), 0 0 2px #ff3b30; }
+html[data-skin="t"] #login-subtitle { font: 13px "Share Tech Mono", monospace; letter-spacing: .3em; color: #ff5a4a; text-shadow: none; }
+html[data-skin="t"] #login-screen p { color: #ffc9c2; text-shadow: none; font-size: 14px; }
+html[data-skin="t"] .login-panel { border-left: 0; border-right: 0; }
+html[data-skin="t"] .login-panel .start { font: 13px "Share Tech Mono", monospace; letter-spacing: .3em; color: #ff3b30; animation: tBlink 1s steps(2) infinite; }
+/* ヘッダー */
+html[data-skin="t"] #app-name { color: #fff; }
+html[data-skin="t"] #app-role, html[data-skin="t"] #app-name-row .caret, html[data-skin="t"] #logout-link { color: #ff8a7d; }
+html[data-skin="t"] #app-avatar { width: 38px; height: 38px; background: none; }
+html[data-skin="t"] #app-avatar svg .spin { animation: tSpin 6s linear infinite; transform-origin: 19px 19px; }
+/* 一覧 */
+html[data-skin="t"] .panel-head .ttl { color: #fff; letter-spacing: .08em; }
+html[data-skin="t"] .panel-head .ttl::before { content: "▮ SCAN // "; color: #ff3b30; font-family: "Share Tech Mono", monospace; }
+html[data-skin="t"] .panel-head .cnt { color: #ff3b30; }
+html[data-skin="t"] .group-title { color: #ff6a5c; letter-spacing: .04em; }
+html[data-skin="t"] .group-title::before { content: "> "; color: #fff; }
+html[data-skin="t"] .item-row { position: relative; border-radius: 0; background: rgba(255,40,20,.06); border: 1px solid rgba(255,70,50,.35); box-shadow: none; }
+html[data-skin="t"] .item-row .t { color: #fff; }
+html[data-skin="t"] .item-row .s { color: #ffb3ab; }
+html[data-skin="t"] .item-row.cur { background: rgba(255,40,20,.16); border-color: transparent;
+  outline: 2px solid #ff3b30; outline-offset: -2px; box-shadow: 0 0 16px rgba(255,50,30,.45); }
+html[data-skin="t"] .item-row.cur::before { content: "TARGET ▸ LOCKED"; position: absolute; left: auto; right: 8px; top: 6px; transform: none; border: 0; filter: none; animation: tBlink 1s steps(2) infinite;
+  font: 11px "Share Tech Mono", monospace; color: #fff; background: #ff3b30; padding: 1px 6px; }
+html[data-skin="t"] .pill { border-radius: 0; font-family: "Share Tech Mono", "Zen Kaku Gothic New", monospace; }
+html[data-skin="t"] .pill.out { background: #ff3b30; color: #fff; }
+html[data-skin="t"] .consume-btn { background: #c4170f; border: 1px solid #ff6a5c; border-radius: 0; color: #fff; text-shadow: none; letter-spacing: .06em; box-shadow: 0 0 12px rgba(255,50,30,.5); }
+/* メニュー */
+html[data-skin="t"] #cmd-bar button { color: #ffd0ca; border-radius: 0; }
+html[data-skin="t"] #cmd-bar button.active { background: rgba(255,59,48,.22); color: #fff; box-shadow: inset 3px 0 0 #ff3b30; border: 1px solid rgba(255,70,50,.8); }
+html[data-skin="t"] #cmd-bar button.active::before { border-left-color: #ff3b30; filter: drop-shadow(0 0 6px #ff3b30); }
+html[data-skin="t"] #cmd-bar .sep { border-top: 1px dashed rgba(255,70,50,.5); }
+/* 位置の調整：ログイン画面は解析の文字を左上に。ログイン後は右下（メニューの下の空き）だけに出し、左下の文字は出さない */
+html[data-skin="t"] { background: #070000; }
+html[data-skin="t"] body { min-height: 100vh; }
+.t-hud .rd { right: auto; left: 54px; text-align: left; }
+html.t-app .t-hud .rl { display: none; }
+html.t-app .t-hud .rd { top: auto; left: auto; right: 30px; bottom: 30px; text-align: right; }
+/* ===== TYPE-T ログイン画面の動き（共通） ===== */
+@keyframes tOn { 0% { opacity: 0; } 8% { opacity: 1; filter: brightness(2.2); } 14% { opacity: .15; } 22% { opacity: 1; filter: brightness(1.4); } 30% { opacity: .6; } 40%,100% { opacity: 1; filter: none; } }
+@keyframes tCorner { from { opacity: 0; transform: scale(2.2); } to { opacity: 1; transform: none; } }
+@keyframes tShow { from { opacity: 0; } to { opacity: 1; } }
+@keyframes tPanel { 0% { opacity: 0; transform: scaleX(0); } 60% { opacity: 1; transform: scaleX(1.03); } 100% { opacity: 1; transform: none; } }
+@keyframes tGlitch { 0% { opacity: 0; transform: translateX(-10px); clip-path: inset(0 0 65% 0); }
+  15% { opacity: 1; transform: translateX(8px); clip-path: inset(45% 0 0 0); } 30% { transform: translateX(-4px); clip-path: inset(0 0 25% 0); }
+  45% { transform: translateX(3px); clip-path: inset(60% 0 5% 0); } 60%,100% { opacity: 1; transform: none; clip-path: inset(0); } }
+@keyframes tZoom { 0% { opacity: 0; transform: scale(2.6) rotate(-120deg); } 70% { opacity: 1; transform: scale(.94) rotate(6deg); } 100% { opacity: 1; transform: none; } }
+@keyframes tLock { 0%,100% { filter: none; } 50% { filter: drop-shadow(0 0 14px #ff3b30) brightness(2); } }
+@keyframes tDraw { to { stroke-dashoffset: 0; } }
+@keyframes tReveal { from { clip-path: inset(0 0 0 0); } to { clip-path: inset(100% 0 0 0); } }
+@keyframes tSweep { from { top: 0; opacity: 1; } 95% { opacity: 1; } to { top: 100%; opacity: 0; } }
+@keyframes tRing { from { opacity: 0; transform: scale(0); } 70% { opacity: 1; } to { opacity: 1; transform: none; } }
+@keyframes tIris { 50% { r: 9; opacity: .55; } }
+@keyframes tFade { to { opacity: 0; visibility: hidden; } }
+html[data-skin="t"].tA #login-screen > *, html[data-skin="t"].tC #login-screen > * { opacity: 0; }
+html[data-skin="t"] .t-hud .cn { opacity: 0; animation: tCorner .35s ease-out both; }
+html[data-skin="t"] .t-hud .rd, html[data-skin="t"] .t-hud .rl { opacity: 1; }
+.t-type::after { content: "█"; margin-left: 2px; animation: tBlink .8s steps(2) infinite; }
+.t-type.done::after { content: ""; }
+
+/* ---------- 案A：照準ロック ---------- */
+html[data-skin="t"].tA #login-screen { animation: tOn .7s both, tFlick 6s 3s infinite; }
+html[data-skin="t"].tA .t-hud .cn { animation-delay: .5s; }
+html[data-skin="t"].tA #login-screen > .t-reticle { opacity: 1; animation: tZoom .9s .6s cubic-bezier(.2,.8,.2,1) both, tLock .18s 1.5s 4 steps(2); }
+html[data-skin="t"].tA .t-reticle .tag { opacity: 0; animation: tShow .01s 1.55s both; }
+html[data-skin="t"].tA #login-screen > h1 { animation: tGlitch .55s 2.1s both; }
+html[data-skin="t"].tA #login-screen > #login-subtitle { opacity: 1; }
+html[data-skin="t"].tA #login-screen > p { animation: tShow .4s 3.1s both; }
+html[data-skin="t"].tA #login-screen > .login-panel { animation: tPanel .35s 3.5s ease-out both; }
+
+/* ---------- 案B：スキャン解析（上から光が走って画面が出る → 丸棒を線で描いて材質を判定） ---------- */
+html[data-skin="t"].tB #login-screen > * { opacity: 1; }
+.t-sweep { position: fixed; inset: 0; z-index: 2; pointer-events: none; background: #070000; animation: tReveal 1.3s .3s cubic-bezier(.5,0,.5,1) both; }
+.t-sweepline { position: fixed; left: 0; right: 0; height: 3px; z-index: 3; pointer-events: none; background: #ff3b30; box-shadow: 0 0 18px 6px rgba(255,59,48,.7);
+  animation: tSweep 1.3s .3s cubic-bezier(.5,0,.5,1) both; }
+html[data-skin="t"].tB .t-bar { display: block; position: relative; width: 240px; height: 150px; margin-bottom: 6px; }
+html[data-skin="t"].tB .t-bar svg { position: absolute; inset: 0; overflow: visible; }
+html[data-skin="t"].tB .t-bar .ln { fill: none; stroke: #ff3b30; stroke-width: 2; stroke-dasharray: 1; stroke-dashoffset: 1; }
+html[data-skin="t"].tB .t-bar .l1 { animation: tDraw .45s 1.6s ease-out forwards; } html[data-skin="t"].tB .t-bar .l2 { animation: tDraw .45s 1.8s ease-out forwards; }
+html[data-skin="t"].tB .t-bar .l3 { animation: tDraw .45s 2.0s ease-out forwards; } html[data-skin="t"].tB .t-bar .l4 { animation: tDraw .45s 2.2s ease-out forwards; }
+html[data-skin="t"].tB .t-bar .dm { fill: none; stroke: rgba(255,170,160,.8); stroke-width: 1; stroke-dasharray: 1; stroke-dashoffset: 1; animation: tDraw .35s 2.5s forwards; }
+html[data-skin="t"].tB .t-bar .tx { font: 11px "Share Tech Mono", monospace; fill: #fff; opacity: 0; animation: tShow .01s 2.75s forwards; }
+html[data-skin="t"].tB .t-bar .res { position: absolute; left: 50%; bottom: -6px; transform: translateX(-50%); white-space: nowrap; font: 12px "Share Tech Mono", monospace; color: #fff; background: #ff3b30; padding: 1px 8px; opacity: 0; animation: tShow .01s 3.6s forwards, tBlink .5s 3.6s 3 steps(2); }
+html[data-skin="t"].tB #login-screen > h1 { animation: tGlitch .5s 3.9s both; }
+html[data-skin="t"].tB #login-screen > #login-subtitle { animation: tShow .3s 4.2s both; }
+html[data-skin="t"].tB #login-screen > p { animation: tShow .3s 4.4s both; }
+html[data-skin="t"].tB #login-screen > .login-panel { animation: tPanel .35s 4.6s ease-out both; }
+html[data-skin="t"].tB .t-reticle { display: none !important; }
+
+/* ---------- 案C：起動ログ → 目のレンズが開く ---------- */
+.t-boot { position: fixed; inset: 0; z-index: 5; background: #000; padding: 18px 20px; overflow: hidden; pointer-events: none;
+  font: 12px/1.45 "Share Tech Mono", monospace; color: #ff7a6e; white-space: pre; animation: tFade .35s 2.3s forwards; }
+.t-boot b { color: #fff; font-weight: 400; }
+html[data-skin="t"].tC .t-eye { display: block; position: relative; width: 150px; height: 150px; margin-bottom: 8px; }
+html[data-skin="t"].tC .t-eye svg { position: absolute; inset: 0; overflow: visible; }
+html[data-skin="t"].tC .t-eye .rg { fill: none; stroke: #ff3b30; transform-origin: 75px 75px; animation: tRing .5s both; }
+html[data-skin="t"].tC .t-eye .r1 { stroke-width: 1; opacity: .5; animation-delay: 2.5s; } html[data-skin="t"].tC .t-eye .r2 { stroke-width: 2; animation-delay: 2.65s; }
+html[data-skin="t"].tC .t-eye .r3 { stroke-width: 6; stroke-dasharray: 10 6; animation: tRing .5s 2.8s both, tSpin 10s 3.3s linear infinite; }
+html[data-skin="t"].tC .t-eye .core { fill: #ff3b30; filter: drop-shadow(0 0 12px #ff3b30); transform-origin: 75px 75px; animation: tRing .4s 3.0s both; }
+html[data-skin="t"].tC .t-eye .core2 { fill: #fff; transform-origin: 75px 75px; animation: tRing .3s 3.2s both, tIris 2.4s 3.6s ease-in-out infinite; }
+html[data-skin="t"].tC #login-screen > .t-eye { opacity: 1; }
+html[data-skin="t"].tC #login-screen > h1 { opacity: 1; }
+html[data-skin="t"].tC #login-screen > #login-subtitle { animation: tShow .3s 4.4s both; }
+html[data-skin="t"].tC #login-screen > p { animation: tShow .3s 4.6s both; }
+html[data-skin="t"].tC #login-screen > .login-panel { animation: tPanel .35s 4.8s ease-out both; }
+html[data-skin="t"].tC .t-reticle { display: none !important; }
+html[data-skin="t"].tC .t-hud .cn { animation-delay: 2.4s; }
+
+@media (prefers-reduced-motion: reduce) {
+  html[data-skin="t"] *, .t-boot, .t-sweep, .t-sweepline { animation: none !important; }
+  html[data-skin="t"] #login-screen > * { opacity: 1 !important; }
+  .t-boot, .t-sweep, .t-sweepline { display: none; }
+}
+html[data-skin="t"] #login-screen > #tana-link { opacity: 1; animation: tShow .3s .6s both; }
+html[data-skin="t"].tC #login-screen > #tana-link { animation-delay: 2.6s; }
+/* ログイン後の背景：文字が流れる（3種類からランダム。中身は JS の T_BG で作る） */
+html[data-skin="t"] #app-shell { position: relative; z-index: 1; }
+html[data-skin="t"] .t-bg { display: block; position: fixed; inset: 0; z-index: 0; overflow: hidden; pointer-events: none; font-family: "Share Tech Mono", monospace; }
+@keyframes tUp { from { transform: translateY(0); } to { transform: translateY(-50%); } }
+@keyframes tLeft { from { transform: translateX(0); } to { transform: translateX(-50%); } }
+@keyframes tFall { from { transform: translateY(-100%); } to { transform: translateY(100vh); } }
+/* 案1：解析ログが下から上へ流れる（画面の左右と窓の後ろ） */
+.t-bg.v1 .col { position: absolute; top: 0; width: 34%; color: rgba(255,110,95,.30); font-size: 13px; line-height: 1.7; white-space: pre; animation: tUp 40s linear infinite; }
+.t-bg.v1 .col.c1 { left: 1%; } .t-bg.v1 .col.c2 { left: 36%; animation-duration: 55s; color: rgba(255,110,95,.18); } .t-bg.v1 .col.c3 { left: 70%; animation-duration: 47s; }
+.t-bg.v1 .col b { color: rgba(255,235,230,.45); font-weight: 400; }
+/* 案2：数字と材料名の雨（縦に落ちる） */
+.t-bg.v2 .drop { position: absolute; top: 0; writing-mode: vertical-rl; text-orientation: upright; font-size: 14px; letter-spacing: 2px; color: rgba(255,80,60,.32); animation: tFall linear infinite; }
+.t-bg.v2 .drop::first-letter { color: rgba(255,240,235,.75); }
+/* 案3：横に流れる帯（テロップ）が数段 ＋ 奥に走査の格子 */
+.t-bg.v3::before { content: ""; position: absolute; left: -50%; right: -50%; bottom: -10%; height: 60%; transform: perspective(500px) rotateX(62deg); transform-origin: bottom;
+  background: repeating-linear-gradient(90deg, rgba(255,60,40,.22) 0 1px, transparent 1px 60px), repeating-linear-gradient(0deg, rgba(255,60,40,.22) 0 1px, transparent 1px 60px); }
+.t-bg.v3 .tape { position: absolute; left: 0; white-space: nowrap; font-size: 13px; color: rgba(255,120,105,.35); animation: tLeft 60s linear infinite; }
+.t-bg.v3 .tape b { color: rgba(255,235,230,.55); font-weight: 400; }
+.t-bg.v3 .tape.big { font-size: 42px; color: rgba(255,60,40,.10); letter-spacing: .1em; animation-duration: 90s; }
+@media (prefers-reduced-motion: reduce) { .t-bg * { animation: none !important; } }
+  .skin-mini-t { background: radial-gradient(ellipse at 50% 42%, #6e0b06 0%, #2a0402 60%, #070000 100%); grid-template-columns: 1fr 24px; grid-template-rows: 14px 1fr; }
+  .skin-mini-t i { border: 1px solid #ff3b30; background: rgba(255,40,20,.1); border-radius: 0; }
+  .skin-mini-t i:first-child { grid-column: 1 / -1; background: rgba(255,59,48,.35); }
 </style>
 </head>
 <body>
@@ -925,6 +1101,8 @@
 <div class="d-scene" id="d-scene" aria-hidden="true"><canvas id="d-scene-cv" width="128" height="128"></canvas></div>
 <!-- TYPE-F の背景：水晶の塔のダンジョンマップ（4種類からランダム。暗くして文字を読みやすく。中身は JS で描く） -->
 <div class="f-scene" id="f-scene" aria-hidden="true"><canvas id="f-scene-cv" width="80" height="160"></canvas><div class="f-dim"></div></div>
+<!-- TYPE-T のログイン後の背景：文字が流れる（3種類からランダム。中身は JS の tBgBuild で作る） -->
+<div class="t-bg" id="t-bg" aria-hidden="true"></div>
 <div class="screen">
 
   <!-- ログイン画面 -->
@@ -950,6 +1128,10 @@
     <img class="logo" id="login-logo" src="icons/icon-192.png?v=20261202" alt="" width="88" height="88">
     <!-- TYPE-F のときだけ、アイコンの画像の代わりに出す大きなクリスタル（中身は JS で描く） -->
     <div class="f-crystal" id="login-crystal" aria-hidden="true"><div class="halo"></div><div class="floor"></div><div class="big"><span id="login-crystal-gem"></span><div class="shine"></div></div></div>
+    <!-- TYPE-T のときだけ出す飾り：照準（動きA）・丸棒の解析図（動きB）・目のレンズ（動きC）。どれを出すかは html の class tA／tB／tC -->
+    <div class="t-reticle" aria-hidden="true"><svg viewBox="0 0 150 150" width="150" height="150"><g fill="none" stroke="#ff3b30"><circle cx="75" cy="75" r="44" stroke-width="2" opacity=".9"/><circle cx="75" cy="75" r="6" stroke-width="2"/><g class="spin" stroke-width="3"><path d="M75 15 A60 60 0 0 1 120 35"/><path d="M135 75 A60 60 0 0 1 115 120"/><path d="M75 135 A60 60 0 0 1 30 115"/><path d="M15 75 A60 60 0 0 1 35 30"/></g><path d="M75 0V26M75 124V150M0 75H26M124 75H150" stroke-width="1.5"/></g></svg><div class="tag">ANALYSIS<br>MATERIAL<br>MATCH 98.2%</div></div>
+    <div class="t-bar" aria-hidden="true"><svg viewBox="0 0 240 150" width="240" height="150"><ellipse class="ln l1" pathLength="1" cx="40" cy="70" rx="14" ry="34"/><path class="ln l2" pathLength="1" d="M40 36 H200"/><path class="ln l3" pathLength="1" d="M40 104 H200"/><ellipse class="ln l4" pathLength="1" cx="200" cy="70" rx="14" ry="34"/><path class="dm" pathLength="1" d="M40 122 V134 M200 122 V134 M40 128 H200 M222 36 H232 M222 104 H232 M227 36 V104"/><text class="tx" x="120" y="146" text-anchor="middle">L 2000</text><text class="tx" x="236" y="74">φ20</text><text class="tx" x="0" y="20">SCANNING... <tspan id="t-pct">98.2</tspan>%</text></svg><div class="res">SUS304 ▸ IDENTIFIED</div></div>
+    <div class="t-eye" aria-hidden="true"><svg viewBox="0 0 150 150" width="150" height="150"><circle class="rg r1" cx="75" cy="75" r="70"/><circle class="rg r2" cx="75" cy="75" r="52"/><circle class="rg r3" cx="75" cy="75" r="38"/><circle class="core" cx="75" cy="75" r="22"/><circle class="core2" cx="75" cy="75" r="6"/></svg></div>
     <h1 id="login-title"></h1>
     <div id="login-subtitle"></div>
     <div class="g-stripes" aria-hidden="true"><i></i><i></i><i></i></div>
@@ -989,6 +1171,9 @@
   <div class="stars d-stars" id="app-stars" aria-hidden="true"></div>
 
 </div>
+
+<!-- TYPE-T の視界の重ね：走査線・四隅のかぎ括弧・解析の文字（中身は JS の tLoginStart／tLoginStop） -->
+<div class="t-hud" id="t-hud" aria-hidden="true"><div class="cn a"></div><div class="cn b"></div><div class="cn c"></div><div class="cn d"></div><div class="rd" id="t-rd"></div><div class="rl" id="t-rl"></div></div>
 
 <!-- 使い切り確認モーダル -->
 <div id="confirm-overlay" hidden>
@@ -1160,7 +1345,8 @@ var SKINS = [
   { id: 'd',        name: 'TYPE-D',      loginTitle: '材料クエスト',       loginSub: '〜ZAIRYO QUEST〜',   start: '▶ 冒険を始める' },
   { id: 'g',        name: 'TYPE-G',      loginTitle: '材料オペレーション', loginSub: '〜ZAIRYO OPERATION〜', start: '' },
   { id: 'e',        name: 'TYPE-E',      loginTitle: '材料計画',           loginSub: 'PROJECT ZAIRYO',      start: 'SYSTEM READY' },
-  { id: 'k',        name: 'TYPE-K',      loginTitle: '材料仮面',           loginSub: 'ZAIRYO KAMEN',        start: '' }
+  { id: 'k',        name: 'TYPE-K',      loginTitle: '材料仮面',           loginSub: 'ZAIRYO KAMEN',        start: '' },
+  { id: 't',        name: 'TYPE-T',      loginTitle: '材料ビジョン',       loginSub: 'ZAIRYO VISION // SCAN MODE', start: '> SYSTEM ONLINE' }
 ];
 var SKIN_KEY = 'zairyo_skin', SKIN_NOW_KEY = 'zairyo_skin_now';
 // スキンを選ぶ窓では、スタンダードの次に「ランダム」を出す
@@ -1187,6 +1373,7 @@ function showSkin(id) {
   document.documentElement.setAttribute('data-skin', id);
   applySkinTexts();
   if (Auth.user) renderAvatar();
+  tSkinChanged(); // TYPE-T の動き・背景を当て直す
 }
 
 // ログアウトしたとき：「ランダム」なら、次のログイン画面のスキンを選び直す
@@ -1214,7 +1401,7 @@ function applySkinTexts() {
   document.getElementById('login-start').textContent = sk.start;
 }
 
-// 名前の横：TYPE-F はドット絵のクリスタル、TYPE-D は剣、TYPE-G は紋章か盾（ランダム）、TYPE-E は六角の警告灯、TYPE-K はベルトのバックル、スタンダードは名前の頭文字
+// 名前の横：TYPE-F はドット絵のクリスタル、TYPE-D は剣、TYPE-G は紋章か盾（ランダム）、TYPE-E は六角の警告灯、TYPE-K はベルトのバックル、TYPE-T は回る照準、スタンダードは名前の頭文字
 function renderAvatar() {
   var el = document.getElementById('app-avatar');
   var id = currentSkin().id;
@@ -1231,6 +1418,7 @@ function renderAvatar() {
   else if (id === 'g') el.innerHTML = G_ICONS[currentGIcon()];
   else if (id === 'e') el.innerHTML = E_ICON;
   else if (id === 'k') el.innerHTML = K_ICON;
+  else if (id === 't') el.innerHTML = T_ICON;
   else el.textContent = ((Auth.user && Auth.user.name) || '?').charAt(0);
 }
 
@@ -1757,10 +1945,179 @@ function restoreSession() {
   }
 }
 
+/* ---------- TYPE-T（機械の目の視界） ----------
+ *  ログイン画面の動き：A 照準ロック／B スキャン解析／C 起動ログ→レンズが開く。ログイン画面を出すたびにランダム（前回と同じものは続けない）
+ *  ログイン後の背景：1 解析の記録が下から上／2 数字と記号の雨／3 横に流れる帯＋奥の格子。ログインのたびにランダム（タブを閉じるまでは同じ）
+ *  見た目は CSS の html[data-skin="t"]、どの動きかは html の class（tA／tB／tC）で切り替える。中身は固定の文字だけ（データは入らない）
+ */
+var T_LOGIN_LAST_KEY = 'zairyo_tlogin_last', T_BG_KEY = 'zairyo_tbg', T_BG_LAST_KEY = 'zairyo_tbg_last';
+var T_ICON = '<svg viewBox="0 0 38 38" width="38" height="38" role="img" aria-label="照準"><g fill="none" stroke="#ff3b30"><circle cx="19" cy="19" r="10" stroke-width="2"/><circle cx="19" cy="19" r="2.5" fill="#ff3b30"/><g class="spin" stroke-width="2"><path d="M19 3 A16 16 0 0 1 32 10"/><path d="M19 35 A16 16 0 0 1 6 28"/></g></g></svg>';
+var T_RD = ['VISION MODE <b>ACTIVE</b>', 'SCAN  <b>ZAIRYO-T</b>', 'LOT   <b>260661</b>', 'DIST  <b>01.42 m</b>', 'STATUS <b>OK</b>'];
+var T_RL = ['&gt; IDENTIFY ......... OK', '&gt; TRACK OUT ITEMS .. OK', '&gt; AWAITING INPUT <span class="blk">█</span>'];
+var T_BOOT = ['ZR-T BIOS v2.6 ............ OK', 'MEMORY CHECK 65536K ....... OK', 'OPTICS MODULE ............. ONLINE', 'THERMAL SENSOR ............ ONLINE', 'LOAD /sys/vision/red.cfg',
+  'LOAD /db/zairyo/master .... OK', 'LOAD /db/zairyo/alias ..... OK', 'LINK TABLET-NODE 01 ....... OK', 'CALIBRATE RETICLE ......... OK', 'MATCH ENGINE .............. READY', 'SCAN MODE ................. ENABLED', '> START VISION'];
+var T = { timers: [] };
+
+function tReduced() {
+  try { return !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches); } catch (e) { return false; }
+}
+// list の中から1つ（前回と同じものは続けて出さない）
+function tPick(list, lastKey) {
+  var last = null, s;
+  try { last = localStorage.getItem(lastKey); } catch (e) {}
+  do { s = list[Math.floor(Math.random() * list.length)]; } while (s === last && list.length > 1);
+  try { localStorage.setItem(lastKey, s); } catch (e) {}
+  return s;
+}
+function tLater(fn, ms) { T.timers.push(setTimeout(fn, ms)); }
+function tTypeLines(el, lines, start, step) {
+  if (!el) return;
+  el.textContent = '';
+  lines.forEach(function (s, i) { tLater(function () { el.innerHTML += (i ? '\n' : '') + s; }, start + i * step); });
+}
+function tTypeText(el, s, start, step) {
+  if (!el) return;
+  el.textContent = '';
+  el.classList.add('t-type');
+  tLater(function () {
+    var i = 0;
+    (function next() {
+      el.textContent = s.slice(0, ++i);
+      if (i < s.length) tLater(next, step); else el.classList.add('done');
+    })();
+  }, start);
+}
+
+// ログイン画面の動きを止めて、文字を全部出した状態にする（ログインしたとき・スキンを変えたとき）
+function tLoginStop() {
+  T.timers.forEach(function (t) { clearTimeout(t); });
+  T.timers = [];
+  ['t-boot', 't-sweep', 't-sweepline'].forEach(function (c) {
+    var el = document.querySelector('body > .' + c);
+    if (el) el.parentNode.removeChild(el);
+  });
+  document.getElementById('t-rd').innerHTML = T_RD.join('\n');
+  document.getElementById('t-rl').innerHTML = T_RL.join('\n');
+  document.getElementById('t-pct').textContent = '98.2';
+  ['login-title', 'login-subtitle'].forEach(function (id) { document.getElementById(id).classList.remove('t-type', 'done'); });
+  var sk = currentSkin();
+  if (sk.id === 't') {
+    document.getElementById('login-title').textContent = sk.loginTitle;
+    document.getElementById('login-subtitle').textContent = sk.loginSub;
+  }
+}
+
+// ログイン画面を出すとき：TYPE-T なら3種類の動きから1つ選んで最初から動かす
+function tLoginStart() {
+  var H = document.documentElement;
+  H.classList.remove('tA', 'tB', 'tC');
+  tLoginStop();
+  if (currentSkin().id !== 't' || document.getElementById('login-screen').hidden) return;
+  var v = tPick(['A', 'B', 'C'], T_LOGIN_LAST_KEY);
+  void H.offsetWidth; // 同じ動きでも最初から動き直すように
+  H.classList.add('t' + v);
+  if (tReduced()) return; // 動きを減らす設定の端末は、最初から全部出す（CSS 側も動きを止める）
+  var sk = currentSkin(), rd = document.getElementById('t-rd'), rl = document.getElementById('t-rl');
+  var title = document.getElementById('login-title'), sub = document.getElementById('login-subtitle');
+  if (v === 'A') {
+    tTypeLines(rd, T_RD, 700, 140);
+    tTypeText(sub, sk.loginSub, 2600, 40);
+    tTypeLines(rl, T_RL, 3700, 220);
+  } else if (v === 'B') {
+    var sw = document.createElement('div'); sw.className = 't-sweep';
+    var sl = document.createElement('div'); sl.className = 't-sweepline';
+    document.body.appendChild(sw); document.body.appendChild(sl);
+    tLater(function () { if (sw.parentNode) sw.parentNode.removeChild(sw); if (sl.parentNode) sl.parentNode.removeChild(sl); }, 1800);
+    var pct = document.getElementById('t-pct');
+    pct.textContent = '0.0';
+    tLater(function () {
+      var n = 0;
+      (function next() { n = Math.min(98.2, n + 3.7); pct.textContent = n.toFixed(1); if (n < 98.2) tLater(next, 35); })();
+    }, 1600);
+    tTypeLines(rd, T_RD, 1700, 120);
+    tTypeLines(rl, T_RL, 4700, 220);
+  } else {
+    var bt = document.createElement('div'); bt.className = 't-boot'; bt.setAttribute('aria-hidden', 'true');
+    document.body.appendChild(bt);
+    T_BOOT.forEach(function (s, i) {
+      tLater(function () { bt.innerHTML += (i ? '\n' : '') + s.replace(/(OK|ONLINE|READY|ENABLED)$/, '<b>$1</b>'); }, 120 + i * 170);
+    });
+    tLater(function () { if (bt.parentNode) bt.parentNode.removeChild(bt); }, 2800);
+    tTypeText(title, sk.loginTitle, 3500, 120);
+    tTypeLines(rd, T_RD, 2600, 120);
+    tTypeLines(rl, T_RL, 5000, 220);
+  }
+}
+
+// ログイン後の背景の中身（材料名・数字は飾りの作り物。本物のデータは使わない）
+var T_MATS = ['SUS304', 'SUS303', 'SUS316', 'A5056B', 'C3604', 'S45C', 'SKD11', 'POM', 'PEEK', 'SUS440C', 'A2017B', 'C1100B', 'SS400'];
+function tAny(a) { return a[Math.floor(Math.random() * a.length)]; }
+function tLines(n) {
+  var out = [];
+  for (var i = 0; i < n; i++) {
+    var m = tAny(T_MATS), d = [6, 8, 10, 12, 16, 18, 20, 25, 30, 40][i % 10], l = [2000, 2200, 2500, 3000, 430, 820][i % 6], lot = 260000 + ((i * 137) % 900);
+    out.push(tAny([
+      'SCAN  ' + m + ' φ' + d + ' L' + l + ' ........ <b>OK</b>',
+      'LOT   ' + lot + '  MATCH ' + (90 + ((i * 7) % 10) + ((i * 3) % 10) / 10).toFixed(1) + '%',
+      'TRACK ' + tAny(['7.10-1', '5.20-22', '10.15-6', '11.5-4']) + ' ▸ <b>OUT</b>',
+      '0x' + ('00000000' + ((i * 2654435761) >>> 0).toString(16).toUpperCase()).slice(-8) + '  ' + m,
+      'ANALYZE φ' + d + ' TOL -0.0' + (i % 5) + '  <b>PASS</b>',
+      '&gt; STOCK ' + m + ' φ' + d + ' ×' + ((i % 9) + 1)
+    ]));
+  }
+  return out.join('\n');
+}
+var T_BG = {
+  '1': function () {
+    return [1, 2, 3].map(function (c) { var s = tLines(70); return '<div class="col c' + c + '">' + s + '\n' + s + '</div>'; }).join('');
+  },
+  '2': function () {
+    var h = '';
+    for (var i = 0; i < 28; i++) {
+      var s = '';
+      for (var j = 0; j < 14; j++) s += tAny(['0', '1', '2', '3', '4', '5', '6', '7', '8', '9', 'φ', 'L', 'S', 'U', 'A', 'C', 'ー']);
+      h += '<div class="drop" style="left:' + (i * 3.6 + Math.random() * 2).toFixed(1) + '%;animation-duration:' + (7 + Math.random() * 9).toFixed(1) + 's;animation-delay:-' + (Math.random() * 12).toFixed(1) + 's">' + s + '</div>';
+    }
+    return h;
+  },
+  '3': function () {
+    var h = '<div class="tape big" style="top:8%">ZAIRYO VISION // SCAN MODE // TARGET TRACKING // ZAIRYO VISION // SCAN MODE // TARGET TRACKING //</div>';
+    [22, 34, 46, 58, 70, 82].forEach(function (y) {
+      var s = tLines(14).replace(/\n/g, '　／　');
+      h += '<div class="tape" style="top:' + y + '%;animation-duration:' + (50 + y % 30) + 's">' + s + '　／　' + s + '</div>';
+    });
+    return h;
+  }
+};
+// ログイン後の背景を作る（TYPE-T でログインしているときだけ。作ってあれば、そのまま）
+function tBgBuild() {
+  var el = document.getElementById('t-bg');
+  if (currentSkin().id !== 't' || !Auth.user || el.firstChild) return;
+  var k = null;
+  try { k = sessionStorage.getItem(T_BG_KEY); } catch (e) {}
+  if (!T_BG[k]) {
+    k = tPick(['1', '2', '3'], T_BG_LAST_KEY);
+    try { sessionStorage.setItem(T_BG_KEY, k); } catch (e) {}
+  }
+  el.className = 't-bg v' + k;
+  el.innerHTML = T_BG[k]();
+}
+function tBgClear() {
+  var el = document.getElementById('t-bg');
+  el.innerHTML = '';
+  el.className = 't-bg';
+}
+// スキンを切り替えたとき
+function tSkinChanged() {
+  tLoginStart();
+  tBgBuild();
+}
+
 // 画面の文言をCONFIGから反映
 applySkinTexts(); // ログイン画面のタイトルは、スキンに合わせる（SKINS）
 document.getElementById('login-desc').textContent = CONFIG.APP_DESC;
 typeLoginDesc();
+tLoginStart(); // TYPE-T のログイン画面の動き（ほかのスキンでは何もしない）
 document.title = CONFIG.APP_TITLE;
 
 // ログイン画面の飾り：画面上部のクリスタル5個（真ん中の大きなクリスタルとも重ならない色で、毎回ちがう組み合わせ）と、ドットの星
@@ -2260,6 +2617,9 @@ function showAppShell(user) {
   document.querySelector('.screen').classList.add('wide'); // タブレットでは横いっぱいに広げる
   document.getElementById('app-name').textContent = (user.name || '') + 'さん';
   renderAvatar(); // スキンに合わせた名前の横のしるし（TYPE-F：クリスタル／スタンダード：頭文字）
+  document.documentElement.classList.add('t-app'); // TYPE-T：解析の文字を右下に寄せる
+  tLoginStop();   // TYPE-T：ログイン画面の動きを止める（起動ログなどが画面に残らないように）
+  tBgBuild();     // TYPE-T：ログイン後の背景
   document.getElementById('app-role').textContent = user.role || '';
 }
 
@@ -2280,6 +2640,9 @@ function resetAppView() {
   document.getElementById('app-shell').hidden = true;
   document.querySelector('.screen').classList.remove('wide'); // ログイン画面はスマホと同じ幅に戻す
   document.getElementById('login-screen').hidden = false;
+  document.documentElement.classList.remove('t-app');
+  tBgClear();
+  tLoginStart(); // TYPE-T：ログイン画面の動きを最初から
 }
 
 /* ---------- ログアウト ---------- */
@@ -2287,7 +2650,7 @@ function doLogout() {
   Auth.token = null; Auth.expMs = 0; Auth.user = null; Auth.started = false;
   clearSession();
   clearView();
-  try { sessionStorage.removeItem(GEM_KEY); sessionStorage.removeItem(G_ICON_KEY); } catch (e) {} // 次にログインしたときは選び直す
+  try { sessionStorage.removeItem(GEM_KEY); sessionStorage.removeItem(G_ICON_KEY); sessionStorage.removeItem(T_BG_KEY); } catch (e) {} // 次にログインしたときは選び直す
   try { google.accounts.id.disableAutoSelect(); } catch (e) {} // 次回は自動ログインしない
   // 画面の中身を消してから戻る（前の人のデータが残らないように）
   resetAppView();
