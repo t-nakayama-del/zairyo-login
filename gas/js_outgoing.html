@@ -80,12 +80,14 @@ const ogEsc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '
 const ogHw  = v => String(v || '').replace(/[０-９]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0)).replace(/．/g, '.');
 const ogDigits = el => { el.value = ogHw(el.value).replace(/[^0-9]/g, ''); };
 const ogNumDot = el => { el.value = ogHw(el.value).replace(/[^0-9.]/g, ''); };
-/** 材質の入力：受入操作と同じ（全角英数→半角・ハイフンは文脈で・全角括弧→半角・全角スペース→半角） */
+/** 材質の入力：文字の制限なし。全角の英数字・記号・スペースは半角に、ハイフンは文脈で（カタカナ・漢字はそのまま） */
 function ogNormMat(v) {
-  let s = String(v || '').replace(/[Ａ-Ｚａ-ｚ０-９]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0));
+  let s = String(v || '').replace(/[\uFF01-\uFF5E]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0));
   if (typeof normalizeHyphensByContext === 'function') s = normalizeHyphensByContext(s);
-  return s.replace(/（/g, '(').replace(/）/g, ')').replace(/　/g, ' ');
+  return s.replace(/\u3000/g, ' ');
 }
+/** 材質名の比較用（大文字小文字・全角半角・スペースの違いは同じとみなす） */
+function ogMatKey(v) { return ogNormMat(v).replace(/\s+/g, '').toUpperCase(); }
 function ogBatchId() { return 'B' + Date.now().toString(36) + Math.random().toString(36).substring(2, 6); }
 
 /**
@@ -105,8 +107,8 @@ function ogMakeCombo(o) {
           .concat(list.filter(m => !m.toUpperCase().startsWith(q) && m.toUpperCase().includes(q)));
     hit = hit.map(m => ({ v: m }));
     if (o.allowNew) {
-      const nv = ogNormMat(inp.value).trim().toUpperCase();
-      if (nv && !list.some(m => m.toUpperCase() === nv)) hit.push({ v: nv, nw: true });
+      const nv = ogNormMat(inp.value).replace(/\s+/g, ' ').trim();
+      if (nv && !list.some(m => ogMatKey(m) === ogMatKey(nv))) hit.push({ v: nv, nw: true });
     }
     hi = -1;
     if (!hit.length && !o.allowNew) { box.style.display = 'none'; return; }
@@ -296,7 +298,7 @@ function njShowAliasNote_() {
   if (!el) return;
   const miss = (NJ.mats || []).filter(m => (NJ.noAlias || []).includes(m));
   el.style.display = miss.length ? '' : 'none';
-  el.textContent = miss.length ? `⚠ 「${miss.join('」「')}」は材料通称名シートに通称名がありません（出庫はできます）。` : '';
+  el.textContent = miss.length ? `⚠ 「${miss.join('」「')}」は通称名が未登録です。出庫はできますが、画面上部のお知らせから通称名を登録してください。` : '';
 }
 
 let njReq_ = 0;
@@ -610,7 +612,8 @@ function runUnrecordedReturn() {
   const btn = document.getElementById('btn-exec-unrecorded');
   btn.disabled = true; btn.innerText = '処理中...';
   google.script.run.withSuccessHandler(res => {
-    alert(`返却しました：${res.material} φ${dia}`);
+    alert(`返却しました：${res.material} φ${dia}` + (res.newAlias
+      ? `\n新しい材料のため、通称名シートのB列（通称名）に「${res.material}」を追加しました。\n受入名称はまだ未登録です。画面上部のお知らせから登録してください。` : ''));
     if (res.newAlias && typeof loadGlobalNotices === 'function') loadGlobalNotices();
     // 次の入力のために、人以外を空にする
     document.getElementById('ur-mat').value = '';

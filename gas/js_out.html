@@ -36,6 +36,20 @@ function loadInitialData(forceRefresh) {
       });
     }
 
+    // ★中断中のお知らせの手配番号から来た時：その手配番号を選び、担当者は空欄にする
+    //   （手配番号の一覧がキャッシュで古く、まだ載っていなくても選べるように足しておく）
+    if (window._pendingOutJob) {
+      const pj = window._pendingOutJob;
+      window._pendingOutJob = null;
+      if (![...jobSel.options].some(o => o.value === pj)) {
+        const opt = document.createElement('option');
+        opt.value = pj; opt.textContent = pj;
+        jobSel.appendChild(opt);
+      }
+      jobSel.value = pj;
+      nameSel.selectedIndex = 0;
+    }
+
     // ★他のタブを見てから戻ってきた時、手配番号は未選択に戻っているのに
     //   専用在庫・フリー在庫の一覧だけ前回表示分が残ってしまう不具合の修正。
     //   onJobChange()を呼び直すことで、未選択状態に対応する表示（一覧のリセット・

@@ -1324,12 +1324,11 @@ function normalizeMaterialInput(el, event) {
   // 変換確定前（isComposing）は何もせず、確定後にまとめて処理する。
   if (event && event.isComposing) return;
 
+  // 文字の制限はしない。全角の英数字・記号は半角に、全角スペースは半角スペースにそろえる（カタカナ・漢字はそのまま）
   el.value = normalizeHyphensByContext(
-    el.value.replace(/[Ａ-Ｚａ-ｚ０-９]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0))
+    el.value.replace(/[\uFF01-\uFF5E]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0))
   )
-    .replace(/（/g, '(')
-    .replace(/）/g, ')')
-    .replace(/　/g, ' '); // 全角スペースは半角スペースに変換（スペース自体は削除せず入力可能にする）
+    .replace(/\u3000/g, ' ');
   checkPipeMaterial(el.value);
   validateForm();
 }

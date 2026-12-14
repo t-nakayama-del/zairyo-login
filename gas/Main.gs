@@ -19,9 +19,16 @@ function loadMasterList() {
 
   // ★出庫中シート方式（Outgoing.gs）では、在庫マスタには倉庫にある材料だけが入る
   //   （出庫で0本になった行は消す・「済」の行は作らない）ので、IDのある行を全部出す。
+  // ★表示する材質は通称名（材料通称名シート）。通称名が無ければ受入名称（在庫マスタの材質列はそのまま）
+  const resolve = aliasResolver_();
   return data
     .filter(row => String(row[0] || "").trim() !== "")
-    .map(row => createObj(row));
+    .map(row => {
+      const o = createObj(row);
+      o.stockMaterial = o.material;
+      o.material = stockDisplayMaterial_(resolve, row);
+      return o;
+    });
 }
 
 function getMaterialList() { return loadMasterList(); }
@@ -634,7 +641,11 @@ function getMaterialAlias(material) {
   if (!key) return { found: false, alias: "" };
   const map = getMaterialAliasMap_();
   const alias = map[key];
-  return alias !== undefined ? { found: true, alias: alias } : { found: false, alias: "" };
+  if (alias !== undefined) return { found: true, alias: alias };
+  // A列が空欄でB列だけの行（受入で新しく足された材料など）は、B列の名前をそのまま通称名とみなす
+  const k = normalizeSpecValue_(key).toUpperCase();
+  const hit = aliasDisplayNames_().find(m => normalizeSpecValue_(m).toUpperCase() === k);
+  return hit ? { found: true, alias: hit } : { found: false, alias: "" };
 }
 
 /**

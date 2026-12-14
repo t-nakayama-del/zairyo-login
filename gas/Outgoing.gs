@@ -241,16 +241,12 @@ function execCheckOut(id, userName, outCount, jobNumber, batchId) {
 function getFreeStockMaterials() {
   // 候補：材料通称名シートB列（通称名）のうちフリー在庫があるもの＋在庫マスタのフリー在庫にあって通称名シートに無い材質
   // 同じ名前（大文字小文字・全角半角の違いだけ）は1つにまとめる
-  const aliasKeys = aliasNameKeys_();
+  const aliasKeys = aliasHasNameKeys_();
   const aliasNames = {};
-  const aliasSheet = getTargetSheet("材料通称名");
-  if (aliasSheet && aliasSheet.getLastRow() >= 2) {
-    aliasSheet.getRange(2, 2, aliasSheet.getLastRow() - 1, 1).getValues().forEach(r => {
-      const m = String(r[0] || "").trim();
-      const k = normalizeSpecValue_(m).toUpperCase();
-      if (m && !aliasNames[k]) aliasNames[k] = m;
-    });
-  }
+  aliasDisplayNames_().forEach(m => {
+    const k = aliasKey_(m);
+    if (!aliasNames[k]) aliasNames[k] = m;
+  });
 
   // 径：在庫マスタのフリー在庫（手配番号なし・在庫あり or 端材）から、材質ごとに集める
   const data = getTargetSheet("在庫マスタ").getDataRange().getValues();
@@ -261,7 +257,7 @@ function getFreeStockMaterials() {
     if (String(r[8]) !== "1" && (Number(r[6]) || 0) <= 0) return;
     const m = String(r[1] || "").trim();
     if (!m) return;
-    const k = normalizeSpecValue_(m).toUpperCase();
+    const k = aliasKey_(m);
     if (!stockNames[k]) stockNames[k] = m;
     const d = String(r[2] || "").replace("φ", "").trim();
     (map[k] = map[k] || {})[d] = true;
@@ -278,34 +274,306 @@ function getFreeStockMaterials() {
   return { materials: materials, diameters: diameters, noAlias: noAlias };
 }
 
-/** 材料通称名シートB列（通称名）の比較用キー（大文字・全角半角をそろえたもの） */
-function aliasNameKeys_() {
+/**
+ * 材質名を半角にそろえる（受入名称・通称名をシートに登録するとき用）
+ *   ・全角の英数字・記号（！〜～）は半角に、全角スペースは半角スペースに
+ *   ・ハイフン類は文脈で判断（英数字の隣は"-"、それ以外は長音"ー"）
+ *   ・カタカナ・漢字はそのまま
+ *   ・前後のスペースは消し、続いたスペースは1つにする
+ */
+function toHalfMat_(s) {
+  let r = String(s == null ? "" : s)
+    .replace(/[\uFF01-\uFF5E]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0))
+    .replace(/\u3000/g, " ");
+  r = normalizeHyphensByContext(r);
+  return r.replace(/\s+/g, " ").trim();
+}
+
+/** 材質名の比較用キー（全角半角・大文字小文字・スペースの有無の違いは同じとみなす） */
+function aliasKey_(v) {
+  return normalizeSpecValue_(toHalfMat_(v)).replace(/\s+/g, "").toUpperCase();
+}
+
+/** 材料通称名シートの各行の表示名：B列（通称名）、B列が空欄ならA列（受入名称） */
+function aliasDisplayNames_() {
+  const sh = getTargetSheet("材料通称名");
+  if (!sh || sh.getLastRow() < 2) return [];
+  return sh.getRange(2, 1, sh.getLastRow() - 1, 2).getValues()
+    .map(r => String(r[1] || "").trim() || String(r[0] || "").trim())
+    .filter(m => m);
+}
+
+/** 通称名（B列）が登録済みの名前の比較用キー：B列の名前と、B列が入っている行のA列の名前 */
+function aliasHasNameKeys_() {
+  const set = new Set();
+  aliasSheetRows_().forEach(r => { if (r.b) { set.add(aliasKey_(r.b)); if (r.a) set.add(aliasKey_(r.a)); } });
+  return set;
+}
+
+/**
+ * 材料名 → 通称名 の引き当て（大文字小文字・全角半角の数字・ハイフンの違いは同じとみなす）
+ *   1. 通称名シートA列（受入名称）に当たれば、その行のB列（空欄ならA列）
+ *   2. B列に当たれば、そのB列の名前
+ *   どちらにも無ければ "" を返す
+ */
+function aliasResolver_() {
+  const key = aliasKey_;
+  const byA = {}, byB = {};
+  const sh = getTargetSheet("材料通称名");
+  if (sh && sh.getLastRow() >= 2) {
+    sh.getRange(2, 1, sh.getLastRow() - 1, 2).getValues().forEach(r => {
+      const a = String(r[0] || "").trim(), b = String(r[1] || "").trim();
+      if (a && !(key(a) in byA)) byA[key(a)] = b || a;
+      if (b && !(key(b) in byB)) byB[key(b)] = b;
+    });
+  }
+  return name => {
+    const n = String(name || "").trim();
+    if (!n) return "";
+    return byA[key(n)] || byB[key(n)] || "";
+  };
+}
+
+/** 在庫マスタの行の表示名：受入名称（N列）の通称名 → 材質（B列）の通称名 → 受入名称 → 材質 */
+function stockDisplayMaterial_(resolve, row) {
+  const mat = String(row[1] || "").trim(), recv = String(row[13] || "").trim();
+  return resolve(recv) || resolve(mat) || recv || mat;
+}
+
+/** A列・B列のどちらかに載っている名前の比較用キー（受入で新しい名前かどうかの判定用） */
+function aliasRegisteredKeys_() {
   const set = new Set();
   const sh = getTargetSheet("材料通称名");
   if (sh && sh.getLastRow() >= 2) {
-    sh.getRange(2, 2, sh.getLastRow() - 1, 1).getValues().forEach(r => {
-      const m = String(r[0] || "").trim();
-      if (m) set.add(normalizeSpecValue_(m).toUpperCase());
+    sh.getRange(2, 1, sh.getLastRow() - 1, 2).getValues().forEach(r => {
+      [r[0], r[1]].forEach(v => {
+        const m = String(v || "").trim();
+        if (m) set.add(aliasKey_(m));
+      });
     });
   }
   return set;
 }
 
-/** 上部のお知らせ用：在庫マスタにあるのに材料通称名シート（B列）に無い材質と、その行数 */
-function getMaterialsWithoutAlias() {
-  const keys = aliasNameKeys_();
+/**
+ * 材料通称名シートに1行足す：A列・B列で最後に名前が入っている行の「すぐ下」に書く。
+ *   appendRow はシートのどこか（C列以降・スペースだけのセル・消し忘れの値など）に何か残っていると
+ *   その下に足してしまい、見た目の一番下の次の行にならないことがあるため、A列・B列だけを見て決める。
+ *   ★呼び出し側で withWriteLock_ の中から呼ぶこと（同時に2人が足しても同じ行に書かないように）
+ * @returns {number} 書いた行番号
+ */
+function appendAliasRow_(sheet, a, b) {
+  const last = sheet.getLastRow();
+  let row = 2;
+  if (last >= 2) {
+    const vals = sheet.getRange(2, 1, last - 1, 2).getValues();
+    for (let i = vals.length - 1; i >= 0; i--) {
+      if (String(vals[i][0] || "").trim() || String(vals[i][1] || "").trim()) { row = i + 3; break; }
+    }
+  }
+  if (row > sheet.getMaxRows()) sheet.insertRowsAfter(sheet.getMaxRows(), row - sheet.getMaxRows());
+  const rg = sheet.getRange(row, 1, 1, 2);
+  rg.setNumberFormat('@');
+  rg.setValues([[a || "", b || ""]]);
+  aliasBorder_(rg);
+  return row;
+}
+
+/** 通称名シートの枠（今の行と同じ：A列・B列の各セルに黒の細い実線） */
+function aliasBorder_(range) {
+  range.setBorder(true, true, true, true, true, true, "#000000", SpreadsheetApp.BorderStyle.SOLID);
+}
+
+/**
+ * 通称名シートの並べ替え（A列・B列の両方が入ったときに呼ぶ）
+ *   ・A列・B列の両方が入っている行：A列の昇順（シートの「A→Zで並べ替え」と同じ順。シートの機能で並べ替える）
+ *   ・どちらかが空欄の行（お知らせに出ている行）：その下に、今の順のまま置く
+ *   ・途中の空行は詰める
+ *   ★呼び出し側で withWriteLock_ の中から呼ぶこと
+ */
+function sortAliasSheet_(sheet) {
+  const last = sheet.getLastRow();
+  if (last < 3) return;
+  const vals = sheet.getRange(2, 1, last - 1, 2).getValues()
+    .map(r => [String(r[0] == null ? "" : r[0]).trim(), String(r[1] == null ? "" : r[1]).trim()]);
+  const both = vals.filter(r => r[0] && r[1]);
+  const half = vals.filter(r => (r[0] || r[1]) && !(r[0] && r[1]));
+  const rows = both.concat(half);
+  const all = sheet.getRange(2, 1, vals.length, 2);
+  all.setNumberFormat('@');
+  all.setValues(rows.concat(Array.from({ length: vals.length - rows.length }, () => ["", ""])));
+  if (rows.length) aliasBorder_(sheet.getRange(2, 1, rows.length, 2));
+  if (rows.length < vals.length) sheet.getRange(2 + rows.length, 1, vals.length - rows.length, 2).setBorder(false, false, false, false, false, false);
+  if (both.length > 1) sheet.getRange(2, 1, both.length, 2).sort({ column: 1, ascending: true });
+}
+
+/** 材料通称名シートの中身（行番号・A列・B列）。シートが無ければ空 */
+function aliasSheetRows_() {
+  const sh = getTargetSheet("材料通称名");
+  if (!sh || sh.getLastRow() < 2) return [];
+  return sh.getRange(2, 1, sh.getLastRow() - 1, 2).getValues().map((r, i) => ({
+    row: i + 2, a: String(r[0] || "").trim(), b: String(r[1] || "").trim()
+  }));
+}
+
+/**
+ * 上部のお知らせ用：通称名・受入名称の未登録
+ * @returns {{
+ *   noAlias: Array<{name, rows, row}>,  // 通称名（B列）が未登録の受入名称。row=通称名シートの行（シートに無ければ0）
+ *   noRecv:  Array<{name, rows, row, date}>, // 受入名称（A列）が未登録の通称名（B列だけの行）
+ *   aliasNames: string[]                // 登録済みの通称名（ポップアップの候補）
+ * }}
+ */
+function getAliasNotices() {
+  const rows = aliasSheetRows_();
+  const hasAlias = {};   // キー → 通称名がある（A列でB列あり、またはB列そのもの）
+  const aOnly = {};      // A列だけの行
+  const bOnly = {};      // B列だけの行
+  const aliasNames = {};
+  rows.forEach(r => {
+    if (r.a && r.b) hasAlias[aliasKey_(r.a)] = true;
+    if (r.b) { hasAlias[aliasKey_(r.b)] = true; if (!aliasNames[aliasKey_(r.b)]) aliasNames[aliasKey_(r.b)] = r.b; }
+    if (r.a && !r.b) { const k = aliasKey_(r.a); if (!aOnly[k]) aOnly[k] = { name: r.a, rows: 0, row: r.row }; }
+    if (!r.a && r.b) { const k = aliasKey_(r.b); if (!bOnly[k]) bOnly[k] = { name: r.b, rows: 0, row: r.row, date: "" }; }
+  });
+  // B列だけの行がA列のある行にも通称名として出てくるなら、受入名称は登録済み
+  rows.forEach(r => { if (r.a && r.b) delete bOnly[aliasKey_(r.b)]; });
+
+  const extra = {};
   const data = getTargetSheet("在庫マスタ").getDataRange().getValues();
   data.shift();
-  const map = {};
   data.forEach(r => {
     if (!String(r[0] || "").trim()) return;
-    const m = String(r[1] || "").trim();
-    if (!m) return;
-    const k = normalizeSpecValue_(m).toUpperCase();
-    if (keys.has(k)) return;
-    (map[k] = map[k] || { name: m, rows: 0 }).rows++;
+    const mat = String(r[1] || "").trim(), recv = String(r[13] || "").trim();
+    const km = aliasKey_(mat), kr = aliasKey_(recv);
+    if (mat && bOnly[km]) bOnly[km].rows++;
+    if ((recv && hasAlias[kr]) || (mat && hasAlias[km])) return;
+    if (mat && aOnly[km]) { aOnly[km].rows++; return; }
+    if (recv && aOnly[kr]) { aOnly[kr].rows++; return; }
+    const name = recv || mat;
+    if (!name) return;
+    const k = aliasKey_(name);
+    (extra[k] = extra[k] || { name: name, rows: 0, row: 0 }).rows++;
   });
-  return Object.keys(map).map(k => map[k]).sort((a, b) => a.name.localeCompare(b.name));
+
+  const dates = {};
+  getNewAliasNotices().forEach(n => { dates[aliasKey_(n.name)] = n.date || ""; });
+  const byName = (a, b) => a.name.localeCompare(b.name);
+  const noAlias = Object.keys(aOnly).map(k => aOnly[k])
+    .concat(Object.keys(extra).filter(k => !aOnly[k]).map(k => extra[k])).sort(byName);
+  const noRecv = Object.keys(bOnly).map(k => Object.assign(bOnly[k], { date: dates[k] || "" })).sort(byName);
+  return {
+    noAlias: noAlias,
+    noRecv: noRecv,
+    aliasNames: Object.keys(aliasNames).map(k => aliasNames[k]).sort((a, b) => a.localeCompare(b))
+  };
+}
+
+/** 旧お知らせ（在庫マスタにあって通称名の無い材質）：getAliasNotices().noAlias と同じもの */
+function getMaterialsWithoutAlias() {
+  return getAliasNotices().noAlias.map(n => ({ name: n.name, rows: n.rows }));
+}
+
+/** 受入名称のポップアップの候補：会社別シートに出てくる材質名のうち、まだ通称名シートA列に無いもの（半角にそろえる） */
+function getRecvNameCandidates() {
+  const aKeys = {};
+  aliasSheetRows_().forEach(r => { if (r.a) aKeys[aliasKey_(r.a)] = true; });
+  const vendors = getInboundSelectors().vendors || [];
+  const out = {};
+  vendors.forEach(v => {
+    let mats = [];
+    try { mats = getMaterialsByVendor(v).materials || []; } catch (e) { mats = []; }
+    mats.forEach(m => {
+      const h = toHalfMat_(m), k = aliasKey_(h);
+      if (h && !aKeys[k] && !out[k]) out[k] = h;
+    });
+  });
+  return Object.keys(out).map(k => out[k]).sort((a, b) => a.localeCompare(b));
+}
+
+/** 在庫マスタ・出庫中の材質（B列）で、キーが fromKey のものを name に書き換える。書き換えた行数を返す */
+function renameStockMaterial_(fromKey, name) {
+  let n = 0;
+  ["在庫マスタ", OUT_SHEET_NAME].forEach(sn => {
+    const sh = getTargetSheet(sn);
+    if (!sh || sh.getLastRow() < 2) return;
+    const vals = sh.getRange(2, 2, sh.getLastRow() - 1, 1).getValues();
+    vals.forEach((r, i) => {
+      const m = String(r[0] || "").trim();
+      if (m && m !== name && aliasKey_(m) === fromKey) {
+        sh.getRange(i + 2, 2).setNumberFormat('@').setValue(name);
+        n++;
+      }
+    });
+  });
+  return n;
+}
+
+/**
+ * お知らせのポップアップから：受入名称に通称名を登録する（どちらも半角にそろえて登録）
+ *   ・通称名シートにその受入名称の行（A列）があれば、そのB列に入れる
+ *   ・無ければ A列＝受入名称、B列＝通称名 の行を最後に足す
+ *   ・在庫マスタ・出庫中の材質がその受入名称のままの行は、通称名に書き換える
+ */
+function registerAliasForRecv(recvName, aliasName) {
+  assertSystemUnlocked_();
+  const recv = toHalfMat_(recvName);
+  let alias = toHalfMat_(aliasName);
+  if (!recv) throw new Error("受入名称がありません。");
+  if (!alias) throw new Error("通称名を入れてください。");
+  return withWriteLock_(() => {
+    const sh = getTargetSheet("材料通称名");
+    if (!sh) throw new Error("材料通称名シートが見つかりません。");
+    const rows = aliasSheetRows_();
+    // 登録済みの通称名と大文字小文字・全角半角・スペースだけの違いなら、登録済みの書き方にそろえる
+    const same = rows.find(r => r.b && aliasKey_(r.b) === aliasKey_(alias));
+    if (same) alias = same.b;
+    const rk = aliasKey_(recv);
+    const hit = rows.find(r => r.a && aliasKey_(r.a) === rk);
+    let added = false;
+    if (hit) {
+      if (hit.b) throw new Error("「" + hit.a + "」には、すでに通称名「" + hit.b + "」が登録されています。");
+      sh.getRange(hit.row, 2).setNumberFormat('@').setValue(alias);
+    } else {
+      appendAliasRow_(sh, recv, alias);
+      added = true;
+    }
+    sortAliasSheet_(sh);
+    const renamed = renameStockMaterial_(rk, alias);
+    CacheService.getScriptCache().removeAll(["inboundSelectors", "checkoutInitialData", "returnInitialData"]);
+    return { success: true, recv: hit ? hit.a : recv, alias: alias, added: added, renamed: renamed };
+  });
+}
+
+/**
+ * お知らせのポップアップから：通称名（B列だけの行）に受入名称を登録する（半角にそろえてA列に入れる）
+ */
+function registerRecvForAlias(aliasName, recvName) {
+  assertSystemUnlocked_();
+  const alias = String(aliasName || "").trim();
+  const recv = toHalfMat_(recvName);
+  if (!alias) throw new Error("通称名がありません。");
+  if (!recv) throw new Error("受入名称を入れてください。");
+  return withWriteLock_(() => {
+    const sh = getTargetSheet("材料通称名");
+    if (!sh) throw new Error("材料通称名シートが見つかりません。");
+    const rows = aliasSheetRows_();
+    const rk = aliasKey_(recv);
+    const dup = rows.find(r => r.a && aliasKey_(r.a) === rk);
+    if (dup) throw new Error("受入名称「" + dup.a + "」は、すでに通称名シートの" + dup.row + "行目（通称名「" + (dup.b || "空欄") + "」）にあります。");
+    const ak = aliasKey_(alias);
+    const hit = rows.find(r => !r.a && r.b && aliasKey_(r.b) === ak);
+    if (!hit) throw new Error("通称名「" + alias + "」の受入名称が空欄の行が見つかりません（ほかの人が先に登録したかもしれません）。");
+    sh.getRange(hit.row, 1).setNumberFormat('@').setValue(recv);
+    sortAliasSheet_(sh);
+    // 記録なし返却のお知らせ用の記録からも消す
+    const props = PropertiesService.getScriptProperties();
+    const list = JSON.parse(props.getProperty(NEW_ALIAS_NOTICE_PROP) || "[]").filter(n => aliasKey_(n.name) !== ak);
+    props.setProperty(NEW_ALIAS_NOTICE_PROP, JSON.stringify(list));
+    CacheService.getScriptCache().removeAll(["inboundSelectors", "checkoutInitialData", "returnInitialData"]);
+    const moved = aliasSheetRows_().find(r => r.a === recv && r.b === hit.b);  // 並べ替えの後の行
+    return { success: true, alias: hit.b, recv: recv, row: moved ? moved.row : hit.row };
+  });
 }
 
 /** 径の一致（手入力の「8」と「8.0」も同じとみなす） */
@@ -318,7 +586,7 @@ function sameDiameter_(a, b) {
 /** 手配番号なし出庫：材質（＋径）でフリー在庫を一覧
  *  material は材質1つ（文字列）か、部分一致で当たった材質の配列。大文字小文字・全角半角は区別しない */
 function getFreeStockBy(material, diameter) {
-  const key = v => normalizeSpecValue_(v).toUpperCase();
+  const key = aliasKey_;
   const mats = (Array.isArray(material) ? material : [material]).map(key).filter(m => m);
   if (!mats.length) return [];
   const dia = normalizeSpecValue_(String(diameter || "").replace("φ", ""));
@@ -597,11 +865,7 @@ function getUnrecordedReturnInit() {
       .map(r => String(r[0] || "").trim()).filter(n => n && n !== "名前");
   }
   const aliasSet = {};
-  const aliasSheet = getTargetSheet("材料通称名");
-  if (aliasSheet && aliasSheet.getLastRow() >= 2) {
-    aliasSheet.getRange(2, 2, aliasSheet.getLastRow() - 1, 1).getValues()
-      .forEach(r => { const v = String(r[0] || "").trim(); if (v) aliasSet[v] = true; });
-  }
+  aliasDisplayNames_().forEach(v => { aliasSet[v] = true; });
   const diaMap = {};
   const data = getTargetSheet("在庫マスタ").getDataRange().getValues();
   data.shift();
@@ -648,7 +912,8 @@ function getStockSpecCandidates(material, diameter) {
 function execUnrecordedReturn(p) {
   assertSystemUnlocked_();
   const userName = String(p.userName || "").trim();
-  let material = toHalfWidthAlnum(toFullWidthKatakana(String(p.material || ""))).replace(/　/g, " ").trim();
+  // 材質は文字の制限なし。英数字・記号・スペースは半角にそろえる（カタカナ・漢字はそのまま）
+  let material = toHalfMat_(p.material);
   const diameter = String(p.diameter || "").replace(/[０-９．]/g, c => c === "．" ? "." : String.fromCharCode(c.charCodeAt(0) - 0xFEE0)).trim();
   const tolerance = String(p.tolerance || "").trim();
   const thickness = String(p.thickness || "").trim();
@@ -664,17 +929,17 @@ function execUnrecordedReturn(p) {
   });
 
   return withWriteLock_(() => {
-    // 材質：通称名シートB列に無い名前なら、英字を大文字にそろえてB列の最後に足す（A列は空欄）
+    // 材質：通称名シート・在庫マスタに無い名前なら、そのままB列（通称名）の最後に足す（A列＝受入名称は空欄）
+    //   大文字小文字・全角半角・スペースだけの違いは同じ名前とみなし、登録済みの書き方にそろえる
     const aliasSheet = getTargetSheet("材料通称名");
     let isNew = false;
     const known = getUnrecordedReturnInit().materials;
-    const exact = known.find(m => m === material) || known.find(m => m.toUpperCase() === material.toUpperCase());
+    const exact = known.find(m => m === material) || known.find(m => aliasKey_(m) === aliasKey_(material));
     if (exact) {
       material = exact;
     } else {
-      material = material.toUpperCase();
       if (aliasSheet) {
-        appendRowsAsText_(aliasSheet, [["", material]], [1, 2]);
+        appendAliasRow_(aliasSheet, "", material);
         isNew = true;
       }
     }
@@ -732,7 +997,7 @@ function execUnrecordedReturn(p) {
   });
 }
 
-/** 記録なし返却で新しい通称名が足されたときのお知らせ（確認済みで消す） */
+/** 記録なし返却で新しい通称名が足された日の記録（受入名称が未登録のお知らせに日付を出す。受入名称を登録すると消える） */
 function addNewAliasNotice_(name) {
   const props = PropertiesService.getScriptProperties();
   const list = JSON.parse(props.getProperty(NEW_ALIAS_NOTICE_PROP) || "[]");

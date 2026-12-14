@@ -463,12 +463,11 @@ function execInbound(formData) {
     //   ここでは issueNextLotNumber() を使う（「最新ロットNo」シートへ確定値を書き込む）
     const finalLot = issueNextLotNumber(formData.date);
     const cleanDia = String(formData.diameter || "").replace("φ", "").trim();
-    // ★入力欄（新規材質入力時）ではスペースを含めて入力できる（見やすさのため）が、
-    //   材料通称名シートの登録名にはスペースが含まれていないため、スペース入りのまま
-    //   登録すると通称名との照合（下記アリアス変換）が一致せず、在庫マスタB列に
-    //   正しい通称名が反映されない。そのためマスタに登録する時点でスペースは除去する。
-    //   例：入力「SUS303 センターレス 材」→ 登録「SUS303センターレス材」
-    const cleanMat = toHalfWidthAlnum(formData.material).replace(/[\s　]/g, '');
+    // ★材質（受入名称）は文字の制限なし。英数字・記号・スペースは半角にそろえて登録する
+    //   （カタカナ・漢字はそのまま。前後のスペースは消し、続いたスペースは1つに）。
+    //   通称名との照合は大文字小文字・全角半角・スペースの有無を区別しない（aliasKey_）
+    //   例：入力「ＳＵＳ３０３　センターレス」→ 登録「SUS303 センターレス」
+    const cleanMat = toHalfMat_(formData.material);
 
     // ★材料通称名シート：A列（受入時の材質名の表記ゆれ）→B列（統一後の通称名）の対応表。
     //   会社別シート（D列）・在庫マスタN列（受入名称）には受入時の元の名称(cleanMat)をそのまま残し、
@@ -483,8 +482,14 @@ function execInbound(formData) {
         const aliasRow = aliasSheet.getRange(2, 1, aliasLastRow - 1, 2).getValues()
           .find(row => String(row[0] || "").trim() === cleanMat);
         if (aliasRow) stockMaterial = String(aliasRow[1] || "").trim() || cleanMat;
+        // 完全一致が無いときは、大文字小文字の違いを無視してA列→B列の順に探す（B列だけの行＝前に受入で足した新しい材料にも当たる）
+        else stockMaterial = aliasResolver_()(cleanMat) || cleanMat;
       }
     }
+    // ★新しい材料（A列にもB列にも無い名前）は、受入の登録が済んでから、その受入名称で通称名シートA列の最後に足す（B列＝通称名は空欄）。
+    //   通称名が未登録の受入名称は上部のお知らせに出て、押すと通称名を登録できる。
+    //   大文字小文字・全角半角・スペースだけの違いは同じ名前とみなして足さない
+    const newAliasName = (aliasSheet && !aliasRegisteredKeys_().has(aliasKey_(cleanMat))) ? cleanMat : "";
 
     // js_inbound.html の runInbound() で MIN/MAX を結合済み
     // 例: 0 と -0.04 → "0-0.04"、-0.03 と -0.05 → "-0.03-0.05"、0 と +0.03 → "0+0.03"
@@ -577,7 +582,11 @@ function execInbound(formData) {
     cache.remove("materialsByVendor_" + formData.vendor);
     cache.remove("inboundSelectors");
 
-    return { success: true, msg: "受入登録完了\nロット: " + finalLot };
+    // 通称名シートへの追加はロックの中で（同時に同じ新しい材料を受入しても二重にならないよう、ロックの中で調べ直す）
+    if (newAliasName) withWriteLock_(() => {
+      if (!aliasRegisteredKeys_().has(aliasKey_(newAliasName))) appendAliasRow_(aliasSheet, newAliasName, "");
+    });
+    return { success: true, msg: "受入登録完了\nロット: " + finalLot + (newAliasName ? "\n新しい材料のため、通称名シートのA列（受入名称）に「" + newAliasName + "」を追加しました。\n通称名はまだ未登録です。画面上部のお知らせから登録してください。" : ""), newAlias: newAliasName };
   } catch (e) {
     // ★デバッグログ：例外発生時にスタックトレースも残す（原因調査用、上のformData受信値ログと合わせて確認する）
     Logger.log("execInboundエラー: " + e.toString() + "\n" + (e.stack || ""));

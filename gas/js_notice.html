@@ -11,8 +11,8 @@
  */
 let _globalNoticeShortages = null;
 let _globalNoticeSuspended = null;
-let _globalNoticeAliases = null; // 記録なし返却で足された新しい通称名
-let _globalNoticeNoAlias = null; // 在庫マスタにあるのに材料通称名シートに無い材質
+let _globalNoticeAlias = null; // 通称名・受入名称の未登録（getAliasNotices の結果）
+const _noticeOpenKeys = {};    // 開いている折りたたみ（登録後に描き直しても開いたままにする）
 
 function loadGlobalNotices() {
   const bar = document.getElementById('global-notice-bar');
@@ -20,18 +20,12 @@ function loadGlobalNotices() {
 
   _globalNoticeShortages = null;
   _globalNoticeSuspended = null;
-  _globalNoticeAliases = null;
-  _globalNoticeNoAlias = null;
+  _globalNoticeAlias = null;
 
   google.script.run
-    .withSuccessHandler(list => { _globalNoticeNoAlias = list || []; maybeRenderGlobalNotices_(); })
-    .withFailureHandler(() => { _globalNoticeNoAlias = []; maybeRenderGlobalNotices_(); })
-    .getMaterialsWithoutAlias();
-
-  google.script.run
-    .withSuccessHandler(list => { _globalNoticeAliases = list || []; maybeRenderGlobalNotices_(); })
-    .withFailureHandler(() => { _globalNoticeAliases = []; maybeRenderGlobalNotices_(); })
-    .getNewAliasNotices();
+    .withSuccessHandler(res => { _globalNoticeAlias = res || {}; maybeRenderGlobalNotices_(); })
+    .withFailureHandler(() => { _globalNoticeAlias = {}; maybeRenderGlobalNotices_(); })
+    .getAliasNotices();
 
   google.script.run
     .withSuccessHandler(list => { _globalNoticeShortages = list || []; maybeRenderGlobalNotices_(); })
@@ -45,43 +39,34 @@ function loadGlobalNotices() {
 }
 
 function maybeRenderGlobalNotices_() {
-  if (_globalNoticeShortages === null || _globalNoticeSuspended === null || _globalNoticeAliases === null || _globalNoticeNoAlias === null) return; // 全部そろうまで待つ
-  renderGlobalNotices(_globalNoticeShortages, _globalNoticeSuspended, _globalNoticeAliases, _globalNoticeNoAlias);
+  if (_globalNoticeShortages === null || _globalNoticeSuspended === null || _globalNoticeAlias === null) return; // 全部そろうまで待つ
+  renderGlobalNotices(_globalNoticeShortages, _globalNoticeSuspended, _globalNoticeAlias);
 }
 
 /**
- * 手配不足（赤）・中断中（青）をそれぞれのセクションに分けて表示する（見出し＋件数だけ表示し、押すと中身が開く折りたたみ式）。
- * どちらも0件なら欄自体を隠す。どちらか一方だけなら、そのセクションだけを表示する
- * （区切り線は両方揃っている時だけ出す）。
+ * 手配不足（赤）・中断中（青）・通称名が未登録（橙）・受入名称が未登録（青）を
+ * それぞれのセクションに分けて表示する（見出し＋件数だけ表示し、押すと中身が開く折りたたみ式）。
+ * 全部0件なら欄自体を隠す。
  */
-function renderGlobalNotices(shortages, suspended, aliases, noAlias) {
+function renderGlobalNotices(shortages, suspended, alias) {
   const bar = document.getElementById('global-notice-bar');
   if (!bar) return;
+  alias = alias || {};
+  const noAlias = alias.noAlias || [];
+  const noRecv = alias.noRecv || [];
 
   const hasShortages = shortages && shortages.length > 0;
   const hasSuspended = suspended && suspended.length > 0;
-  const hasAliases   = aliases && aliases.length > 0;
-  const hasNoAlias   = noAlias && noAlias.length > 0;
+  const hasNoAlias   = noAlias.length > 0;
+  const hasNoRecv    = noRecv.length > 0;
 
-  if (!hasShortages && !hasSuspended && !hasAliases && !hasNoAlias) {
+  if (!hasShortages && !hasSuspended && !hasNoAlias && !hasNoRecv) {
     bar.style.display = 'none';
     bar.innerHTML = '';
     return;
   }
 
   let html = '';
-
-  // 記録なし返却で新しい通称名が足されたとき（「確認済み」で消す。折りたたまずに出す）
-  if (hasAliases) {
-    html += aliases.map(a => {
-      const enc = encodeURIComponent(a.name);
-      return `<div class="global-notice-section" style="border-left:4px solid #7ec8e3; background:rgba(20,40,54,0.35); display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap;">
-        <span style="color:#aed4ea; font-weight:bold;">記録なし返却で新しい通称名『${ogEsc(a.name)}』が追加されました${a.date ? `（${ogEsc(a.date)}）` : ''}</span>
-        <button type="button" onclick="ackAliasNotice('${enc}', this)" style="min-height:32px; padding:0 14px; border:1px solid #7ec8e3; background:transparent; color:#7ec8e3; border-radius:6px; cursor:pointer; font-weight:bold;">確認済み</button>
-      </div>`;
-    }).join('');
-    if (hasShortages || hasSuspended) html += `<div class="global-notice-divider"></div>`;
-  }
 
   if (hasShortages) {
     const lines = shortages.map(s => {
@@ -131,7 +116,9 @@ function renderGlobalNotices(shortages, suspended, aliases, noAlias) {
       if (s.reason)     detailParts.push(`理由：${s.reason}`);
       const detailText = detailParts.join('・');
       return `<div class="global-notice-line" style="color:#aed4ea;">
-        ⏸ <b>手配番号 ${s.jobNum}</b>：${spec}（${detailText}）
+        ⏸ <b class="global-notice-jobnum" title="クリックすると出庫操作を開き、この手配番号を選びます（中断保管の材料は自動でチェックされます）"
+             onclick="openCheckoutFromSuspended('${encodeURIComponent(s.jobNum)}')"
+             style="cursor:pointer; text-decoration:underline;">手配番号 ${s.jobNum}</b>：${spec}（${detailText}）
       </div>`;
     }).join('');
 
@@ -139,36 +126,181 @@ function renderGlobalNotices(shortages, suspended, aliases, noAlias) {
       `⏸ 中断中（${suspended.length}件）`, lines);
   }
 
-  // 在庫マスタにあるのに材料通称名シートに無い材質（通称名シートB列に登録すると消える）
+  // 通称名（B列）が未登録の受入名称：名前を押すとポップアップで通称名を登録できる
   if (hasNoAlias) {
     if (html) html += `<div class="global-notice-divider"></div>`;
-    const lines = noAlias.map(n => `<div class="global-notice-line" style="color:#f5d49a;">・${ogEsc(n.name)}（在庫マスタ ${n.rows}行）</div>`).join('') +
-      `<div class="global-notice-line" style="color:#f5d49a; opacity:0.85;">材料通称名シートのB列に登録すると、この表示は消えます。</div>`;
+    const lines = `<div class="global-notice-line" style="display:flex; flex-wrap:wrap; gap:6px 8px;">` +
+      noAlias.map((n, i) => `<button type="button" class="alias-chip" onclick="openAliasRegister_('alias', ${i})"
+          style="border:1px solid #e0a030; background:rgba(224,160,48,0.12); color:#f5d49a; border-radius:14px; padding:3px 12px; cursor:pointer; font-size:13px;">
+          <b style="text-decoration:underline;">${ogEsc(n.name)}</b><span style="opacity:.8;">（在庫 ${n.rows}行）</span></button>`).join('') +
+      `</div><div class="global-notice-line" style="color:#f5d49a; opacity:0.85;">→ 名前を押すと、その受入名称の通称名（在庫マスタや一覧に出す名前）を登録できます。登録すると、ここから消えます。</div>`;
     html += buildNoticeFoldSection_('#e0a030', 'rgba(60,45,15,0.35)', '#f5d49a',
-      `⚠ 通称名がありません（${noAlias.length}件）`, lines);
+      `⚠ 通称名が未登録の受入名称があります（${noAlias.length}件）：名前を押すと通称名を登録できます`, lines, 'noAlias');
+  }
+
+  // 受入名称（A列）が未登録の通称名（記録なし返却で足した名前など）：名前を押すとポップアップで受入名称を登録できる
+  if (hasNoRecv) {
+    if (html) html += `<div class="global-notice-divider"></div>`;
+    const lines = `<div class="global-notice-line" style="display:flex; flex-wrap:wrap; gap:6px 8px;">` +
+      noRecv.map((n, i) => `<button type="button" class="alias-chip" onclick="openAliasRegister_('recv', ${i})"
+          style="border:1px solid #7ec8e3; background:rgba(126,200,227,0.10); color:#aed4ea; border-radius:14px; padding:3px 12px; cursor:pointer; font-size:13px;">
+          <b style="text-decoration:underline;">${ogEsc(n.name)}</b><span style="opacity:.8;">（${n.date ? '記録なし返却 ' + ogEsc(n.date) : '通称名シート ' + n.row + '行目'}）</span></button>`).join('') +
+      `</div><div class="global-notice-line" style="color:#aed4ea; opacity:0.85;">→ 名前を押すと、会社別シートでの材質名（受入名称）を登録できます。登録すると、ここから消えます。</div>`;
+    html += buildNoticeFoldSection_('#4a7fa3', 'rgba(20,40,54,0.35)', '#aed4ea',
+      `ℹ 受入名称が未登録の通称名があります（${noRecv.length}件）：名前を押すと受入名称を登録できます`, lines, 'noRecv');
   }
 
   bar.innerHTML = html;
   bar.style.display = 'block';
 }
 
-/** 新しい通称名のお知らせを「確認済み」にして消す */
-function ackAliasNotice(encName, btn) {
-  if (btn) btn.disabled = true;
-  google.script.run.withSuccessHandler(() => loadGlobalNotices())
-    .withFailureHandler(err => { alert('エラー: ' + err); if (btn) btn.disabled = false; })
-    .ackNewAliasNotice(decodeURIComponent(encName));
+// ─── 通称名／受入名称の登録ポップアップ ───────────────────────────────
+
+/** 入力を半角にそろえる（サーバーの toHalfMat_ と同じ：全角英数字・記号→半角、ハイフンは文脈で、カタカナ・漢字はそのまま） */
+function noticeToHalf_(v) {
+  let s = String(v || '').replace(/[！-～]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0)).replace(/　/g, ' ');
+  if (typeof normalizeHyphensByContext === 'function') s = normalizeHyphensByContext(s);
+  return s.replace(/\s+/g, ' ').trim();
+}
+function noticeKey_(v) { return noticeToHalf_(v).replace(/\s+/g, '').toUpperCase(); }
+
+let _aliasDlg = null;          // { mode: 'alias'|'recv', item, cands }
+let _recvNameCands = null;     // 会社別シートの材質名（受入名称の候補）。1回読んだら使い回す
+
+function openAliasRegister_(mode, idx) {
+  const a = _globalNoticeAlias || {};
+  const item = (mode === 'alias' ? a.noAlias : a.noRecv || [])[idx];
+  if (!item) return;
+  _aliasDlg = { mode: mode, item: item, cands: mode === 'alias' ? (a.aliasNames || []) : (_recvNameCands || []) };
+  let ov = document.getElementById('alias-reg-overlay');
+  if (!ov) {
+    ov = document.createElement('div');
+    ov.id = 'alias-reg-overlay';
+    ov.style.cssText = 'position:fixed; inset:0; background:rgba(0,0,0,0.55); z-index:9999; display:flex; align-items:center; justify-content:center; padding:16px;';
+    ov.addEventListener('click', e => { if (e.target === ov) closeAliasRegister_(); });
+    document.body.appendChild(ov);
+  }
+  const isAlias = mode === 'alias';
+  const accent = isAlias ? '#e0a030' : '#7ec8e3';
+  const where = isAlias
+    ? (item.row ? `通称名シート ${item.row}行目（A列だけ）` : '通称名シートに無し（新しい行として追加）')
+    : `通称名シート ${item.row}行目（B列だけ）${item.date ? '・記録なし返却 ' + ogEsc(item.date) : ''}`;
+  ov.innerHTML = `<div style="background:#1e2228; border:1px solid ${accent}; border-radius:10px; width:min(520px,100%); max-height:90vh; overflow:auto; padding:18px 20px; color:#e8e2d6; box-shadow:0 8px 30px rgba(0,0,0,.5);">
+    <div style="font-size:17px; font-weight:bold; color:${accent}; margin-bottom:12px;">${isAlias ? '通称名を登録' : '受入名称を登録'}</div>
+    <div style="font-size:12px; opacity:.75;">${isAlias ? '受入名称（会社別シートの材質）' : '通称名（記録なし返却などで入力された名前）'}</div>
+    <div style="font-size:16px; font-weight:bold; margin:2px 0 2px;">${ogEsc(item.name)}</div>
+    <div style="font-size:12px; opacity:.7; margin-bottom:14px;">在庫マスタ ${item.rows}行 ／ ${where}</div>
+    <div style="font-size:12px; opacity:.75; margin-bottom:4px;">${isAlias ? '通称名（在庫マスタや一覧に出す名前）' : '受入名称（会社別シートでの材質名）'}</div>
+    <input type="text" id="alias-reg-input" autocomplete="off" style="width:100%; height:42px; box-sizing:border-box; border:1px solid rgba(201,169,110,0.45); border-radius:6px; padding:0 12px; background:#14171b; color:#e8e2d6; font-size:15px;"
+      oninput="aliasRegDraw_()" oncompositionend="aliasRegDraw_()" onkeydown="if(event.key==='Enter'&&!event.isComposing)submitAliasRegister_(); if(event.key==='Escape')closeAliasRegister_();">
+    <div id="alias-reg-sugg" style="display:flex; flex-wrap:wrap; gap:6px; margin-top:8px;"></div>
+    <div style="font-size:12px; opacity:.65; margin-top:6px;">${isAlias
+      ? '候補は登録済みの通称名です。一覧に無い名前を入れると、新しい通称名になります。'
+      : '候補は会社別シートに出てくる材質名のうち、まだ通称名シートに無いものです。'}どんな文字でも入力できます（英数字・記号・スペースは半角にそろえて登録します）。</div>
+    <div id="alias-reg-preview" style="margin-top:12px; padding:8px 10px; border-radius:6px; background:rgba(255,255,255,0.05); font-size:13px; min-height:20px;"></div>
+    <div style="display:flex; justify-content:flex-end; gap:10px; margin-top:16px;">
+      <button type="button" onclick="closeAliasRegister_()" style="min-height:40px; padding:0 18px; border:1px solid #888; background:transparent; color:#ccc; border-radius:6px; cursor:pointer;">キャンセル</button>
+      <button type="button" id="alias-reg-ok" onclick="submitAliasRegister_()" style="min-height:40px; padding:0 22px; border:none; background:${accent}; color:#1e2228; font-weight:bold; border-radius:6px; cursor:pointer;">登録する</button>
+    </div>
+  </div>`;
+  ov.style.display = 'flex';
+  aliasRegDraw_();
+  const inp = document.getElementById('alias-reg-input');
+  if (inp) inp.focus();
+  // 受入名称の候補（会社別シートの材質名）は初回だけ読み込む
+  if (!isAlias && _recvNameCands === null) {
+    google.script.run.withSuccessHandler(list => {
+      _recvNameCands = list || [];
+      if (_aliasDlg && _aliasDlg.mode === 'recv') { _aliasDlg.cands = _recvNameCands; aliasRegDraw_(); }
+    }).withFailureHandler(() => { _recvNameCands = []; }).getRecvNameCandidates();
+  }
+}
+
+function closeAliasRegister_() {
+  const ov = document.getElementById('alias-reg-overlay');
+  if (ov) { ov.style.display = 'none'; ov.innerHTML = ''; }
+  _aliasDlg = null;
+}
+
+/** 候補と「登録される名前」の表示を入力に合わせて描き直す */
+function aliasRegDraw_() {
+  if (!_aliasDlg) return;
+  const inp = document.getElementById('alias-reg-input');
+  const box = document.getElementById('alias-reg-sugg');
+  const pv = document.getElementById('alias-reg-preview');
+  const ok = document.getElementById('alias-reg-ok');
+  if (!inp || !box || !pv) return;
+  const isAlias = _aliasDlg.mode === 'alias';
+  const q = noticeKey_(inp.value);
+  const head = noticeKey_(_aliasDlg.item.name).slice(0, 3);
+  const cands = _aliasDlg.cands || [];
+  let list = q
+    ? cands.filter(c => noticeKey_(c).startsWith(q)).concat(cands.filter(c => !noticeKey_(c).startsWith(q) && noticeKey_(c).includes(q)))
+    : cands.filter(c => head && noticeKey_(c).startsWith(head));
+  list = list.slice(0, 12);
+  box.innerHTML = (!isAlias && _recvNameCands === null)
+    ? '<span style="font-size:12px; opacity:.6;">候補を読み込み中...</span>'
+    : list.map(c => `<button type="button" data-v="${ogEsc(c)}" onclick="aliasRegPick_(this)" style="border:1px solid rgba(201,169,110,0.5); background:transparent; color:#e2c99a; border-radius:12px; padding:2px 10px; cursor:pointer; font-size:13px;">${ogEsc(c)}</button>`).join('');
+  const name = noticeToHalf_(inp.value);
+  if (!name) {
+    pv.innerHTML = `<span style="opacity:.7;">${isAlias ? '通称名' : '受入名称'}を入れてください</span>`;
+    if (ok) ok.disabled = true;
+    return;
+  }
+  if (ok) ok.disabled = false;
+  if (isAlias) {
+    const same = cands.find(c => noticeKey_(c) === noticeKey_(name));
+    pv.innerHTML = same
+      ? `登録済みの通称名「<b>${ogEsc(same)}</b>」にまとめます`
+      : `新しい通称名「<b>${ogEsc(name)}</b>」として登録します`;
+  } else {
+    pv.innerHTML = `通称名シートA列に「<b>${ogEsc(name)}</b>」を登録します`;
+  }
+}
+
+function aliasRegPick_(btn) {
+  const inp = document.getElementById('alias-reg-input');
+  if (inp) { inp.value = btn.getAttribute('data-v'); aliasRegDraw_(); inp.focus(); }
+}
+
+function submitAliasRegister_() {
+  if (!_aliasDlg) return;
+  const inp = document.getElementById('alias-reg-input');
+  const ok = document.getElementById('alias-reg-ok');
+  const val = noticeToHalf_(inp ? inp.value : '');
+  if (!val) return;
+  const dlg = _aliasDlg;
+  if (ok) { ok.disabled = true; ok.innerText = '登録中...'; }
+  const done = res => {
+    closeAliasRegister_();
+    alert(dlg.mode === 'alias'
+      ? `「${res.recv}」の通称名を「${res.alias}」で登録しました。` + (res.renamed ? `\n在庫マスタ・出庫中の材質 ${res.renamed}行を「${res.alias}」にそろえました。` : '')
+      : `通称名「${res.alias}」の受入名称を「${res.recv}」で登録しました（通称名シート ${res.row}行目）。`);
+    if (dlg.mode === 'recv' && _recvNameCands) _recvNameCands = _recvNameCands.filter(c => noticeKey_(c) !== noticeKey_(res.recv));
+    loadGlobalNotices();
+  };
+  const fail = err => {
+    alert('エラー: ' + (err && err.message ? err.message : err));
+    if (ok) { ok.disabled = false; ok.innerText = '登録する'; }
+  };
+  if (dlg.mode === 'alias') {
+    google.script.run.withSuccessHandler(done).withFailureHandler(fail).registerAliasForRecv(dlg.item.name, val);
+  } else {
+    google.script.run.withSuccessHandler(done).withFailureHandler(fail).registerRecvForAlias(dlg.item.name, val);
+  }
 }
 
 /**
  * 折りたたみ式のセクション（見出しを押すと中身が開く／閉じる）を作る。
  * ★描画のたびに閉じた状態から始まる（ユーザー指定：毎回閉じた状態）。
+ *   ただし key を付けたセクションは、ポップアップで登録した後の描き直しでも開いたままにする。
  */
-function buildNoticeFoldSection_(borderColor, bg, color, title, linesHtml) {
-  return `<div class="global-notice-section global-notice-fold" style="border-left:4px solid ${borderColor}; background:${bg};">
-    <button type="button" class="global-notice-fold-head" style="color:${color};" aria-expanded="false"
+function buildNoticeFoldSection_(borderColor, bg, color, title, linesHtml, key) {
+  const open = !!(key && _noticeOpenKeys[key]);
+  return `<div class="global-notice-section global-notice-fold${open ? ' open' : ''}" ${key ? `data-key="${key}"` : ''} style="border-left:4px solid ${borderColor}; background:${bg};">
+    <button type="button" class="global-notice-fold-head" style="color:${color};" aria-expanded="${open}"
             onclick="toggleNoticeFold_(this)">
-      <span class="global-notice-fold-arrow">▶</span>${title}<span class="global-notice-fold-hint">押すと開きます</span>
+      <span class="global-notice-fold-arrow">▶</span>${title}<span class="global-notice-fold-hint">${open ? '押すと閉じます' : '押すと開きます'}</span>
     </button>
     <div class="global-notice-fold-body">${linesHtml}</div>
   </div>`;
@@ -177,9 +309,22 @@ function buildNoticeFoldSection_(borderColor, bg, color, title, linesHtml) {
 function toggleNoticeFold_(btn) {
   const sec = btn.parentElement;
   const open = sec.classList.toggle('open');
+  if (sec.dataset.key) _noticeOpenKeys[sec.dataset.key] = open;
   btn.setAttribute('aria-expanded', open ? 'true' : 'false');
   const hint = btn.querySelector('.global-notice-fold-hint');
   if (hint) hint.textContent = open ? '押すと閉じます' : '押すと開きます';
+}
+
+/**
+ * 中断中のお知らせの手配番号をクリックした時：出庫操作タブ（手配番号あり）に切り替え、
+ * その手配番号を選んだ状態にする。中断保管の材料は一覧に出た時点で自動でチェックされる（外せない）。
+ * 担当者は自分で選んでもらうため、空欄にしておく。
+ */
+function openCheckoutFromSuspended(encodedJobNum) {
+  const jobNum = decodeURIComponent(encodedJobNum);
+  window._pendingOutJob = jobNum; // loadInitialData() が手配番号の一覧を作った後に選ぶ
+  if (typeof openTab === 'function') openTab('tab-out');
+  window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 
 /**
