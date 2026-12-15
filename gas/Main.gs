@@ -1246,7 +1246,7 @@ function isMiscCostRow(material) {
  * 材料マスタ（会社別シート）列構成:
  *   A=ID, B=受入業者, C=入庫日, D=材質, E=径, F=長さ, G=公差, H=厚さ,
  *   I=受入数, J=重量(kg), K=単価, L=本単価, M=金額(生), N=総額(最終),
- *   O=(空欄), P=本×単価チェック, Q=備考, R=ミルシート番号, S=完了フラグ
+ *   O=(空欄), P=本×単価チェック, Q=備考, R=ミルシート番号, S=完了フラグ, T=ロットNo（2026-12-15 からO列→T列）
  *
  * @param {string} vendor - 会社名（＝シート名）
  * @param {string} [startDate] - 期間開始日（"yyyy-MM-dd"）
@@ -1708,7 +1708,7 @@ function millsheet_getByLot(lotNos) {
 
   const idToLot = buildIdToLotMap(ss);
   const targetIds = new Set(Object.keys(idToLot).filter(id => targetLots.has(idToLot[id])));
-  // ★受入ID（在庫マスタM列）で辿れない行も、会社別シートO列のロットNoで見つける
+  // ★受入ID（在庫マスタM列）で辿れない行も、会社別シートのロットNo（T列。移す前の行はO列）で見つける
   //   （棚卸しで作った行は受入IDが空欄のため。どちらか一方が紐付いていれば辿れる）
 
   const vendorSheet = ss.getSheetByName("業者マスタ");
@@ -1724,10 +1724,10 @@ function millsheet_getByLot(lotNos) {
     const lastRow = sheet.getLastRow();
     if (lastRow < 3) return;
 
-    const values = sheet.getRange(3, 1, lastRow - 2, 19).getValues(); // A〜S列
+    const values = sheet.getRange(3, 1, lastRow - 2, 20).getValues(); // A〜T列（T＝ロットNo）
     values.forEach(row => {
       const id = String(row[0] || "").trim();
-      const vendorLot = String(row[14] || "").trim(); // O列: ロットNo
+      const vendorLot = vendorSheetLot_(row); // T列（移す前の行はO列）: ロットNo
       if (!targetIds.has(id) && !(vendorLot && targetLots.has(vendorLot))) return;
 
       const material = String(row[3] || "").trim();
@@ -1745,6 +1745,19 @@ function millsheet_getByLot(lotNos) {
  * ミルシート登録画面への表示用オブジェクト作成（会社別材料マスタシート用）
  * @param {Object} [idToLot] - buildIdToLotMap()の結果。渡された場合はロットNoも含める。
  */
+/**
+ * 会社別シートの1行からロットNoを取り出す。ロットNoはT列（2026-12-15 にO列から移した）。
+ * 手で移し終わるまでの行はO列に入っているので、T列が数字でなければO列を見る。
+ * O列には昔のメモ（例：分納）もあるため、数字だけの値でなければロットNoとみなさない。
+ * 渡す行は A〜T 列を読んだもの。
+ */
+function vendorSheetLot_(row) {
+  const t = String(row[19] == null ? "" : row[19]).trim();
+  if (/^\d+$/.test(t)) return t;
+  const o = String(row[14] == null ? "" : row[14]).trim();
+  return /^\d+$/.test(o) ? o : "";
+}
+
 function createMillSheetObj(row, vendor, idToLot) {
   const s = (v) => (v === 0 || v) ? String(v) : "";
   const id = s(row[0]);
@@ -1757,7 +1770,7 @@ function createMillSheetObj(row, vendor, idToLot) {
     tolerance: s(row[6]),
     thickness: s(row[7]),
     count:     s(row[8]),
-    lot:       (idToLot && idToLot[id]) || s(row[14]), // 在庫マスタから分からなければ会社別シートO列のロットNo
+    lot:       (idToLot && idToLot[id]) || vendorSheetLot_(row), // 在庫マスタから分からなければ会社別シートのロットNo（T列。移す前の行はO列）
     millSheet: s(row[17]) // R列: ミルシート番号
   };
 }
@@ -2291,9 +2304,9 @@ function getReceivedMaterialNameForJob(jobNum, vendorName, material, diameter) {
   const lastRow = vendorSheet.getLastRow();
   if (lastRow < 3) return { material: "", diameter: "" };
 
-  const values = vendorSheet.getRange(3, 1, lastRow - 2, 15).getValues(); // A:ID 〜 O:ロットNo
+  const values = vendorSheet.getRange(3, 1, lastRow - 2, 20).getValues(); // A:ID 〜 T:ロットNo
   const match = values.find(v => sourceId && String(v[0] || "").trim() === sourceId)
-             || values.find(v => lotNo && String(v[14] || "").trim() === lotNo); // 受入IDで無ければロットNoで
+             || values.find(v => lotNo && vendorSheetLot_(v) === lotNo); // 受入IDで無ければロットNoで
   if (!match) return { material: "", diameter: "" };
 
   const foundMaterial = String(match[3] || "").trim();       // D列: 材質
