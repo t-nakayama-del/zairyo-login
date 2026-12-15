@@ -1157,7 +1157,7 @@ function refreshInboundPreview() {
   const diameter = isVisible('in-diameter-new') ? getVal('in-diameter-new') : getVal('in-diameter');
   const length = getVal('in-length');
   setText('preview-dia-length',
-    (diameter ? ('φ' + diameter) : '未入力') + ' / ' + (length ? (length + 'mm') : '未入力'));
+    (diameter ? ('φ' + diameter) : '未入力') + ' / ' + (length ? (fmtLen(length) + 'mm') : '未入力'));
 
   const tolMin = getVal('in-tol-min');
   const tolMax = getVal('in-tol-max');
@@ -1459,7 +1459,7 @@ function buildInboundConfirmSummary(data) {
   ];
   lines.push(`材質：${data.material}`);
   lines.push(`径：φ${data.diameter}`);
-  if (data.length) lines.push(`長さ：${data.length}mm`);
+  if (data.length) lines.push(`長さ：${fmtLen(data.length)}mm`);
   if (data.thickness) lines.push(`厚さ：${data.thickness}`);
   const total = (data.breakdown || []).reduce((s, b) => s + Number(b.count), 0);
   lines.push(`入荷総数：${total}本`);
@@ -1752,7 +1752,7 @@ function renderInboundQueueList() {
     if (item.material) lineParts.push(item.material);
     if (item.diameter) lineParts.push(`φ${item.diameter}`);
     if (tolLabel) lineParts.push(`公差:${tolLabel}`);
-    if (item.length) lineParts.push(`L${item.length}`);
+    if (item.length) lineParts.push(`L${fmtLen(item.length)}`);
     lineParts.push(`合計${total}本`);
     if (breakdownLabel) lineParts.push(`<span style="color:#8a92a8;">[${breakdownLabel}]</span>`);
     // ★予定ロット番号は、追加・削除・日付変更などのたびにrecalcQueueLotPreviews()で

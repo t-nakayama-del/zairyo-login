@@ -130,7 +130,7 @@ function renderControlsAndTable(data) {
         <td style="text-align:center;">${checkboxCell}</td>
         <td>${item.material}</td>
         <td>${item.diameter}</td>
-        <td>${item.length ?? ''}</td>
+        <td>${fmtLen(item.length)}</td>
         <td>${tolDisp}</td>
         <td>${item.thickness ?? ''}</td>
         <td style="text-align:center; font-weight:bold;">${isOffcut ? '端材' : (item.count ?? '')}</td>
@@ -160,7 +160,7 @@ function getItemInfoBlock(item) {
     <div style="font-size:15px; line-height:2.0; min-width:185px;">
       <div>材質：<strong style="color:#f0d9a0;">${item.material}</strong></div>
       <div>径　：<strong style="color:#f0d9a0;">φ${item.diameter}</strong></div>
-      <div>長さ：<strong style="color:#f0d9a0;">${item.length} mm</strong></div>
+      <div>長さ：<strong style="color:#f0d9a0;">${fmtLen(item.length)} mm</strong></div>
       <div>公差：<strong style="color:#f0d9a0;">${tolDisp}</strong></div>
       <div>厚さ：<strong style="color:#f0d9a0;">${item.thickness || ''}</strong></div>
       <div>在庫：<strong style="color:#f0d9a0;">${isOffcut ? '端材' : item.count + ' 本'}</strong></div>
@@ -539,7 +539,7 @@ function onAllocCutToggle() {
   if (countSection) countSection.style.display = checked ? 'none' : '';
 
   if (checked) {
-    if (maxLabel && _allocModalItem) maxLabel.textContent = `/ 現在の長さ: ${_allocModalItem.length}mm`;
+    if (maxLabel && _allocModalItem) maxLabel.textContent = `/ 現在の長さ: ${fmtLen(_allocModalItem.length)}mm`;
     if (lengthInput) lengthInput.value = '';
     const err = document.getElementById('alloc-cut-length-err');
     if (err) err.textContent = '';
@@ -563,7 +563,7 @@ function onAllocCutLengthInput(el) {
   if (!el.value) {
     if (err) err.textContent = '';
   } else if (!(cut > 0) || cut >= currentLength) {
-    if (err) err.textContent = `現在の長さ（${currentLength}mm）未満で入力してください`;
+    if (err) err.textContent = `現在の長さ（${fmtLen(currentLength)}mm）未満で入力してください`;
   } else {
     if (err) err.textContent = '';
     ok = true;
@@ -616,7 +616,7 @@ function submitSingleAllocate(encodedItem) {
     const userName    = document.getElementById('alloc-send-name')?.value || '';
     const destination = (document.getElementById('alloc-send-dest')?.value || '').trim();
     if (!userName) { alert('処理者を選択してください'); btn.disabled = false; btn.textContent = '登録する'; return; }
-    const what = cutChecked ? `${cutLength}mm（切り出し）` : (item.isOffcut == '1' || item.isOffcut === true ? '端材' : `${count}本`);
+    const what = cutChecked ? `${fmtLen(cutLength)}mm（切り出し）` : (item.isOffcut == '1' || item.isOffcut === true ? '端材' : `${count}本`);
     if (!confirm(`客先送付しますか？\n${item.material} φ${item.diameter} ${what} ロット${item.lot || '---'}\n処理者：${userName}\n送付先：${destination || '（空欄）'}`)) {
       btn.disabled = false; btn.textContent = '登録する'; return;
     }

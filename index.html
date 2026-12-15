@@ -1725,8 +1725,8 @@ function outItemTitle(it) {
 function outItemSub(it) {
   var parts = [];
   if (it.material) {
-    if (it.isOffcut) parts.push('端材 ' + it.length + 'mm');
-    else if (it.length) parts.push(it.length + 'mm' + (it.count ? ' × ' + it.count + '本' : ''));
+    if (it.isOffcut) parts.push('端材 ' + fmtLen(it.length) + 'mm');
+    else if (it.length) parts.push(fmtLen(it.length) + 'mm' + (it.count ? ' × ' + it.count + '本' : ''));
   }
   parts.push('ロット ' + (it.lot || '---'));
   return parts.join(' ／ ');
@@ -1846,8 +1846,8 @@ function logItemHtml(l) {
 
   // 一覧の行：「12/01 出庫 1000mm × 10本 → 出庫中」
   var qty = l.isOffcut
-    ? '端材 ' + escapeHtml(l.length) + 'mm'
-    : escapeHtml(l.length) + 'mm' + (l.count ? ' × ' + l.count + '本' : '');
+    ? '端材 ' + escapeHtml(fmtLen(l.length)) + 'mm'
+    : escapeHtml(fmtLen(l.length)) + 'mm' + (l.count ? ' × ' + l.count + '本' : '');
   // 補足：「手配 5.20-22 ／ 11/05 出庫 2200mm × 40本 → 11/27（定尺15本＋端材1本）」。状態そのものは札で示す
   var flow = job + ' ／ ' + escapeHtml(shortDate(l.outDate)) + ' 出庫 ' + qty;
   if (l.statusDate) flow += ' → ' + escapeHtml(shortDate(l.statusDate));
@@ -1873,8 +1873,8 @@ function logItemHtml(l) {
     acc += '<div class="lg-sec">' + (l.status === 'sus' ? '中断保管したもの' : '返却したもの') + '</div><div class="lg-box">';
     returned.forEach(function (r) {
       acc += r.offcut
-        ? '<div class="lg-line ' + l.status + '"><span>端材<small>ロット ' + dash(r.lot) + '</small></span><b>' + escapeHtml(r.length) + 'mm × 1本</b></div>'
-        : '<div class="lg-line ' + l.status + '"><span>定尺 ' + escapeHtml(r.length) + 'mm</span><b>' + r.count + '本</b></div>';
+        ? '<div class="lg-line ' + l.status + '"><span>端材<small>ロット ' + dash(r.lot) + '</small></span><b>' + escapeHtml(fmtLen(r.length)) + 'mm × 1本</b></div>'
+        : '<div class="lg-line ' + l.status + '"><span>定尺 ' + escapeHtml(fmtLen(r.length)) + 'mm</span><b>' + r.count + '本</b></div>';
     });
     acc += '</div>';
   }
@@ -2792,6 +2792,17 @@ function showToast(msg, isError) {
 }
 
 // 画面にデータを出すときは必ずこれを通す（HTMLとして解釈されて画面が壊れる・悪用されるのを防ぐ）
+/**
+ * 長さの表示：数字だけなら3桁ごとにカンマを付ける（2000 → 2,000）。表示だけに使う（入力欄・保存する値はカンマなし）
+ * 材料入出庫システムの fmtLen（js_tolerance.html）と同じ（2026-12-15）
+ */
+function fmtLen(v) {
+  if (v === null || v === undefined) return '';
+  var s = String(v).trim();
+  if (!/^\d[\d,]*$/.test(s)) return s;
+  return s.replace(/,/g, '').replace(/^0+(?=\d)/, '').replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+}
+
 function escapeHtml(s) {
   return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
     return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];

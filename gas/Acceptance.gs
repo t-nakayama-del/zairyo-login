@@ -577,6 +577,7 @@ function execInbound(formData) {
         resolveShortageOnInbound(entry.jobNum, entry.count);
       }
     });
+    ensureLengthFormat_(sSheet); // 在庫マスタの長さはカンマ付き（2,000）
 
     // ★新しい材質・径が今回の登録で追加された可能性があるため、該当するキャッシュを
     //   削除しておく（TTL満了を待たず、次回取得時から即座に反映されるようにするため）

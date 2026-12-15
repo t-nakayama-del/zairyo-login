@@ -73,7 +73,7 @@ function renderOrganizeOut() {
       const cat = `<span class="org-cat ${c === '専用在庫' ? 'org-c-al' : c === 'フリー' ? 'org-c-fr' : 'org-c-nj'}">${c === '専用在庫' ? '引当品' : ogEsc(c || '—')}</span>`;
       return `<tr class="${old ? 'org-old' : ''}">
         <td style="text-align:center;"><input type="checkbox" class="org-out-chk" value="${ogEsc(o.id)}" ${_orgSelOut.has(o.id) ? 'checked' : ''} onchange="onOrgOutCheck(this)"></td>
-        <td>${ogEsc(o.material)}</td><td>${ogEsc(o.diameter)}</td><td>${ogEsc(o.length)}</td><td>${ogEsc(displayTolerance(o.tolerance))}</td>
+        <td>${ogEsc(o.material)}</td><td>${ogEsc(o.diameter)}</td><td>${ogEsc(fmtLen(o.length))}</td><td>${ogEsc(displayTolerance(o.tolerance))}</td>
         <td>${ogEsc(o.thickness)}</td><td>${ogEsc(o.lot)}</td><td>${orgKind_(o)}</td><td>${orgKind_(o) === '端材' ? '' : ogEsc(o.count) + '本'}</td>
         <td>${ogEsc(o.jobNum)}</td><td>${cat}</td><td>${ogEsc(o.userName)}</td><td>${ogEsc(o.outDate)}</td>
         <td class="org-days" style="text-align:right;">${o.days === '' ? '' : ogEsc(o.days) + '日'}</td><td>${orgWarn_(o.lot)}</td></tr>`;
@@ -87,7 +87,7 @@ function toggleOrganizeOutBtn() { const b = document.getElementById('org-out-go'
 function execOrganizeConsumeSelected() {
   const picked = _orgOut.filter(o => _orgSelOut.has(o.id));
   if (!picked.length) return;
-  const lines = picked.map(o => `・${o.material} φ${o.diameter}×${o.length} ロット${o.lot || '---'} ${orgKind_(o) === '端材' ? '端材' : o.count + '本'} ${o.userName} ${o.days}日`);
+  const lines = picked.map(o => `・${o.material} φ${o.diameter}×${fmtLen(o.length)} ロット${o.lot || '---'} ${orgKind_(o) === '端材' ? '端材' : o.count + '本'} ${o.userName} ${o.days}日`);
   if (!confirm(`使い切り扱いにしますか？\n${lines.join('\n')}\n\n使い切りシートに移し、持ち出しログに使い切りと記録して、出庫中シートから消します。`)) return;
   const btn = document.getElementById('org-out-go');
   btn.disabled = true; btn.textContent = '処理中...';
@@ -123,7 +123,7 @@ function renderOrganizeStock() {
   div.innerHTML = '<table><thead><tr><th>選択</th><th>材質</th><th>径</th><th>長さ</th><th>公差</th><th>厚さ</th><th>ロット</th><th>種別</th><th>在庫</th><th>手配番号</th><th>注意</th></tr></thead><tbody>' +
     rows.map(s => `<tr>
       <td style="text-align:center;"><input type="checkbox" class="org-stk-chk" value="${ogEsc(s.id)}" ${_orgSelStk.has(s.id) ? 'checked' : ''} onchange="onOrgStkCheck(this)"></td>
-      <td>${ogEsc(s.material)}</td><td>${ogEsc(s.diameter)}</td><td>${ogEsc(s.length)}</td><td>${ogEsc(displayTolerance(s.tolerance))}</td>
+      <td>${ogEsc(s.material)}</td><td>${ogEsc(s.diameter)}</td><td>${ogEsc(fmtLen(s.length))}</td><td>${ogEsc(displayTolerance(s.tolerance))}</td>
       <td>${ogEsc(s.thickness)}</td><td>${ogEsc(s.lot)}</td><td>${orgKind_(s)}</td><td>${orgKind_(s) === '端材' ? '端材' : ogEsc(s.count) + '本'}</td>
       <td>${ogEsc(s.jobNum)}</td><td>${orgWarn_(s.lot)}</td></tr>`).join('') + '</tbody></table>';
   toggleOrganizeStockBtn();
@@ -140,7 +140,7 @@ function execOrganizeDeleteStock() {
   const picked = _orgStk.filter(s => _orgSelStk.has(s.id));
   if (!picked.length || !why) return;
   const hasLatest = picked.some(s => s.lot && s.lot === _organizeLatestLot);
-  const lines = picked.map(s => `・${s.material} φ${s.diameter}×${s.length} ロット${s.lot || '---'} ${orgKind_(s) === '端材' ? '端材' : s.count + '本'}${s.jobNum ? ' 手配番号 ' + s.jobNum : ''}`);
+  const lines = picked.map(s => `・${s.material} φ${s.diameter}×${fmtLen(s.length)} ロット${s.lot || '---'} ${orgKind_(s) === '端材' ? '端材' : s.count + '本'}${s.jobNum ? ' 手配番号 ' + s.jobNum : ''}`);
   let msg = `在庫から消しますか？（理由：${why}）\n${lines.join('\n')}\n\n使い切りシートに移します。`;
   if (hasLatest) msg = '⚠ 最新ロットの材料が含まれています。\n\n' + msg;
   if (!confirm(msg)) return;

@@ -327,7 +327,7 @@ function drawNoJobList() {
       return `<tr>
         <td style="text-align:center;"><input type="checkbox" class="nj-chk" data-id="${ogEsc(it.id)}" ${s ? 'checked' : ''}></td>
         <td>${ogEsc(it.material)}<span class="og-tag ${off ? 'og-t-off' : 'og-t-std'}">${off ? '端材' : '定尺'}</span></td>
-        <td>${ogEsc(it.diameter)}</td><td>${ogEsc(it.length)}</td><td>${ogEsc(displayTolerance(it.tolerance))}</td>
+        <td>${ogEsc(it.diameter)}</td><td>${ogEsc(fmtLen(it.length))}</td><td>${ogEsc(displayTolerance(it.tolerance))}</td>
         <td>${ogEsc(it.thickness)}</td><td>${ogEsc(it.lot)}</td><td>${off ? '1本' : ogEsc(it.count) + '本'}</td>
         <td>${off ? '<div class="count-wrapper"><span class="nj-off">端材は1本</span><span class="max-label">/ 1本</span></div>'
           : `<div class="count-wrapper"><div class="count-control">
@@ -380,7 +380,7 @@ function drawNoJobCart() {
   document.getElementById('nj-cnt').textContent = NJ.sel.size;
   cart.innerHTML = NJ.sel.size ? [...NJ.sel].map(([id, s]) => {
     const it = s.item, off = String(it.isOffcut) === '1';
-    return `<span>${ogEsc(it.material)} φ${ogEsc(it.diameter)}×${ogEsc(it.length)}　ロット${ogEsc(it.lot || '---')}　${off ? '端材' : s.count + '本'}<button type="button" data-rm="${ogEsc(id)}" aria-label="外す">×</button></span>`;
+    return `<span>${ogEsc(it.material)} φ${ogEsc(it.diameter)}×${ogEsc(fmtLen(it.length))}　ロット${ogEsc(it.lot || '---')}　${off ? '端材' : s.count + '本'}<button type="button" data-rm="${ogEsc(id)}" aria-label="外す">×</button></span>`;
   }).join('') : '<span class="og-empty">まだありません</span>';
   const btn = document.getElementById('btn-exec-nojob');
   const ok = NJ.sel.size > 0 && !!document.getElementById('nj-name').value;
@@ -393,7 +393,7 @@ async function runNoJobCheckOut() {
   if (!name || NJ.sel.size === 0) return;
   const lines = [...NJ.sel].map(([id, s]) => {
     const it = s.item;
-    return `・${it.material} φ${it.diameter}×${it.length} ロット${it.lot || '---'} ${String(it.isOffcut) === '1' ? '端材' : s.count + '本'}`;
+    return `・${it.material} φ${it.diameter}×${fmtLen(it.length)} ロット${it.lot || '---'} ${String(it.isOffcut) === '1' ? '端材' : s.count + '本'}`;
   });
   if (!confirm(`手配番号なしで出庫しますか？\n担当者：${name}\n${lines.join('\n')}`)) return;
 
@@ -605,7 +605,7 @@ function runUnrecordedReturn() {
   const thk  = document.getElementById('ur-thk-ck').checked ? document.getElementById('ur-thk').value.trim() : '';
   const tol  = urTolerance_();
   const anyX = UR.rows.some(r => r.lotx);
-  const lines = UR.rows.map(r => `・${r.off ? '端材' : '定尺'} ${r.len}mm ${r.cnt}本 ロット${r.lotx ? '不明' : r.lot}`);
+  const lines = UR.rows.map(r => `・${r.off ? '端材' : '定尺'} ${fmtLen(r.len)}mm ${r.cnt}本 ロット${r.lotx ? '不明' : r.lot}`);
   const head = `${UR.mat} φ${dia}${thk ? ' 厚さ' + thk : ''} 公差：${tol ? displayTolerance(tol) : '空欄（一般公差）'}`;
   if (!confirm(`${anyX ? 'ロット不明ですが返却を実行しますか？' : 'この内容で返却しますか？'}\n返却する人：${name}\n${head}\n${lines.join('\n')}`)) return;
 
@@ -672,7 +672,7 @@ function openCustomerReturnModal() {
     el.innerHTML = '<table class="cr-table"><thead><tr><th>選択</th><th>送付日</th><th>材質</th><th>径</th><th>長さ</th><th>公差</th><th>厚さ</th><th>ロット</th><th>送付</th><th>処理者</th><th>送付先</th></tr></thead><tbody>' +
       CR.list.map((r, i) => `<tr data-i="${i}">
         <td style="text-align:center;"><input type="radio" name="cr-pick" value="${i}" onchange="crPick(${i})"></td>
-        <td>${ogEsc(r.sendDate)}</td><td>${ogEsc(r.material)}</td><td>φ${ogEsc(r.diameter)}</td><td>${ogEsc(r.length)}</td>
+        <td>${ogEsc(r.sendDate)}</td><td>${ogEsc(r.material)}</td><td>φ${ogEsc(r.diameter)}</td><td>${ogEsc(fmtLen(r.length))}</td>
         <td>${ogEsc(displayTolerance(r.tolerance))}</td><td>${ogEsc(r.thickness)}</td><td>${ogEsc(r.lot)}</td>
         <td>${r.isOffcut === '1' ? '端材' : ogEsc(r.count) + '本'}</td><td>${ogEsc(r.userName)}</td><td>${ogEsc(r.destination)}</td></tr>`).join('') +
       '</tbody></table>';
@@ -687,9 +687,9 @@ function crPick(i) {
   document.querySelectorAll('#cr-list tr[data-i]').forEach(tr => tr.classList.toggle('sel', Number(tr.dataset.i) === i));
   const r = CR.sel, off = r.isOffcut === '1';
   document.getElementById('cr-form').style.display = '';
-  document.getElementById('cr-sel-info').textContent = `${r.material} φ${r.diameter}×${r.length}mm ロット${r.lot || '---'}（${r.sendDate} 送付）`;
+  document.getElementById('cr-sel-info').textContent = `${r.material} φ${r.diameter}×${fmtLen(r.length)}mm ロット${r.lot || '---'}（${r.sendDate} 送付）`;
   document.getElementById('cr-qty-label').textContent = off ? '戻った長さ（mm）' : '戻った本数';
-  document.getElementById('cr-qty-max').textContent = off ? `/ ${r.length}mm まで` : `/ ${r.count}本 まで`;
+  document.getElementById('cr-qty-max').textContent = off ? `/ ${fmtLen(r.length)}mm まで` : `/ ${r.count}本 まで`;
   document.getElementById('cr-qty').value = off ? String(r.length) : String(r.count);
   document.getElementById('cr-old-lot').textContent = r.lot || 'なし';
   crCheck();
@@ -711,7 +711,7 @@ function runCustomerReturn() {
   const off = r.isOffcut === '1';
   const q = document.getElementById('cr-qty').value;
   const lotMode = document.querySelector('input[name="cr-lot"]:checked')?.value || 'new';
-  if (!confirm(`客先返却しますか？\n${r.material} φ${r.diameter} ${off ? q + 'mm（端材）' : r.length + 'mm ' + q + '本'}\nロット：${lotMode === 'new' ? '新しいロットを付ける' : '同じロット（' + (r.lot || 'なし') + '）'}`)) return;
+  if (!confirm(`客先返却しますか？\n${r.material} φ${r.diameter} ${off ? fmtLen(q) + 'mm（端材）' : fmtLen(r.length) + 'mm ' + q + '本'}\nロット：${lotMode === 'new' ? '新しいロットを付ける' : '同じロット（' + (r.lot || 'なし') + '）'}`)) return;
   const btn = document.getElementById('cr-go');
   btn.disabled = true; btn.textContent = '処理中...';
   google.script.run.withSuccessHandler(res => {

@@ -629,6 +629,7 @@ function consumeStockItem_(name, outId) {
     Utilities.formatDate(new Date(), 'Asia/Tokyo', 'yyyy/MM/dd'), '材料管理アプリ'
   ]]);
   if (String(dest.getRange(destRow, 1).getValue()) !== id) throw appError_('ERROR', '使い切りシートへのコピーに失敗しました。');
+  zLengthFormat_(dest, 4); // 長さはカンマ付き（2,000）
 
   // 材料システム側の操作とはロックが別なので、消す直前に行がずれていないか確かめる
   var cur = outSheet.getRange(rowIndex + 1, 1).getValue();
@@ -756,6 +757,15 @@ function tanaNormMat_(v) {
     .replace(/[Ａ-Ｚａ-ｚ０-９]/g, function (c) { return String.fromCharCode(c.charCodeAt(0) - 0xFEE0); })
     .replace(/[\s　]/g, '');
 }
+/**
+ * 長さの列をカンマ付き（2,000）の表示にする。会社別シートと同じ書式（#,##0）。値は数値のまま（表示だけ）。
+ * 材料入出庫システムの ensureLengthFormat_ と同じ。列全体（2行目〜最後）に当てる
+ */
+function zLengthFormat_(sheet, col) {
+  var n = sheet.getMaxRows() - 1;
+  if (n > 0) sheet.getRange(2, col, n, 1).setNumberFormat('#,##0');
+}
+
 function tanaHalf_(v) {
   return String(v == null ? '' : v)
     .replace(/[Ａ-Ｚａ-ｚ０-９]/g, function (c) { return String.fromCharCode(c.charCodeAt(0) - 0xFEE0); })
@@ -917,11 +927,13 @@ function tanaReadRows_(sh) {
 
 /**
  * 材質・径の候補と、過去の入庫（会社別シート）からの長さ・公差・厚さの候補。
- * 戻り値：{ 材質（通称名）: { 径（無ければ"0"）: [[長さ, 公差, 厚さ, 回数], ...よく入った順] } }
+ * 戻り値：{ 材質（通称名）: { 径（無ければ"0"）: [[長さ, 公差, 厚さ], ...よく入った順] } }
+ * 長さはカンマを外してそろえる（会社別シートの「2,000」と「2000」は同じ候補）。公差の空欄は一般公差。回数は並べ替えにだけ使い、画面には出さない
  */
+var TANA_CAND_CACHE_KEY = 'tana_cand2'; // 中身の形を変えたら名前を変える（古い形が10分残らないように）
 function tanaCandidates_() {
   var cache = CacheService.getScriptCache();
-  var hit = cache.get('tana_cand');
+  var hit = cache.get(TANA_CAND_CACHE_KEY);
   if (hit) return JSON.parse(hit);
 
   var ss = SpreadsheetApp.openById(ZAIRYO_SPREADSHEET_ID);
@@ -948,7 +960,7 @@ function tanaCandidates_() {
       if (!raw) return;
       var mat = alias[raw] || raw;
       var dia = tanaHalf_(r[1]).replace('φ', '') || '0';
-      var len = tanaHalf_(r[2]);
+      var len = tanaHalf_(r[2]).replace(/,/g, ''); // 2,000 → 2000
       var tol = tanaTolFromHistory_(r[3]);
       var thk = tanaHalf_(r[4]).replace(/[^0-9A-Za-z.]/g, '');
       var k = len + '|' + tol + '|' + thk;
@@ -964,11 +976,12 @@ function tanaCandidates_() {
       out[mat][dia] = Object.keys(map[mat][dia]).map(function (k) {
         var p = k.split('|');
         return [p[0], p[1], p[2], map[mat][dia][k]];
-      }).sort(function (a, b) { return b[3] - a[3]; });
+      }).sort(function (a, b) { return b[3] - a[3]; })
+        .map(function (x) { return x.slice(0, 3); }); // 回数は並べ替えだけに使う
     });
   });
   var json = JSON.stringify(out);
-  if (json.length < 95000) cache.put('tana_cand', json, 600);
+  if (json.length < 95000) cache.put(TANA_CAND_CACHE_KEY, json, 600);
   return out;
 }
 
@@ -1208,6 +1221,7 @@ function tanaConfirm_(user) {
     // 材質・公差・厚さ・ロットNo・手配番号は文字のまま（"2.0" が 2、"+0.03-0" が数式にならないように）
     [2, 5, 6, 8, 10, 13].forEach(function (c) { stock.getRange(2, c, n, 1).setNumberFormat('@'); });
     stock.getRange(2, 1, n, 15).setValues(values);
+    zLengthFormat_(stock, 4); // D列：長さはカンマ付き（2,000）
     if (lastRow > n + 1) stock.deleteRows(n + 2, lastRow - (n + 1)); // 前のデータの余った行を消す
 
     // 確定後の在庫マスタも保管ファイルにコピーしておく
@@ -1226,7 +1240,7 @@ function tanaConfirm_(user) {
       total: b.std.reduce(function (s, x) { return s + x.count; }, 0), off: b.off.length
     };
     PropertiesService.getScriptProperties().setProperty(TANA.SESSION_PROP, JSON.stringify(done));
-    CacheService.getScriptCache().remove('tana_cand');
+    CacheService.getScriptCache().remove(TANA_CAND_CACHE_KEY);
     return done;
   });
 }

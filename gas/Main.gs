@@ -447,6 +447,7 @@ function recordSuspendEntry_(suspendSheet, stockId, jobNum, targetRow, requester
     reason,
     dateStr
   ]);
+  ensureLengthFormat_(suspendSheet); // 長さはカンマ付き（2,000）
 }
 
 /**
@@ -2052,6 +2053,7 @@ function archiveStockRowToConsumed_(stockSheet, rowNumber, how) {
     stockSheet.getRange(rowNumber, 1, 1, COPY_COLS).copyTo(dest.getRange(destRow, 1, 1, COPY_COLS));
     dest.getRange(destRow, COPY_COLS + 1, 1, 2)
       .setValues([[Utilities.formatDate(new Date(), "JST", "yyyy/MM/dd HH:mm"), how]]);
+    ensureLengthFormat_(dest); // 長さはカンマ付き（2,000）
     if (String(dest.getRange(destRow, 1).getValue()) !== String(stockSheet.getRange(rowNumber, 1).getValue())) {
       throw new Error("使い切りシートへのコピーに失敗しました。");
     }
@@ -2148,6 +2150,7 @@ function allocateExistingStock(params) {
     row[13],  // N: 受入名称（分割元の行からそのまま引き継ぐ）
     row[14]   // O: ミルシート番号（分割元の行からそのまま引き継ぐ）
   ]);
+  ensureLengthFormat_(sheet); // 長さはカンマ付き（2,000）
 
   resolveShortageOnInbound(jobNum, count);
 
@@ -2218,6 +2221,7 @@ function allocateBulkStock(params) {
       count, row[7], "", jobNum, "未", "", originalIdForBulk,
       row[13], row[14] // N: 受入名称, O: ミルシート番号（分割元の行からそのまま引き継ぐ）
     ]);
+    ensureLengthFormat_(sheet); // 長さはカンマ付き（2,000）
     resolveShortageOnInbound(jobNum, count);
     messages.push(`定尺 ${mat} φ${dia} ${count}本 → [${jobNum}]`);
   });
@@ -2369,6 +2373,7 @@ function execExtractFromAllocated(params) {
       generateRandomID(), currentJobNum, row[1], String(row[2]).replace("φ", ""),
       row[3], row[4], row[5], currentStock, now, "解除"
     ]);
+    ensureLengthFormat_(shortageSheet); // 長さはカンマ付き（2,000）
 
     const msg = `手配番号${currentJobNum}の${currentStock}本をすべて手配番号[${newJobNum}]に付け替えました。手配番号${currentJobNum}は在庫から外れました。再手配してください。`;
     return { success: true, msg };
@@ -2404,6 +2409,7 @@ function execExtractFromAllocated(params) {
     row[13],       // N: 受入名称（分割元の行からそのまま引き継ぐ）
     row[14]        // O: ミルシート番号（分割元の行からそのまま引き継ぐ）
   ]);
+  ensureLengthFormat_(sheet); // 長さはカンマ付き（2,000）
 
   // 手配不足シートに記録を追加（元の手配番号側の不足として）
   // clearOriginalJobNumがtrueの場合は、元の手配番号を在庫から完全に外すため、
@@ -2414,6 +2420,7 @@ function execExtractFromAllocated(params) {
     generateRandomID(), currentJobNum, row[1], String(row[2]).replace("φ", ""),
     row[3], row[4], row[5], shortCount, now, kind
   ]);
+  ensureLengthFormat_(shortageSheet); // 長さはカンマ付き（2,000）
 
   const msg = clearOriginalJobNum
     ? `手配番号${currentJobNum}から${extractCount}本を抜き出し、手配番号[${newJobNum}]に割り当てました。残り${remaining}本はフリー在庫になり、手配番号${currentJobNum}は在庫から外れました。再手配してください。`

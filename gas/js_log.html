@@ -238,7 +238,7 @@ function _renderLogTableWith(data) {
         `<td style="background:${type.bg}; color:${type.color}; font-weight:bold; white-space:nowrap; text-align:center;">${type.label}</td>` +
         `<td>${row[1] || ""}</td>` +
         `<td>${row[2] || ""}</td>` +
-        `<td>${row[3] || ""}</td>` +
+        `<td>${fmtLen(row[3])}</td>` +
         `<td>${tolDisp}</td>` +
         `<td>${row[5] || ""}</td>` +
         `<td>${row[6] || ""}</td>` +

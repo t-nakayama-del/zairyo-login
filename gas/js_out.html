@@ -208,7 +208,7 @@ function renderStockTable(divId, list, isAllocated) {
       </td>
       <td>${item.material || ""}</td>
       <td>${dDisplay}</td>
-      <td>${item.length || ""}</td>
+      <td>${fmtLen(item.length)}</td>
       <td>${tol}</td>
       <td>${item.thickness || ""}</td>
       <td>${item.lot || ""}</td>

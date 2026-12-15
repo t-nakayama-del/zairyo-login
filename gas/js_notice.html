@@ -73,7 +73,7 @@ function renderGlobalNotices(shortages, suspended, alias) {
       const spec = [
         s.material,
         s.diameter ? `φ${s.diameter}` : '',
-        s.length ? `L${s.length}` : '',
+        s.length ? `L${fmtLen(s.length)}` : '',
         displayTolerance(s.tolerance),
         s.thickness ? `厚さ${s.thickness}` : ''
       ].filter(v => v).join(' ／ ');
@@ -103,7 +103,7 @@ function renderGlobalNotices(shortages, suspended, alias) {
       const spec = [
         s.material,
         s.diameter ? `φ${s.diameter}` : '',
-        s.length ? `L${s.length}` : '',
+        s.length ? `L${fmtLen(s.length)}` : '',
         displayTolerance(s.tolerance),
         s.thickness ? `厚さ${s.thickness}` : ''
       ].filter(v => v).join(' ／ ');

@@ -572,7 +572,7 @@ function returnCardHtml_(item, idSuffix, consumedDesc, locked) {
   const metaParts = [];
   if (item.jobNum)    metaParts.push(`手配番号：<strong>${item.jobNum}</strong>`);
   if (item.userName)  metaParts.push(`出庫者：<strong>${item.userName}</strong>`);
-  metaParts.push(`元サイズ：<strong>${item.length}mm</strong>`);
+  metaParts.push(`元サイズ：<strong>${fmtLen(item.length)}mm</strong>`);
   if (tolFormatted)   metaParts.push(`公差：<strong>${tolFormatted}</strong>`);
   if (item.thickness) metaParts.push(`厚さ：<strong>${item.thickness}${/^[\d.]+$/.test(String(item.thickness)) ? 'mm' : ''}</strong>`);
   metaParts.push(`ロット：<strong>${item.lot || '---'}</strong>`);
@@ -747,7 +747,7 @@ function renderOffcutChips_(suffix) {
   if (!box) return;
   const offs = RETURN_OFFCUTS[suffix] || [];
   box.innerHTML = offs.map((len, i) =>
-    `<span class="offcut-chip">${len}mm<button type="button" onclick="removeReturnOffcut('${suffix}', ${i})" aria-label="${len}mmの端材を取り消す">×</button></span>`
+    `<span class="offcut-chip">${fmtLen(len)}mm<button type="button" onclick="removeReturnOffcut('${suffix}', ${i})" aria-label="${fmtLen(len)}mmの端材を取り消す">×</button></span>`
   ).join('');
 }
 

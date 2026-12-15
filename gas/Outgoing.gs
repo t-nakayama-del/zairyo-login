@@ -71,6 +71,37 @@ function cellDateStr_(v) {
 }
 
 /**
+ * 長さの列はカンマ付き（2,000）で表示する。会社別シートの長さと同じ書式（#,##0）。
+ * 値は数値のままなので、照合・計算には影響しない（表示だけ）。長さはどのシートも整数。
+ * 行を書いたあとに呼ぶ。列全体（2行目〜シートの最後の行）に当てるので、新しく増えた行にも付く。
+ */
+const LENGTH_COL_BY_SHEET_ = { "在庫マスタ": 4, "出庫中": 4, "持ち出しログ": 4, "使い切り": 4, "客先送付": 4, "中断保管": 6, "手配不足": 5 };
+const LENGTH_FORMAT_ = "#,##0";
+function ensureLengthFormat_(sheet) {
+  if (!sheet) return;
+  const col = LENGTH_COL_BY_SHEET_[sheet.getName()];
+  const n = sheet.getMaxRows() - 1;
+  if (col && n > 0) sheet.getRange(2, col, n, 1).setNumberFormat(LENGTH_FORMAT_);
+}
+
+/**
+ * 一度だけ手で実行：長さの列（在庫マスタ・出庫中・持ち出しログ・使い切り・客先送付・中断保管・手配不足）を
+ * カンマ付きの表示にする。値は変えない。以後は書き込むたびに ensureLengthFormat_ が付ける。
+ */
+function oneTimeFormatLengthColumns() {
+  const ss = SpreadsheetApp.openById(SPREADSHEET_ID);
+  const done = [];
+  Object.keys(LENGTH_COL_BY_SHEET_).forEach(name => {
+    const sh = ss.getSheetByName(name);
+    if (!sh) return;
+    ensureLengthFormat_(sh);
+    done.push(name);
+  });
+  Logger.log("長さの列をカンマ付きにしました：" + done.join("・"));
+  return done;
+}
+
+/**
  * シートの最後に1行（または複数行）を書く。textCols の列は文字列のまま入れる。
  * ★材料管理アプリ（タブレット・別のGAS）も同じシートに書くため、ロックが別々でも行がぶつからないように、
  *   appendRow（1回で行を確保できる）で目印だけ書いて行を確保し、その行を探して中身を書く。
@@ -87,6 +118,7 @@ function appendRowsAsText_(sheet, rows, textCols) {
     (textCols || []).forEach(c => { if (c <= width) sheet.getRange(row, c).setNumberFormat('@'); });
     sheet.getRange(row, 1, 1, width).setValues([r.map(v => (v === null || v === undefined) ? "" : v)]);
   });
+  ensureLengthFormat_(sheet); // 長さはカンマ付き（2,000）
 }
 
 function readAll_(sheet) {

@@ -86,7 +86,7 @@ function renderLatestPriceTable(data) {
       </td>
       <td class="lp-material">${g.material}</td>
       <td>${dOrDash(g.diameter)}</td>
-      <td>${dOrDash(g.length)}</td>
+      <td>${dOrDash(fmtLen(g.length))}</td>
       <td>${dOrDash(g.tolerance)}</td>
       <td>${dOrDash(g.thickness)}</td>
       <td class="lp-price">${formatYen(g.latestPrice)}</td>
