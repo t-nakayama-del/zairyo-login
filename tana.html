@@ -86,9 +86,9 @@ input::placeholder { color: #a3abb8; font-weight: 500; font-size: 15px; }
 .uw .lk { background: #fff; font: 900 15px inherit; font-family: inherit; cursor: pointer; min-height: 42px; padding: 0 12px; border-radius: 9px; white-space: nowrap; }
 .uw .lk.fix { color: #9a6b12; border: 1.5px solid #d9b46a; } .uw .lk.rm { color: var(--bad); border: 1.5px solid #e7a3a3; }
 /* 内訳：本数のバー（黄＝手配番号・緑＝フリー在庫・灰＝まだ決まっていない残り。残りをフリーにするとしま模様の緑） */
-.uw .bar { display: flex; height: 12px; border-radius: 6px; background: #e8ecf2; overflow: hidden; }
-.uw .bar i { display: block; height: 100%; } .uw .bar .bj { background: #d9a441; } .uw .bar .bj.ng { background: var(--bad); } .uw .bar .bf { background: #5fa35a; } .uw .bar .bf.ng { background: #e06060; }
-.uw .bar .br { background: #e8ecf2; } .uw .bar .br.on { background: repeating-linear-gradient(45deg, #5fa35a 0 6px, #8cc487 6px 12px); }
+.uw .uwbar { display: flex; height: 12px; border-radius: 6px; background: #e8ecf2; overflow: hidden; }
+.uw .uwbar i { display: block; height: 100%; } .uw .uwbar .bj { background: #d9a441; } .uw .uwbar .bj.ng { background: var(--bad); } .uw .uwbar .bf { background: #5fa35a; } .uw .uwbar .bf.ng { background: #e06060; }
+.uw .uwbar .br { background: #e8ecf2; } .uw .uwbar .br.on { background: repeating-linear-gradient(45deg, #5fa35a 0 6px, #8cc487 6px 12px); }
 .uw .legend { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 13px; font-weight: 700; color: var(--muted); margin-top: -4px; }
 .uw .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 5px; vertical-align: -1px; }
 .uw .legend .bj { background: #d9a441; } .uw .legend .bf { background: #5fa35a; } .uw .legend .br { background: #c9d1dc; } .uw .legend .br.on { background: #5fa35a; }
@@ -281,7 +281,7 @@ button:focus-visible, input:focus-visible, a:focus-visible { outline: 3px solid 
       <!-- 内訳（受入操作の内訳と同じ形。手配番号の横にロットNo） -->
       <div class="uw">
         <div class="uh"><b>🔢 内訳（手配番号 または フリー在庫）</b><span class="tt" id="uwHead">合計 <em id="uwTot">0</em> 本</span></div>
-        <div class="bar" aria-hidden="true"><i class="bj" id="uwBJ"></i><i class="bf" id="uwBF"></i><i class="br" id="uwBR"></i></div>
+        <div class="uwbar" aria-hidden="true"><i class="bj" id="uwBJ"></i><i class="bf" id="uwBF"></i><i class="br" id="uwBR"></i></div>
         <div class="legend" id="uwLeg"></div>
         <div class="seg" role="group" aria-label="内訳の入れ方"><button type="button" id="uwModeTotal" aria-pressed="true">本数から振り分け</button><button type="button" id="uwModeEach" aria-pressed="false">1行ずつ追加</button></div>
         <div class="allbox" id="uwAllBox"><span class="lbl" style="margin:0">全体の本数</span>
