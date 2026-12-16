@@ -481,8 +481,8 @@ function urBindOnce_() {
     const tr = e.target.closest('tr'), k = e.target.dataset.k;
     if (!tr || !k || k === 'lotx') return;
     const r = UR.rows[tr.dataset.i];
-    ogDigits(e.target);
-    r[k] = e.target.value;
+    if (k === 'len') { lenInputFormat(e.target); r[k] = lenRaw(e.target.value); } // 長さは入れたそばからカンマ付き（持つ値はカンマなし）
+    else { ogDigits(e.target); r[k] = e.target.value; }
     if (k === 'lot') e.target.classList.toggle('bad', !!r.lot && !/^\d{6}$/.test(r.lot));
     urDrawSum();
   });
@@ -504,7 +504,7 @@ function urBindOnce_() {
     let i = UR.lastStd > -1 && UR.rows[UR.lastStd] && !UR.rows[UR.lastStd].off ? UR.lastStd
       : UR.rows.map((r, j) => !r.off ? j : -1).filter(j => j > -1).pop();
     if (i == null || i < 0) { urAddRow(false); i = UR.rows.length - 1; }
-    UR.rows[i].len = b.textContent; UR.lastStd = i;
+    UR.rows[i].len = lenRaw(b.textContent); UR.lastStd = i;
     urDrawRows({ i: i, k: 'lot' });
   });
 }
@@ -559,7 +559,7 @@ function urDrawRows(focus) {
   const el = document.getElementById('ur-rows');
   el.innerHTML = UR.rows.map((r, i) => `<tr data-i="${i}" class="${r.off ? 'ro' : 'rs'}">
     <td><span class="og-tag ${r.off ? 'og-t-off' : 'og-t-std'}">${r.off ? '端材' : '定尺'}</span></td>
-    <td><input type="text" class="w-len" data-k="len" maxlength="4" inputmode="numeric" placeholder="0500" value="${ogEsc(r.len)}"> <b style="color:#8a92a8;font-size:13px">mm</b></td>
+    <td><input type="text" class="w-len" data-k="len" maxlength="6" inputmode="numeric" placeholder="500" value="${ogEsc(fmtLen(r.len))}"> <b style="color:#8a92a8;font-size:13px">mm</b></td>
     <td><div class="ur-step"><button type="button" data-s="-1" aria-label="減らす">−</button><input type="text" class="w-cnt" data-k="cnt" maxlength="3" inputmode="numeric" value="${ogEsc(r.cnt)}"><button type="button" data-s="1" aria-label="増やす">＋</button></div></td>
     <td><input type="text" class="w-lot${!r.lotx && r.lot && !/^\d{6}$/.test(r.lot) ? ' bad' : ''}" data-k="lot" maxlength="6" inputmode="numeric" placeholder="260661" value="${ogEsc(r.lot)}" ${r.lotx ? 'disabled' : ''}></td>
     <td style="text-align:center"><input type="checkbox" data-k="lotx" style="width:20px;height:20px" ${r.lotx ? 'checked' : ''}></td>

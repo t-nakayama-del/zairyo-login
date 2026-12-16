@@ -138,13 +138,13 @@ function renderGlobalNotices(shortages, suspended, alias) {
       `⚠ 通称名が未登録の受入名称があります（${noAlias.length}件）：名前を押すと通称名を登録できます`, lines, 'noAlias');
   }
 
-  // 受入名称（A列）が未登録の通称名（記録なし返却で足した名前など）：名前を押すとポップアップで受入名称を登録できる
+  // 受入名称（A列）が未登録の通称名（記録なし返却・棚卸しの新規タブで足した名前など）：名前を押すとポップアップで受入名称を登録できる
   if (hasNoRecv) {
     if (html) html += `<div class="global-notice-divider"></div>`;
     const lines = `<div class="global-notice-line" style="display:flex; flex-wrap:wrap; gap:6px 8px;">` +
       noRecv.map((n, i) => `<button type="button" class="alias-chip" onclick="openAliasRegister_('recv', ${i})"
           style="border:1px solid #7ec8e3; background:rgba(126,200,227,0.10); color:#aed4ea; border-radius:14px; padding:3px 12px; cursor:pointer; font-size:13px;">
-          <b style="text-decoration:underline;">${ogEsc(n.name)}</b><span style="opacity:.8;">（${n.date ? '記録なし返却 ' + ogEsc(n.date) : '通称名シート ' + n.row + '行目'}）</span></button>`).join('') +
+          <b style="text-decoration:underline;">${ogEsc(n.name)}</b><span style="opacity:.8;">（${n.date ? ogEsc(n.src || '記録なし返却') + ' ' + ogEsc(n.date) : '通称名シート ' + n.row + '行目'}）</span></button>`).join('') +
       `</div><div class="global-notice-line" style="color:#aed4ea; opacity:0.85;">→ 名前を押すと、会社別シートでの材質名（受入名称）を登録できます。登録すると、ここから消えます。</div>`;
     html += buildNoticeFoldSection_('#4a7fa3', 'rgba(20,40,54,0.35)', '#aed4ea',
       `ℹ 受入名称が未登録の通称名があります（${noRecv.length}件）：名前を押すと受入名称を登録できます`, lines, 'noRecv');
@@ -184,10 +184,10 @@ function openAliasRegister_(mode, idx) {
   const accent = isAlias ? '#e0a030' : '#7ec8e3';
   const where = isAlias
     ? (item.row ? `通称名シート ${item.row}行目（A列だけ）` : '通称名シートに無し（新しい行として追加）')
-    : `通称名シート ${item.row}行目（B列だけ）${item.date ? '・記録なし返却 ' + ogEsc(item.date) : ''}`;
+    : `通称名シート ${item.row}行目（B列だけ）${item.date ? '・' + ogEsc(item.src || '記録なし返却') + ' ' + ogEsc(item.date) : ''}`;
   ov.innerHTML = `<div style="background:#1e2228; border:1px solid ${accent}; border-radius:10px; width:min(520px,100%); max-height:90vh; overflow:auto; padding:18px 20px; color:#e8e2d6; box-shadow:0 8px 30px rgba(0,0,0,.5);">
     <div style="font-size:17px; font-weight:bold; color:${accent}; margin-bottom:12px;">${isAlias ? '通称名を登録' : '受入名称を登録'}</div>
-    <div style="font-size:12px; opacity:.75;">${isAlias ? '受入名称（会社別シートの材質）' : '通称名（記録なし返却などで入力された名前）'}</div>
+    <div style="font-size:12px; opacity:.75;">${isAlias ? '受入名称（会社別シートの材質）' : '通称名（記録なし返却・棚卸しなどで入力された名前）'}</div>
     <div style="font-size:16px; font-weight:bold; margin:2px 0 2px;">${ogEsc(item.name)}</div>
     <div style="font-size:12px; opacity:.7; margin-bottom:14px;">在庫マスタ ${item.rows}行 ／ ${where}</div>
     <div style="font-size:12px; opacity:.75; margin-bottom:4px;">${isAlias ? '通称名（在庫マスタや一覧に出す名前）' : '受入名称（会社別シートでの材質名）'}</div>

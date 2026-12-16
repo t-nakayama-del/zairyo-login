@@ -224,7 +224,7 @@ function toggleReturnButton() {
   // 長さを入れたのに端材のチェックが無い（返却したつもりで漏れるのを防ぐ）
   const lengthWithoutOffcut = [...document.querySelectorAll('#return-list .input-mm')].some(input => {
     const chk = document.getElementById(input.id.replace('len_', 'chk_off_'));
-    return !input.disabled && parseInt(input.value) > 0 && chk && !chk.checked;
+    return !input.disabled && parseInt(lenRaw(input.value), 10) > 0 && chk && !chk.checked;
   });
 
   updateReturnAccBadges();
@@ -599,7 +599,7 @@ function returnCardHtml_(item, idSuffix, consumedDesc, locked) {
             <span class="field-tag">長さ：</span>
             <input type="text" class="input-mm" id="len_${idSuffix}" ${dis}
               placeholder="0" data-max-len="${item.length}" inputmode="numeric"
-              oninput="formatNumberInput(this); validateReturnLength(this);"
+              oninput="lenInputFormat(this); validateReturnLength(this);"
               onkeydown="if (event.key === 'Enter') { event.preventDefault(); addReturnOffcut('${idSuffix}'); }">
             <span class="unit-label unit-label-short">mm</span>
             <button type="button" class="btn-add-offcut" id="addoff_${idSuffix}" disabled
@@ -691,7 +691,7 @@ function getReturnCardParts_(suffix) {
  */
 function pendingOffcutLen_(p) {
   if (!p || !p.lenInput || p.lenInput.disabled) return '';
-  const len = parseInt(p.lenInput.value, 10);
+  const len = parseInt(lenRaw(p.lenInput.value), 10);
   const maxLen = parseInt(p.item.length, 10) || 0;
   return (len > 0 && !(maxLen > 0 && len > maxLen)) ? String(len) : '';
 }
@@ -711,7 +711,7 @@ function addReturnOffcut(suffix) {
   const p = getReturnCardParts_(suffix);
   if (!p || p.lenInput.disabled) return;
 
-  const len    = parseInt(p.lenInput.value, 10);
+  const len    = parseInt(lenRaw(p.lenInput.value), 10);
   const maxLen = parseInt(p.item.length, 10) || 0;
   if (!len || len <= 0 || (maxLen > 0 && len > maxLen)) {
     p.lenInput.style.border = "2px solid #e53935";
@@ -876,7 +876,7 @@ function refreshReturnCard_(suffix) {
   }
 
   // 「返却 ○ / ○本（定尺○・端材○）」の表示
-  const pending = parseInt(p.lenInput.value, 10) > 0 && !p.lenInput.disabled;
+  const pending = parseInt(lenRaw(p.lenInput.value), 10) > 0 && !p.lenInput.disabled;
   if (p.meter) {
     if (p.chkOff.checked || p.chkStd.checked) {
       let txt = `返却 <b>${offs.length + std}</b> / ${p.max}本（定尺${std}・端材${offs.length}）`;
@@ -908,10 +908,10 @@ function formatNumberInput(el) {
  */
 function validateReturnLength(el) {
   const maxLen = parseInt(el.getAttribute('data-max-len')) || 0;
-  let val = parseInt(el.value) || 0;
+  let val = parseInt(lenRaw(el.value), 10) || 0;
   if (maxLen > 0 && val > maxLen) {
     val = maxLen;
-    el.value = String(val);
+    el.value = fmtLen(String(val));
   }
   el.style.border = "";
   // 長さを入れたら「端材として返却」に自動でチェックを入れる（追加を押さなくても1本として返却できる）

@@ -710,10 +710,7 @@ function handleToleranceInput(el) {
  * 半角数字とドット（.）以外の文字（アルファベットも含む）を除去する
  */
 function handleLengthInput(el) {
-  el.value = el.value
-    .replace(/[０-９]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0))
-    .replace(/[．]/g, '.')
-    .replace(/[^0-9.]/g, '');
+  lenInputFormat(el, true); // 入れたそばからカンマ付き（2,000）
   // 手入力された場合は、よくある長さボタンの選択状態（active）をクリアする
   document.querySelectorAll('#quick-len-row .quick-len-chip.active')
     .forEach(btn => btn.classList.remove('active'));
@@ -727,7 +724,7 @@ function handleLengthInput(el) {
 function applyQuickLength(btn, length) {
   const input = document.getElementById('in-length');
   if (!input) return;
-  input.value = String(length);
+  input.value = fmtLen(String(length));
   document.querySelectorAll('#quick-len-row .quick-len-chip.active')
     .forEach(b => b.classList.remove('active'));
   btn.classList.add('active');
@@ -1439,7 +1436,7 @@ function buildInboundFormData() {
     material:  mat,
     diameter:  dia,
     tolerance: tolerance,  // ★統合公差文字列（空欄時は "0" で自動補完済み）
-    length:    document.getElementById('in-length').value,
+    length:    lenRaw(document.getElementById('in-length').value), // カンマを外して送る
     thickness: thickness,  // ※現状の材料マスタには厚さ列が無いため、execInbound側では未使用
     vendor:    document.getElementById('in-vendor').value,
     millSheet: document.getElementById('in-millsheet') ?
@@ -1626,7 +1623,7 @@ function editInboundQueueEntry(idx) {
   }
 
   const lengthInput = document.getElementById('in-length');
-  if (lengthInput) lengthInput.value = item.length || '';
+  if (lengthInput) lengthInput.value = fmtLen(item.length || '');
   const millInput = document.getElementById('in-millsheet');
   if (millInput) millInput.value = item.millSheet || '';
 

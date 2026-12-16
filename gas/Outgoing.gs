@@ -32,6 +32,9 @@ const OUT_HEADERS  = ["出庫ID","材質","径","長さ","公差","厚さ","持�
 const SEND_HEADERS = ["送付ID","材質","径","長さ","公差","厚さ","送付本数","ロットNo","端材","手配番号","状態","処理者","受入ID","受入名称","ミルシート番号","送付日","送付先","在庫ID","戻り日","戻り本数","新ロットNo"];
 const CONSUMED_HEADERS = ["ID","材質","径","長さ","公差","厚さ","使い切り本数","ロットNo","端材","手配番号","持出状況","最終出庫者","受入ID","受入名称","ミルシート番号","使い切り日","使い切り処理"];
 const NEW_ALIAS_NOTICE_PROP = "NEW_ALIAS_NOTICES";
+// 棚卸しアプリ（login-gas/Code.js の tanaRegisterNewMats_）が新規タブの新しい材質を通称名シートB列に足したときの記録。
+// スプレッドシートの開発者用メタデータに [{name, date}] で入っている。★キーを変えるときは両方直すこと。
+const TANA_NEW_ALIAS_KEY = "zairyo_tana_new_alias";
 
 // 文字のまま入れる列（1始まり）。公差 "+0.03-0" が数式に、ロット "260001" が数値になるのを防ぐ
 const TEXT_COLS_STOCK = [1, 2, 5, 6, 8, 10, 13];
@@ -489,11 +492,12 @@ function getAliasNotices() {
   });
 
   const dates = {};
-  getNewAliasNotices().forEach(n => { dates[aliasKey_(n.name)] = n.date || ""; });
+  const srcs = {};
+  getNewAliasNotices().forEach(n => { dates[aliasKey_(n.name)] = n.date || ""; srcs[aliasKey_(n.name)] = n.src || "記録なし返却"; });
   const byName = (a, b) => a.name.localeCompare(b.name);
   const noAlias = Object.keys(aOnly).map(k => aOnly[k])
     .concat(Object.keys(extra).filter(k => !aOnly[k]).map(k => extra[k])).sort(byName);
-  const noRecv = Object.keys(bOnly).map(k => Object.assign(bOnly[k], { date: dates[k] || "" })).sort(byName);
+  const noRecv = Object.keys(bOnly).map(k => Object.assign(bOnly[k], { date: dates[k] || "", src: dates[k] ? srcs[k] : "" })).sort(byName);
   return {
     noAlias: noAlias,
     noRecv: noRecv,
@@ -602,6 +606,7 @@ function registerRecvForAlias(aliasName, recvName) {
     const props = PropertiesService.getScriptProperties();
     const list = JSON.parse(props.getProperty(NEW_ALIAS_NOTICE_PROP) || "[]").filter(n => aliasKey_(n.name) !== ak);
     props.setProperty(NEW_ALIAS_NOTICE_PROP, JSON.stringify(list));
+    removeTanaNewAlias_(ak); // 棚卸しで足した名前なら、その記録からも消す
     CacheService.getScriptCache().removeAll(["inboundSelectors", "checkoutInitialData", "returnInitialData"]);
     const moved = aliasSheetRows_().find(r => r.a === recv && r.b === hit.b);  // 並べ替えの後の行
     return { success: true, alias: hit.b, recv: recv, row: moved ? moved.row : hit.row };
@@ -949,7 +954,7 @@ function execUnrecordedReturn(p) {
   const diameter = String(p.diameter || "").replace(/[０-９．]/g, c => c === "．" ? "." : String.fromCharCode(c.charCodeAt(0) - 0xFEE0)).trim();
   const tolerance = String(p.tolerance || "").trim();
   const thickness = String(p.thickness || "").trim();
-  const rows = p.rows || [];
+  const rows = (p.rows || []).map(r => Object.assign({}, r, { length: String(r.length == null ? "" : r.length).replace(/,/g, "") })); // 長さのカンマを外す
   if (!userName) throw new Error("返却する人を選んでください。");
   if (!material) throw new Error("材質を入れてください。");
   if (!(Number(diameter) > 0)) throw new Error("径を入れてください。");
@@ -1037,7 +1042,24 @@ function addNewAliasNotice_(name) {
   props.setProperty(NEW_ALIAS_NOTICE_PROP, JSON.stringify(list));
 }
 function getNewAliasNotices() {
-  return JSON.parse(PropertiesService.getScriptProperties().getProperty(NEW_ALIAS_NOTICE_PROP) || "[]");
+  const own = JSON.parse(PropertiesService.getScriptProperties().getProperty(NEW_ALIAS_NOTICE_PROP) || "[]");
+  return own.concat(readTanaNewAlias_().map(n => ({ name: n.name, date: n.date, src: "棚卸し" })));
+}
+/** 棚卸しアプリで足した通称名の記録（開発者用メタデータ） */
+function tanaNewAliasMeta_() {
+  return SpreadsheetApp.openById(SPREADSHEET_ID).createDeveloperMetadataFinder().withKey(TANA_NEW_ALIAS_KEY).find();
+}
+function readTanaNewAlias_() {
+  const found = tanaNewAliasMeta_();
+  if (!found.length) return [];
+  try { return JSON.parse(found[0].getValue() || "[]") || []; } catch (e) { return []; }
+}
+/** 受入名称を登録した名前を、棚卸しの記録からも消す */
+function removeTanaNewAlias_(key) {
+  const found = tanaNewAliasMeta_();
+  if (!found.length) return;
+  const list = readTanaNewAlias_().filter(n => aliasKey_(n.name) !== key);
+  if (list.length) found[0].setValue(JSON.stringify(list)); else found[0].remove();
 }
 function ackNewAliasNotice(name) {
   const props = PropertiesService.getScriptProperties();
@@ -1059,7 +1081,7 @@ function execDirectCheckOut(params) {
   const id = params.id;
   const userName = String(params.userName || "").trim();
   const destination = String(params.destination || "").trim();
-  const cutLength = params.cutLength ? Number(params.cutLength) : 0;
+  const cutLength = params.cutLength ? Number(String(params.cutLength).replace(/,/g, "")) : 0;
   if (!userName) throw new Error("処理者を選んでください。");
 
   return withWriteLock_(() => {

@@ -521,7 +521,7 @@ function isAllocDirectReady_() {
   const cut = document.getElementById('alloc-cut-check')?.checked;
   if (!name) return false;
   if (!cut) return true;
-  const len = Number(document.getElementById('alloc-cut-length')?.value || 0);
+  const len = Number(lenRaw(document.getElementById('alloc-cut-length')?.value) || 0);
   const cur = _allocModalItem ? Number(_allocModalItem.length) : 0;
   return len > 0 && len < cur;
 }
@@ -551,16 +551,14 @@ function onAllocCutToggle() {
 
 // 切り出す長さ入力時
 function onAllocCutLengthInput(el) {
-  el.value = el.value
-    .replace(/[０-９]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0))
-    .replace(/[^0-9]/g, '');
+  lenInputFormat(el); // 入れたそばからカンマ付き（2,000）
 
   const err = document.getElementById('alloc-cut-length-err');
   const currentLength = _allocModalItem ? Number(_allocModalItem.length) : 0;
-  const cut = Number(el.value);
+  const cut = Number(lenRaw(el.value));
 
   let ok = false;
-  if (!el.value) {
+  if (!lenRaw(el.value)) {
     if (err) err.textContent = '';
   } else if (!(cut > 0) || cut >= currentLength) {
     if (err) err.textContent = `現在の長さ（${fmtLen(currentLength)}mm）未満で入力してください`;
@@ -612,7 +610,7 @@ function submitSingleAllocate(encodedItem) {
   if (mode === 'direct') {
     // 客先送付：在庫から減らして客先送付シートに記録（Outgoing.gs の execDirectCheckOut）
     const cutChecked = document.getElementById('alloc-cut-check')?.checked;
-    const cutLength   = cutChecked ? document.getElementById('alloc-cut-length').value : null;
+    const cutLength   = cutChecked ? lenRaw(document.getElementById('alloc-cut-length').value) : null;
     const userName    = document.getElementById('alloc-send-name')?.value || '';
     const destination = (document.getElementById('alloc-send-dest')?.value || '').trim();
     if (!userName) { alert('処理者を選択してください'); btn.disabled = false; btn.textContent = '登録する'; return; }

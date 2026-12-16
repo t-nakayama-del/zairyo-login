@@ -124,6 +124,8 @@ input::placeholder { color: #a3abb8; font-weight: 500; font-size: 15px; }
 .two { display: grid; grid-template-columns: 1fr 2fr; gap: 8px; }
 .msg { min-height: 1.4em; font-size: 13.5px; font-weight: 700; }
 .msg.err { color: var(--bad); } .msg.warn { color: var(--warn); } .msg.ok { color: var(--ok); }
+#kWaitMsg, #gDoneDesc { white-space: pre-line; }
+.linkbtn { background: none; border: 0; padding: 6px 0; font: inherit; font-size: 14px; color: var(--blue); text-decoration: underline; cursor: pointer; text-align: left; }
 .hint { padding: 9px 11px; border-radius: 10px; background: #fff4e5; border: 1.5px solid #f0c79a; color: #7a3d00; font-size: 13.5px; }
 .hint.blue { background: #eef3ff; border-color: #b9c9f0; color: #173c8c; }
 .list { display: flex; flex-direction: column; gap: 6px; }
@@ -200,23 +202,26 @@ button:focus-visible, input:focus-visible, a:focus-visible { outline: 3px solid 
       <div class="f"><span class="lbl">棚卸しのパスワード</span><input id="startPw" type="password" autocomplete="off"></div>
       <div class="msg err" id="startErr"></div>
       <button type="button" class="big" id="startBtn">棚卸しを開始</button>
+      <button type="button" class="linkbtn" id="startSwitch" hidden></button>
       <a href="index.html" style="font-size:14px;color:var(--muted)">← 材料管理アプリに戻る</a>
     </div>
     <div class="card" id="gDone" hidden>
       <h2>棚卸しを確定しました</h2>
       <p id="gDoneDesc"></p>
       <div class="hint">システムロックはまだかかったままです。在庫マスタを確かめてから、材料入出庫システムの「ロック解除」で解除してください。</div>
+      <button type="button" class="big sub" id="doneAdd">入れ忘れがあったら：追加で入力する</button>
       <a href="index.html" class="big sub" style="text-align:center;text-decoration:none">材料管理アプリに戻る</a>
     </div>
   </section>
 
   <!-- 入力画面 -->
   <div id="work" hidden style="display:flex;flex-direction:column;flex:1">
+    <div class="hint blue" id="addBanner" hidden style="margin:8px 12px 0"></div>
     <div class="tabs" role="tablist" id="tabs">
       <button role="tab" aria-selected="true" data-tab="std">定尺<span class="n" id="nStd">0</span></button>
       <button role="tab" aria-selected="false" data-tab="off">端材<span class="n" id="nOff">0</span></button>
       <button role="tab" aria-selected="false" data-tab="new">新規<span class="n" id="nNew">0</span></button>
-      <button role="tab" aria-selected="false" data-tab="chk">確認</button>
+      <button role="tab" aria-selected="false" data-tab="chk">確定</button>
     </div>
 
     <div class="hint" id="lockWarn" hidden style="margin:10px 14px 0">システムロックが解除されています。入力は保存できません。材料入出庫システムでロックし直してください。</div>
@@ -301,7 +306,7 @@ button:focus-visible, input:focus-visible, a:focus-visible { outline: 3px solid 
       <button type="button" class="big sub" id="chkReload">最新の状態にする</button>
       <div style="height:8px"></div>
       <button type="button" class="big" id="confirmBtn">棚卸し確定</button>
-      <p style="margin:0;font-size:13px;color:var(--muted)">確定すると、ここに出ている内容で在庫マスタを作り直します（確定前・確定後の在庫マスタと入力の記録は、保管フォルダの「棚卸し_日付」ファイルに残ります）。確定してもシステムロックは外れません。</p>
+      <p id="confirmNote" style="margin:0;font-size:13px;color:var(--muted)">確定すると、ここに出ている内容で在庫マスタを作り直します（確定前・確定後の在庫マスタと入力の記録は、保管フォルダの「棚卸し_日付」ファイルに残ります）。確定してもシステムロックは外れません。</p>
     </section>
 
     <div class="foot" id="foot">
@@ -339,7 +344,19 @@ var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, f
 var half = function (s) { return String(s || '').replace(/[０-９Ａ-Ｚａ-ｚ]/g, function (c) { return String.fromCharCode(c.charCodeAt(0) - 0xFEE0); }).replace(/[．。]/g, '.').replace(/[－ー―‐]/g, '-').replace(/　/g, ' ').trim(); };
 var numOnly = function (s) { return half(s).replace(/[^0-9.]/g, ''); };
 var alnum = function (s) { return half(s).replace(/[^0-9A-Za-z.]/g, ''); };
-var matNorm = function (s) { return half(s).replace(/\s+/g, ''); };
+// 材質名：受入名称と同じ決まり（全角の英数字・記号→半角、ハイフンは英数字の隣なら「-」、それ以外は長音「ー」、空白なし、大文字・小文字はそのまま）
+var matClean = function (s) {
+  var t = String(s || '').replace(/[！-～]/g, function (c) { return String.fromCharCode(c.charCodeAt(0) - 0xFEE0); }).replace(/[\s　]+/g, '');
+  var an = function (c) { return !!c && /[A-Za-z0-9]/.test(c); }, out = '';
+  for (var i = 0; i < t.length; i++) { var c = t.charAt(i); out += '-－ー―−‐‑‒–—'.indexOf(c) >= 0 ? ((an(t.charAt(i - 1)) || an(t.charAt(i + 1))) ? '-' : 'ー') : c; }
+  return out.replace(/\s+/g, '');
+};
+// 履歴（通称名）にある材質なら、大文字・小文字や全角・半角が違っていても、その名前にそろえる
+var matNorm = function (s) {
+  var c = matClean(s); if (!c || HIST[c]) return c;
+  var lc = c.toLowerCase(), hit = Object.keys(HIST).filter(function (m) { return m.toLowerCase() === lc; })[0];
+  return hit || c;
+};
 var toastTimer;
 function toast(t, isErr) { var el = $('toast'); el.textContent = t; el.className = 'toast' + (isErr ? ' err' : ''); el.hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(function () { el.hidden = true; }, isErr ? 4000 : 2400); }
 
@@ -536,7 +553,7 @@ function boot() {
 function route() {
   var st = Status;
   setPill();
-  if (st.session && joinedKey() === st.session.startedAt && st.systemLocked) { enterWork(); return; }
+  if (st.session && joinedKey() === sessKey() && st.systemLocked) { enterWork(); return; }
   if (!st.session && st.last && st.last.confirmedAt && sessionStorage.getItem('zairyo_tana_done') === st.last.confirmedAt) { showDone(st.last); return; }
   if (!st.systemLocked) { showGate('gNoLock'); return; }
   showGate('gStart');
@@ -551,12 +568,22 @@ function route() {
     $('gStartTtl').textContent = '棚卸しに参加';
     $('gStartDesc').textContent = st.session.startedBy + 'さんが ' + st.session.startedAt + ' に棚卸しを開始しています。パスワードを入れて入力に参加してください。';
     $('startBtn').textContent = '入力に参加する';
+  } else if (st.last && st.last.confirmedAt && startMode === 'add') {
+    $('gStartTtl').textContent = '追加で入力する';
+    $('gStartDesc').textContent = (st.last.firstConfirmedAt || st.last.confirmedAt) + ' に確定した棚卸しに、入れ忘れの材料を足します。追加分を確定すると、在庫マスタと「確定後」の在庫マスタの最後に足します（今の在庫マスタは作り直しません）。';
+    $('startBtn').textContent = '追加の入力を始める';
   } else {
     $('gStartTtl').textContent = '棚卸しを開始';
     $('gStartDesc').textContent = 'システムロック中です（' + (st.lockSince || '') + '〜）。開始すると、保管フォルダに「棚卸し_日付」ファイルを作り、今の在庫マスタのコピーを残してから入力を始めます。' + (st.last && st.last.confirmedAt ? '\n前回の棚卸し：' + st.last.confirmedAt + ' に確定' : '');
     $('startBtn').textContent = '棚卸しを開始';
   }
+  // 前回の棚卸しが確定済み：追加で入力するか、新しく始めるかを切り替えられるようにする
+  var canAdd = !st.session && st.last && st.last.confirmedAt && st.last.archiveId;
+  $('startSwitch').hidden = !canAdd;
+  if (canAdd) $('startSwitch').textContent = startMode === 'add' ? '追加ではなく、新しく棚卸しを始める（在庫マスタを作り直す）' : '← 前回の棚卸しに追加で入力する';
 }
+var startMode = 'add'; // 前回が確定済みのとき：'add'＝追加で入力 / 'new'＝新しく棚卸し
+$('startSwitch').addEventListener('click', function () { startMode = startMode === 'add' ? 'new' : 'add'; $('startErr').textContent = ''; route(); });
 function setPill() {
   var p = $('statePill');
   if (!Status) { p.hidden = true; return; }
@@ -564,6 +591,9 @@ function setPill() {
   p.className = 'pill' + (Status.systemLocked ? '' : ' ng');
   p.textContent = Status.session ? (Status.systemLocked ? '棚卸し中' : 'ロック解除中') : (Status.systemLocked ? 'ロック中' : 'ロックなし');
 }
+// 棚卸しの目印（追加で入力するときは、前回とは別の目印にして、この端末の一覧を空から始める）
+function sessKey() { var s = Status && Status.session; return s ? (s.key || s.startedAt) : ''; }
+function isAddMode() { return !!(Status && Status.session && Status.session.mode === 'add'); }
 function joinedKey() { try { return sessionStorage.getItem('zairyo_tana_joined') || ''; } catch (e) { return ''; } }
 $('gRecheck').addEventListener('click', boot);
 $('startBtn').addEventListener('click', function () {
@@ -572,10 +602,11 @@ $('startBtn').addEventListener('click', function () {
   if (!label) { $('startErr').textContent = 'この端末の名前を入れてください（例：タブレット1）。'; return; }
   if (!$('startPw').value) { $('startErr').textContent = 'パスワードを入れてください。'; return; }
   var btn = $('startBtn'); btn.disabled = true; $('startErr').textContent = '';
-  callGas('tanaStart', [$('startPw').value, label]).then(function (st) {
+  var adding = !Status.session && Status.last && Status.last.confirmedAt && Status.last.archiveId && startMode === 'add';
+  callGas(adding ? 'tanaReopen' : 'tanaStart', [$('startPw').value, label]).then(function (st) {
     st.user = Status && Status.user; Status = st;
     device.label = (st.me && st.me.label) || label; saveDevice(); // 最初に付けた名前（サーバーが覚えている方）を使う
-    try { sessionStorage.setItem('zairyo_tana_joined', st.session.startedAt); } catch (e) {}
+    try { sessionStorage.setItem('zairyo_tana_joined', sessKey()); } catch (e) {}
     $('startPw').value = '';
     enterWork();
   }).catch(function (err) {
@@ -585,25 +616,42 @@ $('startBtn').addEventListener('click', function () {
 
 function enterWork() {
   setPill();
-  loadState(Status.session.startedAt);
+  loadState(sessKey());
   $('gate').hidden = true; $('work').hidden = false; $('syncBox').hidden = false;
   setWho(); // 入力画面では端末名も出す
   document.documentElement.style.setProperty('--barh', $('bar').offsetHeight + 'px');
-  try { HIST = JSON.parse(sessionStorage.getItem('zairyo_tana_cand_' + Status.session.startedAt) || 'null') || {}; } catch (e) { HIST = {}; }
+  try { HIST = JSON.parse(sessionStorage.getItem('zairyo_tana_cand_' + sessKey()) || 'null') || {}; } catch (e) { HIST = {}; }
   callGas('tanaCandidates', []).then(function (c) {
     HIST = c || {};
-    try { sessionStorage.setItem('zairyo_tana_cand_' + Status.session.startedAt, JSON.stringify(HIST)); } catch (e) {}
+    try { sessionStorage.setItem('zairyo_tana_cand_' + sessKey(), JSON.stringify(HIST)); } catch (e) {}
     onSpecBase(); onOffBase();
   }).catch(function (err) { toast('材質の候補を読み込めませんでした：' + err.message, true); });
   renderUw(); renderOffRows(); onSpecBase(); renderLists(); renderSync();
   resendIfRebuilt();
+  var add = isAddMode();
+  $('confirmBtn').textContent = add ? '追加分を確定' : '棚卸し確定';
+  $('addBanner').hidden = !add;
+  if (add) $('addBanner').textContent = '追加の入力中（' + Status.session.round + '回目）：ここで入れた分だけを、確定のときに在庫マスタの最後に足します。';
+  $('confirmNote').textContent = add ? '確定すると、ここに出ている追加分を在庫マスタと「確定後」の在庫マスタの最後に足します（今の在庫マスタは作り直しません）。確定してもシステムロックは外れません。' : '確定すると、ここに出ている内容で在庫マスタを作り直します（確定前・確定後の在庫マスタと入力の記録は、保管フォルダの「棚卸し_日付」ファイルに残ります）。確定してもシステムロックは外れません。';
+  reportPending();
   if (S.pending.length) scheduleFlush(1500);
 }
 function showDone(info) {
   showGate('gDone');
+  // 新規タブの新しい材質は、確定のときに通称名シートのB列に登録している
+  var nm = (info.newMats || []).length ? '\n新しい材質「' + info.newMats.join('」「') + '」を、通称名シートのB列（通称名）に登録しました。材料入出庫システムの上部のお知らせから、受入名称を登録してください。' : '';
   $('statePill').hidden = true; $('syncBox').hidden = true;
-  $('gDoneDesc').textContent = info.confirmedAt + ' に ' + info.confirmedBy + 'さんが確定しました。在庫マスタ ' + info.rows + '行（定尺 ' + info.total + '本・端材 ' + info.off + '本）。' + (info.archiveName ? '保管ファイル「' + info.archiveName + '」に、' : '') + '確定前の在庫マスタ「' + info.copyName + '」' + (info.afterName ? '・確定後の在庫マスタ「' + info.afterName + '」' : '') + '・入力の記録「' + info.inputSheet + '」が残っています。';
+  if (info.mode === 'add') {
+    $('gDoneDesc').textContent = info.confirmedAt + ' に ' + info.confirmedBy + 'さんが追加分（' + info.round + '回目）を確定しました。在庫マスタと「' + (info.afterName || '確定後') + '」の最後に ' + info.rows + '行（定尺 ' + info.total + '本・端材 ' + info.off + '本）を足しました。' + (info.afterMissing ? '※ 保管ファイルに確定後の在庫マスタが見つからなかったため、そちらには足していません。' : '') + '入力の記録は「' + info.inputSheet + '」に残っています。' + nm;
+    return;
+  }
+  $('gDoneDesc').textContent = info.confirmedAt + ' に ' + info.confirmedBy + 'さんが確定しました。在庫マスタ ' + info.rows + '行（定尺 ' + info.total + '本・端材 ' + info.off + '本）。' + (info.archiveName ? '保管ファイル「' + info.archiveName + '」に、' : '') + '確定前の在庫マスタ「' + info.copyName + '」' + (info.afterName ? '・確定後の在庫マスタ「' + info.afterName + '」' : '') + '・入力の記録「' + info.inputSheet + '」が残っています。' + nm;
 }
+
+$('doneAdd').addEventListener('click', function () {
+  try { sessionStorage.removeItem('zairyo_tana_done'); } catch (e) {}
+  startMode = 'add'; boot();
+});
 
 // 1分ごとに状態を確認（ほかの端末で確定された・ロックが解除された、に気づくため）
 setInterval(function () {
@@ -618,6 +666,7 @@ setInterval(function () {
     }
   }).catch(function () {});
   heartbeat();
+  reportPending();
 }, 60000);
 
 /* ============================================================
@@ -663,7 +712,16 @@ function flush() {
   }).finally(function () {
     sending = false; renderSync(); renderLists();
     if (S.pending.length) scheduleFlush(lastSyncErr ? 20000 : (Object.keys(rejectedIds).length ? 30000 : 3000));
+    reportPending();
   });
+}
+// この端末の未送信の件数をサーバーに知らせる（ほかの端末で確定するときに、未送信が残っていないかを見るため）
+var lastReported = null;
+function reportPending(force) {
+  if (!Status || !Status.session || $('work').hidden) return Promise.resolve();
+  var n = S.pending.length;
+  if (!force && n === lastReported) return Promise.resolve();
+  return callGas('tanaReport', [device.id, device.label, n]).then(function () { lastReported = n; }).catch(function () {});
 }
 // 入力シートが作り直されたら（ほかのタブレットで気づいた場合も）、この台の入力を全部もう一度送る
 function resendIfRebuilt() {
@@ -763,7 +821,7 @@ function matItems(q, allowNew) {
   var all = Object.keys(HIST).sort(function (a, b) { return a.localeCompare(b, 'ja'); });
   var list = all.filter(function (m) { return !ql || m.toLowerCase().indexOf(ql) >= 0 || m.normalize('NFKC').toLowerCase().indexOf(ql.normalize('NFKC')) >= 0; }).slice(0, 60);
   var out = list.map(function (m) { return { label: m, sub: Object.keys(HIST[m]).length + '径', v: m }; });
-  if (allowNew && ql && !all.some(function (m) { return m.toLowerCase() === ql; })) {
+  if (allowNew && ql && !HIST[matNorm(q)]) {
     out.push({ label: '「' + matNorm(q) + '」を新しい材質として追加', sub: '', v: matNorm(q), cls: 'new', isNew: true });
   }
   return out;
@@ -789,13 +847,13 @@ combo($('mat'), $('matDrop'), function (q) { return matItems(q, mode === 'new');
 combo($('dia'), $('diaDrop'), function (q) { return mode === 'new' ? [] : diaItems(matNorm($('mat').value), numOnly(q)); }, function (it) { $('dia').value = it.v; onSpecBase(); });
 $('mat').addEventListener('input', function () { $('mat').value = $('mat').value.replace(/[０-９Ａ-Ｚａ-ｚ]/g, function (c) { return String.fromCharCode(c.charCodeAt(0) - 0xFEE0); }); onSpecBase(); });
 $('dia').addEventListener('input', function () { $('dia').value = numOnly($('dia').value); onSpecBase(); });
-$('len').addEventListener('input', function () { $('len').value = numOnly($('len').value); $('len').classList.remove('auto'); $('aLen').hidden = true; validate(); });
+$('len').addEventListener('input', function () { lenInputFormat($('len')); $('len').classList.remove('auto'); $('aLen').hidden = true; validate(); });
 $('thkOn').addEventListener('change', function () { $('thk').hidden = !$('thkOn').checked; if (!$('thkOn').checked) $('thk').value = ''; validate(); });
 $('thk').addEventListener('input', function () { $('thk').value = alnum($('thk').value); $('thk').classList.remove('auto'); $('aThk').hidden = true; validate(); });
 
 function histFor() { var m = HIST[matNorm($('mat').value)]; return m ? (m[numOnly($('dia').value)] || []) : []; }
 function applyHist(h, auto) {
-  $('len').value = h[0]; $('len').classList.toggle('auto', auto && !!h[0]); $('aLen').hidden = !(auto && h[0]);
+  $('len').value = fmtLen(h[0]); $('len').classList.toggle('auto', auto && !!h[0]); $('aLen').hidden = !(auto && h[0]);
   tol.set(h[1], auto); $('aTol').hidden = !(auto && h[1]);
   $('thkOn').checked = !!h[2]; $('thk').hidden = !h[2]; $('thk').value = h[2]; $('thk').classList.toggle('auto', auto && !!h[2]); $('aThk').hidden = !(auto && h[2]);
   validate();
@@ -814,7 +872,7 @@ function onSpecBase() {
   }
   var lens = []; hs.forEach(function (h) { if (h[0] && lens.indexOf(h[0]) < 0) lens.push(h[0]); });
   $('lenSugg').innerHTML = lens.slice(0, 10).map(function (l) { return '<button type="button" data-l="' + esc(l) + '">' + esc(fmtLen(l)) + '</button>'; }).join('');
-  $('lenSugg').onclick = function (e) { var b = e.target.closest('button'); if (!b) return; $('len').value = b.dataset.l; $('len').classList.remove('auto'); validate(); };
+  $('lenSugg').onclick = function (e) { var b = e.target.closest('button'); if (!b) return; $('len').value = fmtLen(b.dataset.l); $('len').classList.remove('auto'); validate(); };
   validate();
 }
 
@@ -952,6 +1010,20 @@ function lineLot(e, l, pre, post) { var v = l.lot != null ? l.lot : (e.lot || ''
  * 長さの表示：数字だけなら3桁ごとにカンマを付ける（2000 → 2,000）。表示だけに使う（入力欄・保存する値はカンマなし）
  * 材料入出庫システムの fmtLen（js_tolerance.html）と同じ（2026-12-15）
  */
+// 長さの入力欄：入れたそばからカンマ付き（2000 → 2,000）。値を使うときは numOnly() でカンマが外れる。カーソルは数字の数で戻す
+function lenInputFormat(el) {
+  var before = el.value, pos = el.selectionStart == null ? before.length : el.selectionStart;
+  var nBefore = numOnly(before.slice(0, pos)).length;
+  var raw = numOnly(before), dot = raw.indexOf('.');
+  if (dot >= 0) raw = raw.slice(0, dot + 1) + raw.slice(dot + 1).replace(/\./g, '');
+  var parts = raw.split('.'), intp = parts[0].replace(/^0+(?=\d)/, ''), lead = parts[0].length - intp.length;
+  var out = intp.replace(/\B(?=(\d{3})+(?!\d))/g, ',') + (parts.length > 1 ? '.' + parts[1] : '');
+  if (out === before) return;
+  el.value = out;
+  var n = 0, i = 0, want = Math.max(0, nBefore - lead);
+  while (i < out.length && n < want) { if (out.charAt(i) !== ',') n++; i++; }
+  try { if (document.activeElement === el) el.setSelectionRange(i, i); } catch (e) {}
+}
 function fmtLen(v) {
   if (v === null || v === undefined) return '';
   var s = String(v).trim();
@@ -983,7 +1055,7 @@ $('savedList').addEventListener('click', function (ev) {
   var b = ev.target.closest('.it'); if (!b) return;
   var e = S.entries.filter(function (x) { return x.id === b.dataset.id; })[0]; if (!e) return;
   editingId = e.id; $('mat').value = e.mat; $('dia').value = e.dia === '0' && mode === 'new' ? '' : e.dia; onSpecBase();
-  $('len').value = e.len; $('len').classList.remove('auto'); $('aLen').hidden = true;
+  $('len').value = fmtLen(e.len); $('len').classList.remove('auto'); $('aLen').hidden = true;
   tol.set(e.tol, false); $('aTol').hidden = true;
   $('thkOn').checked = !!e.thk; $('thk').hidden = !e.thk; $('thk').value = e.thk; $('aThk').hidden = true;
   uw = e.lines.map(function (l) { return { count: Number(l.count), job: l.job || '', lot: l.lot != null ? l.lot : (e.lot || '') }; });
@@ -1012,14 +1084,14 @@ function onOffBase() {
 }
 function renderOffRows() {
   $('offRows').innerHTML = offRows.map(function (r, i) {
-    return '<tr><td>' + (i + 1) + '</td><td><input data-olen="' + i + '" value="' + esc(r.len) + '" inputmode="decimal" placeholder="長さ" aria-label="長さ"></td>'
+    return '<tr><td>' + (i + 1) + '</td><td><input data-olen="' + i + '" value="' + esc(fmtLen(r.len)) + '" inputmode="decimal" placeholder="長さ" aria-label="長さ"></td>'
       + '<td><input data-olot="' + i + '" value="' + esc(r.lot) + '" inputmode="text" placeholder="空欄＝不明" aria-label="ロットNo"></td>'
       + '<td>' + (offRows.length > 1 ? '<button type="button" class="del" data-odel="' + i + '" aria-label="この行を消す">✕</button>' : '') + '</td></tr>';
   }).join('');
 }
 $('offRows').addEventListener('input', function (e) {
   var t = e.target;
-  if (t.dataset.olen !== undefined) { t.value = numOnly(t.value); offRows[+t.dataset.olen].len = t.value; }
+  if (t.dataset.olen !== undefined) { lenInputFormat(t); offRows[+t.dataset.olen].len = numOnly(t.value); }
   if (t.dataset.olot !== undefined) { t.value = half(t.value).replace(/[^0-9A-Za-z\-]/g, ''); offRows[+t.dataset.olot].lot = t.value; }
   validateOff();
 });
@@ -1097,7 +1169,9 @@ function loadSummary() {
   $('chkRows').innerHTML = '<tr><td colspan="9" class="empty">読み込み中…</td></tr>';
   var n = S.pending.length;
   $('kWaitMsg').textContent = n ? 'この端末に未送信の入力が ' + n + '件 あります（送信が済むまで、ここには出ません）。' : '';
-  return callGas('tanaSummary', []).then(function (sm) {
+  return callGas('tanaSummary', [device.id]).then(function (sm) {
+    var others = sm.pendingOthers || [];
+    if (others.length) $('kWaitMsg').textContent = (n ? $('kWaitMsg').textContent + '\n' : '') + 'ほかの端末に未送信の入力があります。その端末で送信が済むまで確定できません。\n' + others.map(function (o) { return '・' + o.label + '（' + o.name + 'さん）未送信 ' + o.n + '件（' + o.at + ' 時点）'; }).join('\n');
     $('kRows').textContent = sm.stockRows; $('kTotal').textContent = sm.total; $('kOff').textContent = sm.off.length;
     $('peopleList').innerHTML = sm.people.length ? sm.people.map(function (p) {
       return '<div class="it" style="cursor:default"><div><div class="t">' + esc(p.name) + '（' + esc(p.device) + '）</div><div class="s">入力 ' + p.entries + '件</div></div><span class="st">定尺 ' + p.count + '本・端材 ' + p.off + '本</span></div>';
@@ -1120,17 +1194,21 @@ $('confirmBtn').addEventListener('click', function () {
   var btn = $('confirmBtn'); btn.disabled = true;
   flush().then(function () {
     if (S.pending.length) { toast('未送信の入力があります。通信できる場所で送信してから確定してください。', true); return null; }
-    return loadSummary();
+    return reportPending(true).then(loadSummary);
   }).then(function (sm) {
     if (!sm) return;
-    confirmDialog('棚卸しを確定しますか？',
-      '在庫マスタを、全部の端末の入力（' + sm.stockRows + '行・定尺 ' + sm.total + '本・端材 ' + sm.off.length + '本）で作り直します。\nほかの端末で入力中のものがないか確かめてから押してください。\n確定してもシステムロックは外れません。',
+    if ((sm.pendingOthers || []).length) { toast('ほかの端末に未送信の入力があります。その端末で送信してから確定してください。', true); return; }
+    if (isAddMode()) confirmDialog('追加分を確定しますか？',
+      '追加で入力した分を、在庫マスタと「確定後」の在庫マスタの最後に足します。\n今の在庫マスタは作り直しません。\n確定してもシステムロックは外れません。',
+      '確定する', doConfirm);
+    else confirmDialog('棚卸しを確定しますか？',
+      '在庫マスタを、全部の端末の入力で作り直します。\n確定してもシステムロックは外れません。',
       '確定する', doConfirm);
   }).finally(function () { btn.disabled = false; });
 });
 function doConfirm() {
   showBusy('確定しています…（しばらくかかります）');
-  callGas('tanaConfirm', []).then(function (info) {
+  callGas('tanaConfirm', [device.id]).then(function (info) {
     closeDialog();
     try { sessionStorage.setItem('zairyo_tana_done', info.confirmedAt); } catch (e) {}
     S = { session: '', entries: [], offEntries: [], pending: [] }; deleted = {}; persist();

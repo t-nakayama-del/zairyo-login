@@ -597,7 +597,7 @@ function renderCorrectionPriceTable(data) {
      `<td style="text-align:center;">${tolDisp}</td>` +
      `<td style="font-weight:bold; text-align:center;">${item.count}</td>` +
      `<td style="text-align:center;">
-        <input type="text" class="price-input kg-input" id="kg_${item.id}" value="${item.kg || ''}" disabled
+        <input type="text" class="price-input kg-input" id="kg_${item.id}" value="${fmtNum(item.kg || '')}" disabled
                style="width:80px;"
                oninput="handleKgInput('${item.id}', ${item.count})">
         <span style="font-size:11px; color:#666;">kg</span>
@@ -610,7 +610,7 @@ function renderCorrectionPriceTable(data) {
         </label>
       </td>` +
      `<td style="text-align:center;">
-        <input type="text" class="price-input" id="unit_${item.id}" value="${item.unitPrice || ''}" disabled
+        <input type="text" class="price-input" id="unit_${item.id}" value="${fmtNum(item.unitPrice || '')}" disabled
                oninput="handlePriceInput('${item.id}', ${item.count})">
       </td>` +
      `<td><span class="subtotal-span" id="subtotal_${item.id}">${(Number(item.finalAmount) || 0).toLocaleString()}</span></td>` +
@@ -650,8 +650,8 @@ function toggleCorrectionRowEdit(id, count) {
    delete correctionRoundingOverrideByRow[id];
    const meta = priceItemMeta[id] || {};
    if (dateInput)      dateInput.value = String(meta.date || '').replace(/\//g, '-');
-   if (kgInput)       kgInput.value = meta.kg || '';
-   if (unitInput)      unitInput.value = meta.unitPrice || '';
+   if (kgInput)       kgInput.value = fmtNum(meta.kg || '');
+   if (unitInput)      unitInput.value = fmtNum(meta.unitPrice || '');
    if (unitTypeCheck)  unitTypeCheck.checked = !!meta.unitTypeChecked;
    const span = document.getElementById('subtotal_' + id);
    if (span) span.innerText = (Number(meta.finalAmount) || 0).toLocaleString();
@@ -667,12 +667,12 @@ function toggleCorrectionRowEdit(id, count) {
 * 保存後は行を消さず、再び編集不可（グレーアウト）の状態に戻す。
 */
 async function submitPriceCorrection(id) {
- const unit = document.getElementById('unit_' + id).value;
+ const unit = lenRaw(document.getElementById('unit_' + id).value);
  const kgInput = document.getElementById('kg_' + id);
  const dateInput = document.getElementById('date_' + id);
  const unitTypeCheck = document.getElementById('unittype_' + id);
  const isHonTanka = unitTypeCheck ? unitTypeCheck.checked : false;
- const unitType = resolveUnitType(isHonTanka, kgInput ? kgInput.value : "");
+ const unitType = resolveUnitType(isHonTanka, kgInput ? lenRaw(kgInput.value) : "");
  const meta = priceItemMeta[id] || {};
 
  if (dateInput && !dateInput.value) {
@@ -689,7 +689,7 @@ async function submitPriceCorrection(id) {
    //   保存時にそれをサーバーへ渡す（それまでは保存されず、プレビューだけの状態）。
    const payload = {
      id: id, vendor: meta.vendor, unitPrice: unit, unitType: unitType,
-     kg: kgInput ? kgInput.value : "",
+     kg: kgInput ? lenRaw(kgInput.value) : "",
      date: dateInput ? dateInput.value : ""
    };
    const overrideRule = correctionRoundingOverrideByRow[id];
@@ -715,7 +715,7 @@ async function submitPriceCorrection(id) {
    priceItemMeta[id] = {
      ...meta,
      date: dateInput ? dateInput.value.replace(/-/g, '/') : meta.date,
-     kg: kgInput ? kgInput.value : '',
+     kg: kgInput ? lenRaw(kgInput.value) : '',
      unitPrice: unit,
      unitTypeChecked: isHonTanka,
      finalAmount: savedFinalAmount
@@ -743,8 +743,8 @@ async function executeBulkCorrection() {
  let missingDate = false;
  checkedBoxes.forEach(cb => {
    const id = cb.value;
-   const unit = document.getElementById('unit_' + id).value;
-   const kgVal = document.getElementById('kg_' + id).value;
+   const unit = lenRaw(document.getElementById('unit_' + id).value);
+   const kgVal = lenRaw(document.getElementById('kg_' + id).value);
    const dateInput = document.getElementById('date_' + id);
    const dateVal = dateInput ? dateInput.value : "";
    const unitTypeCheck = document.getElementById('unittype_' + id);
@@ -1060,7 +1060,7 @@ function addMiscCostEntry(id) {
    </select>
    <input type="text" id="misc_type_new_${entryId}" placeholder="新しい種別名" style="display:none; padding:5px; border-radius:4px; border:1px solid #ccc; width:120px;">
    <label style="font-size:12px; font-weight:bold;">金額：</label>
-   <input type="text" id="misc_amount_${entryId}" placeholder="例: 2580" style="width:100px; padding:5px; border-radius:4px; border:1px solid #ccc;" oninput="formatMiscAmountInput(this)">
+   <input type="text" id="misc_amount_${entryId}" placeholder="例: 2,580" style="width:100px; padding:5px; border-radius:4px; border:1px solid #ccc;" oninput="formatMiscAmountInput(this)">
    <button type="button" class="btn-outline" style="font-size:16px; padding:8px 16px; border-radius:6px;" onclick="removeMiscCostEntry('${entryId}')">削除</button>
  `;
  container.appendChild(row);
@@ -1106,9 +1106,7 @@ function onMiscTypeChange(entryId) {
 }
 
 function formatMiscAmountInput(el) {
- el.value = el.value
-   .replace(/[０-９]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0))
-   .replace(/[^0-9]/g, '');
+ lenInputFormat(el); // 4桁以上は入れたそばからカンマ付き（2,580）。使うときは lenRaw() でカンマを外す
 }
 
 /**
@@ -1127,7 +1125,7 @@ function collectMiscCostEntries(id) {
 
    let costType = sel ? sel.value : '';
    if (costType === '__NEW__') costType = newInput ? newInput.value.trim() : '';
-   const amount = amountInput ? amountInput.value : '';
+   const amount = amountInput ? lenRaw(amountInput.value) : '';
 
    if (costType && amount && Number(amount) > 0) {
      entries.push({ costType, amount });
@@ -1171,14 +1169,7 @@ function handlePriceKeyDown(event, id, field) {
 */
 function handleKgInput(id, count) {
  const input = document.getElementById('kg_' + id);
- input.value = input.value
-   .replace(/[０-９]/g, s => String.fromCharCode(s.charCodeAt(0) - 0xFEE0))
-   .replace(/[．]/g, '.');
- input.value = input.value.replace(/[^0-9.]/g, '');
- const parts = input.value.split('.');
- if (parts.length > 2) {
-   input.value = parts[0] + '.' + parts.slice(1).join('');
- }
+ lenInputFormat(input, true); // 4桁以上は入れたそばからカンマ付き（1,234.5）。使うときは lenRaw() でカンマを外す
  const unitTypeCheck = document.getElementById('unittype_' + id);
  if (unitTypeCheck && !unitTypeCheck.checked) {
    recalcSubtotal(id, count);
@@ -1220,8 +1211,8 @@ function recalcSubtotal(id, count) {
  const span = document.getElementById('subtotal_' + id);
  const btn = document.getElementById('btn_save_' + id);
 
- const unit = unitInput ? unitInput.value : '';
- const kg = kgInput ? kgInput.value : '';
+ const unit = unitInput ? lenRaw(unitInput.value) : '';
+ const kg = kgInput ? lenRaw(kgInput.value) : '';
  const isHonTanka = unitTypeCheck ? unitTypeCheck.checked : false;
 
  const meta = priceItemMeta[id] || {};
@@ -1272,14 +1263,13 @@ function recalcSubtotal(id, count) {
 */
 function handlePriceInput(id, count) {
  const input = document.getElementById('unit_' + id);
- input.value = input.value.replace(/[０-９]/g, s => String.fromCharCode(s.charCodeAt(0) - 0xFEE0));
- input.value = input.value.replace(/[^0-9]/g, '');
+ lenInputFormat(input); // 4桁以上は入れたそばからカンマ付き（1,071）。使うときは lenRaw() でカンマを外す
 
  const kgInput = document.getElementById('kg_' + id);
  const unitTypeCheck = document.getElementById('unittype_' + id);
- const kg = kgInput ? kgInput.value : '';
+ const kg = kgInput ? lenRaw(kgInput.value) : '';
  if (unitTypeCheck && kg === '') {
-   unitTypeCheck.checked = (input.value !== '' && Number(input.value) > 0);
+   unitTypeCheck.checked = (input.value !== '' && Number(lenRaw(input.value)) > 0);
  }
 
  recalcSubtotal(id, count);
@@ -1316,11 +1306,11 @@ function toggleBulkButton() {
  let canSubmit = false;
  checkedBoxes.forEach(cb => {
    const id = cb.value;
-   const val = document.getElementById('unit_' + id).value;
+   const val = lenRaw(document.getElementById('unit_' + id).value);
    const kgInput = document.getElementById('kg_' + id);
    const unitTypeCheck = document.getElementById('unittype_' + id);
    const isHonTanka = unitTypeCheck ? unitTypeCheck.checked : false;
-   const kgVal = kgInput ? kgInput.value : '';
+   const kgVal = kgInput ? lenRaw(kgInput.value) : '';
    const meta = priceItemMeta[id] || {};
    if (val !== "" && Number(val) > 0 &&
        (isMiscCostRow(meta.material) || isHonTanka || (kgVal !== "" && Number(kgVal) > 0))) {
@@ -1398,8 +1388,8 @@ function applyCorrectionRoundingOverride() {
    const unitInput = document.getElementById('unit_' + id);
    const kgInput = document.getElementById('kg_' + id);
    const unitTypeCheck = document.getElementById('unittype_' + id);
-   const unit = unitInput ? unitInput.value : '';
-   const kgVal = kgInput ? kgInput.value : '';
+   const unit = unitInput ? lenRaw(unitInput.value) : '';
+   const kgVal = kgInput ? lenRaw(kgInput.value) : '';
    const isHonTanka = unitTypeCheck ? unitTypeCheck.checked : false;
    const meta = priceItemMeta[id] || {};
 
@@ -1454,11 +1444,11 @@ function runServerFunction(name, ...args) {
 * 最終的な行の並びを入力した順序に揃えている。
 */
 async function submitPrice(id) {
- const unit = document.getElementById('unit_' + id).value;
+ const unit = lenRaw(document.getElementById('unit_' + id).value);
  const kgInput = document.getElementById('kg_' + id);
  const unitTypeCheck = document.getElementById('unittype_' + id);
  const isHonTanka = unitTypeCheck ? unitTypeCheck.checked : false;
- const unitType = resolveUnitType(isHonTanka, kgInput ? kgInput.value : "");
+ const unitType = resolveUnitType(isHonTanka, kgInput ? lenRaw(kgInput.value) : "");
  const meta = priceItemMeta[id] || {};
  const miscEntries = collectMiscCostEntries(id);
 
@@ -1474,7 +1464,7 @@ async function submitPrice(id) {
      vendor: meta.vendor,
      unitPrice: unit,
      unitType: unitType,
-     kg: kgInput ? kgInput.value : ""
+     kg: kgInput ? lenRaw(kgInput.value) : ""
    };
    const overrideRule = normalRoundingOverrideByRow[id];
    if (overrideRule) payload.roundingOverride = overrideRule;
@@ -1517,8 +1507,8 @@ async function executeBulkSubmit() {
 
  checkedBoxes.forEach(cb => {
    const id = cb.value;
-   const unit = document.getElementById('unit_' + id).value;
-   const kgVal = document.getElementById('kg_' + id).value;
+   const unit = lenRaw(document.getElementById('unit_' + id).value);
+   const kgVal = lenRaw(document.getElementById('kg_' + id).value);
    const unitTypeCheck = document.getElementById('unittype_' + id);
    const isHonTanka = unitTypeCheck ? unitTypeCheck.checked : false;
    const unitType = resolveUnitType(isHonTanka, kgVal);

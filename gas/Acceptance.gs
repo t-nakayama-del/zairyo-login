@@ -449,6 +449,7 @@ function getOrCreateVendorMaterialSheet(vendorName) {
  */
 function execInbound(formData) {
   assertSystemUnlocked_(); // システムロック中は止める（Main.gs）
+  if (formData && formData.length != null) formData.length = String(formData.length).replace(/,/g, "").trim(); // 長さは画面でカンマ付き（2,000）→ 数字だけにする
   try {
     const mSheet = getOrCreateVendorMaterialSheet(formData.vendor);
     const sSheet = getTargetSheet("在庫マスタ");
@@ -538,6 +539,7 @@ function execInbound(formData) {
     //   厚さ "2.0" が数値の 2 になったりしないようにする
     mSheet.getRange(mSheet.getLastRow(), 7, 1, 2).setNumberFormat('@').setValues([[tolerance, formData.thickness || ""]]);
     mSheet.getRange(mSheet.getLastRow(), 20).setNumberFormat('@').setValue(finalLot); // T列: ロットNo（文字のまま）
+    mSheet.getRange(mSheet.getLastRow(), 6).setNumberFormat('#,##0'); // F列: 長さはカンマ付き（2,000。今の行と同じ書式）
 
     // ── 在庫マスタへの登録 ──────────────────────────────────
     // ★B列（材質）は材料通称名シートで変換した統一名（stockMaterial）を登録し、

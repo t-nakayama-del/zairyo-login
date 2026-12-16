@@ -1397,6 +1397,9 @@ function price_updateAmount(data) {
       const material = String(values[i][3] || "");  // D列: 材質
       const count    = Number(values[i][8]) || 0;    // I列: 受入数
 
+      // 画面の重量・単価はカンマ付き（1,071）で入る：数字だけにしてから使う
+      if (data.kg != null) data.kg = String(data.kg).replace(/,/g, "");
+      if (data.unitPrice != null) data.unitPrice = String(data.unitPrice).replace(/,/g, "");
       const kgRaw     = (data.kg !== undefined && data.kg !== "" && data.kg !== null) ? Number(data.kg) : "";
       const kg        = kgRaw === "" ? "" : roundToDecimalPlaces(kgRaw, 2); // J列: 小数点2桁まで
       const unitPrice = roundToDecimalPlaces(Number(data.unitPrice) || 0, 2); // K列: 小数点2桁まで
@@ -1603,7 +1606,7 @@ function price_addMiscCost(params) {
 
   const sourceRow    = values[rowIndex];
   const inboundDate  = sourceRow[2]; // C列: 入庫日（同じ日付を引き継ぐ）
-  const amount       = roundToDecimalPlaces(Number(params.amount) || 0, 2); // K列: 小数点2桁まで
+  const amount       = roundToDecimalPlaces(Number(String(params.amount == null ? "" : params.amount).replace(/,/g, "")) || 0, 2); // K列: 小数点2桁まで（画面はカンマ付き）
   const refAmount    = applyUnitPriceRounding(amount, params.vendor);       // L列: 小数点3桁目を四捨五入
   const rawAmount    = roundToDecimalPlaces(amount, 1);                     // M列: 小数点1桁まで
   const costType     = String(params.costType || "").trim();
