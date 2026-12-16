@@ -667,6 +667,12 @@
   html[data-skin="k"] #login-screen { font-family: "Zen Kaku Gothic New", "Noto Sans JP", sans-serif; font-weight: 700; }
   html[data-skin="k"] .k-rays { display: block; position: fixed; left: 50%; top: 38%; width: max(900px, 200vmax); height: max(900px, 200vmax); margin: calc(-1 * max(450px, 100vmax)) 0 0 calc(-1 * max(450px, 100vmax)); pointer-events: none; /* 画面全体に広げる（タブレットでも縁が切れない） */
     background: repeating-conic-gradient(rgba(224,38,43,.35) 0 6deg, transparent 6deg 18deg); opacity: 0; animation: kRaysIn .6s 1.1s ease-out both, kSpin 30s 1.7s linear infinite; }
+  /* 後ろの絵（3種類からランダム。A は今の赤い光と放射線で、ログイン画面は上の .k-rays のまま） */
+  .k-scene { display: none; }
+  html[data-skin="k"] .k-scene { display: block; position: fixed; inset: 0; width: 100%; height: 100%; object-fit: cover; z-index: 0; pointer-events: none; }
+  html[data-skin="k"][data-kscene="a"] #app-shell[hidden] ~ .k-scene { display: none; }
+  html[data-skin="k"][data-kscene="b"] .k-rays, html[data-skin="k"][data-kscene="c"] .k-rays { display: none; }
+  html[data-skin="k"] #login-screen, html[data-skin="k"] #app-shell { position: relative; z-index: 1; }
   html[data-skin="k"] .k-flash { display: block; position: fixed; inset: 0; background: #fff; opacity: 0; pointer-events: none; z-index: 4; animation: kFlash .5s 1.05s both; }
   html[data-skin="k"] .k-henshin { display: block; position: absolute; z-index: 3; top: 30%; left: 0; right: 0; pointer-events: none;
     font: 84px "Dela Gothic One", sans-serif; color: #fff; text-shadow: 0 0 20px #e0262b, 4px 4px 0 #e0262b; opacity: 0; animation: kSlam .9s 1.05s both; }
@@ -749,6 +755,9 @@
   html[data-skin="k"] #toast { background: #e0262b; border: 0; border-bottom: 4px solid #7a0d10; border-radius: 4px; color: #fff; }
   html[data-skin="k"] #toast.error { background: #3c0a0c; border-bottom-color: #e0262b; }
   /* 動きを減らす設定の人には、動かない画面を出す */
+  /* 絵の上でも読めるように、ログイン画面の文字に黒い影 */
+  html[data-skin="k"][data-kscene="b"] #login-subtitle, html[data-skin="k"][data-kscene="c"] #login-subtitle { color: #ffe1e2; text-shadow: 0 0 4px #000, 0 1px 3px #000; }
+  html[data-skin="k"][data-kscene="b"] #login-screen p, html[data-skin="k"][data-kscene="c"] #login-screen p { text-shadow: 0 0 4px #000, 0 1px 3px #000; }
   @media (prefers-reduced-motion: reduce) {
     html[data-skin="k"] #login-screen *, html[data-skin="k"] #app-avatar .k-fan { animation: none !important; }
     html[data-skin="k"] #login-screen h1, html[data-skin="k"] #login-subtitle, html[data-skin="k"] #login-screen p { opacity: 1; }
@@ -811,8 +820,14 @@
   /* 背景のコックピット（全天周モニター）：画面のつなぎ目の枠・地平線・手前に流れる床の格子・漂うねらいの丸を薄い線で描く。
      ログイン画面とログイン後の両方で後ろに置く（ログイン後は少し薄く）。開いたときに電源が入るように一瞬ちらついてから点く */
   .g-cockpit { display: none; }
-  html[data-skin="g"] .g-cockpit { display: block; position: fixed; inset: 0; z-index: 0; pointer-events: none; opacity: .32; }
-  html[data-skin="g"] #app-shell:not([hidden]) ~ .g-cockpit { opacity: .22; }
+  html[data-skin="g"] .g-cockpit { display: block; position: fixed; inset: 0; z-index: 0; pointer-events: none; opacity: .45; }
+  /* 後ろの宇宙の絵（3種類からランダム）。操縦席の線は「初代」のときだけ出す */
+  .g-scene { display: none; }
+  html[data-skin="g"] .g-scene { display: block; position: fixed; inset: 0; z-index: 0; pointer-events: none; overflow: hidden; }
+  .g-scene canvas { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  .g-scene div { position: absolute; inset: 0; background: #03040c; opacity: .28; }
+  html[data-skin="g"][data-gscene="z"] .g-cockpit, html[data-skin="g"][data-gscene="seed"] .g-cockpit { display: none; }
+  html[data-skin="g"] #app-shell:not([hidden]) ~ .g-cockpit { opacity: .32; }
   html[data-skin="g"] #login-screen, html[data-skin="g"] #app-shell { position: relative; z-index: 1; }
   .g-cockpit svg { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; animation: gCpOn 1.2s .2s ease-out forwards; }
   .g-cockpit svg * { vector-effect: non-scaling-stroke; }
@@ -900,9 +915,9 @@
      ・スタンダードはもともと窓に色がないので指定なし */
   html[data-skin="f"] #app-main .win, html[data-skin="f"] #app-header { background: linear-gradient(180deg, rgba(76,120,235,.95), rgba(18,34,110,.95)); } /* 窓95%（TYPE-D と同じくらい濃く） */
   html[data-skin="d"] #app-main .win, html[data-skin="d"] #app-header { background: rgba(0,0,0,.90); }
-  html[data-skin="g"] #app-main .win { background: rgba(24,28,35,.55); border-color: rgba(120,130,150,.8); }
+  html[data-skin="g"] #app-main .win { background: rgba(24,28,35,.85); border-color: rgba(120,130,150,.8); }
   html[data-skin="e"] #app-main .win, html[data-skin="e"] #app-header { background: rgba(20,10,0,.5); }
-  html[data-skin="k"] #app-main .win { background: rgba(10,2,3,.5); }
+  html[data-skin="k"] #app-main .win { background: rgba(10,2,3,.95); }
   /* システムロック中のポップアップ（材料入出庫システムでロック中のとき） */
   #lock-card .since { font-size: 13px; margin: 0 0 4px; opacity: .85; }
   #lock-recheck:disabled { opacity: .6; }
@@ -1099,7 +1114,7 @@ html[data-skin="t"] .t-bg { display: block; position: fixed; inset: 0; z-index: 
 
 <!-- TYPE-D の背景：画面全体のドット絵の景色（4種類からランダム。ログイン画面とログイン後で共通。中身は JS で描く） -->
 <div class="d-scene" id="d-scene" aria-hidden="true"><canvas id="d-scene-cv" width="128" height="128"></canvas></div>
-<!-- TYPE-F の背景：水晶の塔のダンジョンマップ（4種類からランダム。暗くして文字を読みやすく。中身は JS で描く） -->
+<!-- TYPE-F の背景：昔のRPG風のドット絵（4種類からランダム。暗くして文字を読みやすく。中身は JS で描く） -->
 <div class="f-scene" id="f-scene" aria-hidden="true"><canvas id="f-scene-cv" width="80" height="160"></canvas><div class="f-dim"></div></div>
 <!-- TYPE-T のログイン後の背景：文字が流れる（3種類からランダム。中身は JS の tBgBuild で作る） -->
 <div class="t-bg" id="t-bg" aria-hidden="true"></div>
@@ -1164,6 +1179,8 @@ html[data-skin="t"] .t-bg { display: block; position: fixed; inset: 0; z-index: 
   </div>
 
   <!-- TYPE-G の背景：うっすらコックピット（全天周モニター）。CSS の .g-cockpit 参照。アプリ本体より後ろに置く（ログイン後は少し薄くするため） -->
+  <canvas class="k-scene" id="k-scene-cv" width="360" height="640" aria-hidden="true"></canvas>
+  <div class="g-scene" id="g-scene" aria-hidden="true"><canvas id="g-scene-cv" width="360" height="640"></canvas><div></div></div>
   <div class="g-cockpit" aria-hidden="true"><svg viewBox="0 0 360 640" preserveAspectRatio="none"><path class="ln" d="M0 120 Q180 70 360 120 M0 520 Q180 570 360 520 M70 0 Q50 320 70 640 M290 0 Q310 320 290 640"/><path class="ln2" d="M0 132 Q180 84 360 132 M0 508 Q180 556 360 508"/><line class="gr" x1="0" y1="400" x2="360" y2="400"/><clipPath id="g-cp-floor"><rect x="0" y="400" width="360" height="240"/></clipPath><g clip-path="url(#g-cp-floor)"><g class="grid"><line class="ln2" x1="0" y1="400" x2="360" y2="400"/><line class="ln2" x1="0" y1="428" x2="360" y2="428"/><line class="ln2" x1="0" y1="456" x2="360" y2="456"/><line class="ln2" x1="0" y1="484" x2="360" y2="484"/><line class="ln2" x1="0" y1="512" x2="360" y2="512"/><line class="ln2" x1="0" y1="540" x2="360" y2="540"/><line class="ln2" x1="0" y1="568" x2="360" y2="568"/><line class="ln2" x1="0" y1="596" x2="360" y2="596"/><line class="ln2" x1="0" y1="624" x2="360" y2="624"/></g><line class="ln2" x1="108" y1="400" x2="-300" y2="640"/><line class="ln2" x1="126" y1="400" x2="-180" y2="640"/><line class="ln2" x1="144" y1="400" x2="-60" y2="640"/><line class="ln2" x1="162" y1="400" x2="60" y2="640"/><line class="ln2" x1="180" y1="400" x2="180" y2="640"/><line class="ln2" x1="198" y1="400" x2="300" y2="640"/><line class="ln2" x1="216" y1="400" x2="420" y2="640"/><line class="ln2" x1="234" y1="400" x2="540" y2="640"/><line class="ln2" x1="252" y1="400" x2="660" y2="640"/></g><g class="aim"><circle class="gr" cx="180" cy="318" r="120" stroke-dasharray="6 10"/><path class="gr" d="M40 318 H80 M280 318 H320 M180 178 V210 M180 426 V458"/></g></svg><span class="c1">CAM-L</span><span class="c2">CAM-R</span><span class="c3">ALT 0120</span><span class="c4">SPD 000</span></div>
   <!-- TYPE-E のログイン後の背景：中央の橙の光。CSS の .e-glow 参照 -->
   <div class="e-glow" aria-hidden="true"></div>
@@ -2155,8 +2172,8 @@ document.title = CONFIG.APP_TITLE;
   document.getElementById('login-sword').innerHTML = '<svg width="60" height="84" viewBox="0 0 10 14" shape-rendering="crispEdges">' + sw + '</svg>';
 })();
 
-// TYPE-F の背景：水晶の塔の中を上から見たダンジョンマップ（4種類からランダム。前回と同じものは避ける）
-// 暗くした上に文字を重ねる。ワープの床・水晶・壁の灯り・魔法陣がゆっくり明滅する（キャラは無し）。TYPE-F のときだけ動かす
+// TYPE-F の背景：昔のRPG風のドット絵（宝物庫のダンジョンマップ・ボス戦・飛空艇・雪の町の4種類からランダム。前回と同じものは避ける）
+// 暗くした上に文字を重ねる。どれもオリジナルの絵。TYPE-F のときだけ動かす
 (function () {
   var cv = document.getElementById('f-scene-cv'), box = document.getElementById('f-scene');
   if (!cv || !cv.getContext || !cv.getContext('2d')) return; // 絵を描けない環境では何もしない
@@ -2231,39 +2248,164 @@ document.title = CONFIG.APP_TITLE;
       fb.r(X, Y, 8, 8, D.wallTop); if ((tx + ty) % 2 === 0) fb.p(X + 3, Y + 3, D.wallTop2);
     }
   }
-  // 魔法陣（広間の真ん中に重ねる。光の点がゆっくり回る）
-  function circle(fb, cx, cy, r, f) {
-    for (var a = 0; a < 64; a++) { var t = a / 64 * Math.PI * 2; if (a % 2) fb.p(cx + Math.round(Math.cos(t) * r), cy + Math.round(Math.sin(t) * r), '#2f4fb0'); }
-    for (a = 0; a < 40; a++) { var t2 = a / 40 * Math.PI * 2; if (a % 3) fb.p(cx + Math.round(Math.cos(t2) * (r - 5)), cy + Math.round(Math.sin(t2) * (r - 5)), '#22348a'); }
-    for (var k = 0; k < 6; k++) { var t3 = k / 6 * Math.PI * 2 + f / 20; fb.p(cx + Math.round(Math.cos(t3) * (r - 2.5)), cy + Math.round(Math.sin(t3) * (r - 2.5)), '#7fb4ec'); }
-    for (k = 0; k < 6; k++) { var t4 = k / 6 * Math.PI * 2; fb.p(cx + Math.round(Math.cos(t4) * (r - 10)), cy + Math.round(Math.sin(t4) * (r - 10)), '#33509e'); }
-  }
   function drawMap(fb, map, f) {
     for (var ty = 0; ty < map.length; ty++) for (var tx = 0; tx < 10; tx++) {
       var ch = map[ty].charAt(tx); (TILES[ch] || TILES['.'])(fb, tx * 8, ty * 8, f, tx, ty, map);
     }
   }
-  // 2人組が route のマスを順にたどって行き来する（後ろの1人は少し遅れて付いてくる）
   var SCENES = {
-    hall: { name: 'A 回廊の階',
-      map: ['##########', '#...#....#', '#.P.#..T.#', '#...#....#', '##.###.###', '#........#', '#.##..##.#', '#.#S..#W.#', '#.##..##.#', '#........#',
-            '###.##.###', '#...##...#', '#.P.##.P.#', '#........#', '####..####', '#..,,,,..#', '#..,C,,..#', '#..,,,,..#', '#........#', '##########'] },
-    circle: { name: 'B 魔法陣の広間',
-      map: ['##########', '#........#', '#.P....P.#', '#........#', '#........#', '#..,,,,..#', '#.,,,,,,.#', '#.,,,,,,.#', '#.,,,,,,.#', '#.,,,,,,.#',
-            '#..,,,,..#', '#........#', '#.P....P.#', '#........#', '####..####', '#........#', '#.T....T.#', '#........#', '#...SS...#', '##########'],
-      extra: function (fb, f) { circle(fb, 40, 64, 22, f); } },
-    bridge: { name: 'C 虚空の渡り廊下',
-      map: ['  ######  ', '  #S...#  ', '  #....#  ', '  ##..##  ', '    ==    ', '    ==    ', ' ###..### ', ' #......# ', ' #.T..P.# ', ' #......# ',
-            ' ###..### ', '    ==    ', '    ==    ', '  ##..##  ', '  #....#  ', '  #.W..#  ', '  #....#  ', '  ##..##  ', '    ==    ', '    ==    '] },
     vault: { name: 'D 柱の並ぶ宝物庫',
       map: ['##########', '##L####L##', '#T......T#', '#..P..P..#', '#........#', '#..P..P..#', '#........#', '##..##..##', '#...##...#', '#.W.##.T.#',
             '#...##...#', '#........#', '#..P..P..#', '#........#', '#..P..P..#', '#........#', '####..####', '#,,,,,,,,#', '#,,,SS,,,#', '##########'] }
   };
   Object.keys(SCENES).forEach(function (k) {
     var sc = SCENES[k];
-    sc.draw = function (fb, f) { drawMap(fb, sc.map, f); if (sc.extra) sc.extra(fb, f); };
+    sc.draw = function (fb, f) { drawMap(fb, sc.map, f); };
   });
 
+  // ===== ここから新しい景色（オリジナルのドット絵。8bit〜16bit時代の雰囲気） =====
+  // F：雲の上を進む飛空艇（夜空・月・流れる雲。船はゆっくり上下する）
+  function cloud(fb, cx, cy, w, c1, c2) {
+    for (var x = 0; x < w; x++) { var hh = Math.round(3 + Math.sin(x / w * Math.PI) * 4 + Math.sin(x * 0.9) * 1.2); fb.r(cx + x, cy - hh, 1, hh + 40, c1); fb.p(cx + x, cy - hh, c2); }
+  }
+  function skyDraw(fb, f) {
+    var bands = ['#060818', '#0a0e26', '#0e1434', '#141a44', '#1c2252', '#262a60', '#33306a'];
+    for (var y = 0; y < 160; y++) fb.r(0, y, 80, 1, bands[Math.min(6, Math.floor(y / 18))]);
+    for (var s = 0; s < 40; s++) { var h = hash(s, 7), x = h % 80, y2 = (h >> 8) % 90; if (((h >> 16) + Math.floor(f / 3)) % 7) fb.p(x, y2, (h & 1) ? '#8a90c8' : '#e8ecff'); }
+    // 月
+    for (var yy = -8; yy <= 8; yy++) for (var xx = -8; xx <= 8; xx++) { var d = xx * xx + yy * yy; if (d <= 64) fb.p(60 + xx, 22 + yy, d > 49 ? '#c8c098' : '#f0e8c0'); }
+    fb.r(57, 19, 2, 2, '#d8d0a8'); fb.r(62, 25, 3, 2, '#d8d0a8'); fb.p(63, 18, '#d8d0a8');
+    // 奥の雲（遅い）
+    for (var i = 0; i < 4; i++) { var cx = ((i * 31 - Math.floor(f / 4)) % 124 + 124) % 124 - 34; cloud(fb, cx, 112 + (i % 2) * 6, 30, '#3a3a78', '#5a5a98'); }
+    // 飛空艇（オリジナル：楕円の気球＋木の船体＋後ろのプロペラ）
+    var bob = Math.round(Math.sin(f / 8) * 1.5), ox = 18, oy = 60 + bob;
+    for (var ey = -7; ey <= 7; ey++) for (var ex = -20; ex <= 20; ex++) { if (ex * ex / 400 + ey * ey / 49 <= 1) fb.p(ox + 20 + ex, oy + ey, ey < -3 ? '#b0503a' : (ey < 3 ? '#8a3a2a' : '#5a2418')); }
+    for (var k = -16; k <= 16; k += 8) fb.r(ox + 20 + k, oy - 6, 1, 13, '#6a2a1e');
+    fb.r(ox + 6, oy - 5, 10, 1, '#d87a5a');
+    for (k = 0; k < 4; k++) { fb.p(ox + 10 + k * 7, oy + 8, '#4a3a2a'); fb.p(ox + 10 + k * 7, oy + 9, '#4a3a2a'); }
+    fb.r(ox + 6, oy + 10, 28, 4, '#7a5028'); fb.r(ox + 6, oy + 10, 28, 1, '#a87a40'); fb.r(ox + 8, oy + 14, 24, 2, '#5a3a1a'); fb.r(ox + 34, oy + 9, 4, 3, '#7a5028'); fb.p(ox + 38, oy + 9, '#7a5028');
+    for (k = 0; k < 4; k++) fb.r(ox + 10 + k * 6, oy + 11, 2, 2, (Math.floor(f / 7) + k) % 5 ? '#ffd870' : '#a88a40');
+    fb.r(ox + 1, oy - 3, 4, 7, '#6a2a1e'); fb.r(ox + 2, oy + 9, 2, 6, '#5a3a1a');
+    var pr = Math.floor(f) % 2; fb.r(ox, oy + (pr ? 9 : 11), 1, pr ? 6 : 2, '#c8c8c8'); fb.r(ox - 1, oy + 11, 3, 1, pr ? '#888' : '#c8c8c8');
+    // 船の後ろの航跡
+    for (k = 0; k < 5; k++) { var tx2 = ox - 3 - k * 4 - (Math.floor(f / 2) % 4); fb.p(tx2, oy + 12 + (k % 2), '#7a80b8'); }
+    // 手前の雲（速い）
+    for (i = 0; i < 4; i++) { var cx2 = ((i * 29 - Math.floor(f / 2)) % 116 + 116) % 116 - 30; cloud(fb, cx2, 132 + (i % 2) * 5, 34, '#6a6aa8', '#9a9ad0'); }
+    fb.r(0, 140, 80, 20, '#6a6aa8');
+    for (i = 0; i < 5; i++) { var cx3 = ((i * 23 - Math.floor(f)) % 115 + 115) % 115 - 20; cloud(fb, cx3, 150 + (i % 2) * 3, 26, '#8a8ac0', '#b8b8e0'); }
+  }
+
+  // G：雪の降る鉱山の町（夕暮れ。窓の灯り・煙突の煙・回る巻き上げ機の車輪）
+  function snowDraw(fb, f) {
+    var bands = ['#1a1238', '#2a1a48', '#3a2258', '#4e2c62', '#6a3a66', '#8a4a64'];
+    for (var y = 0; y < 90; y++) fb.r(0, y, 80, 1, bands[Math.min(5, Math.floor(y / 15))]);
+    // 奥の山
+    for (var x = 0; x < 80; x++) {
+      var mh = Math.round(48 + Math.sin(x / 9) * 10 + Math.sin(x / 4 + 1) * 3);
+      fb.r(x, mh, 1, 60, '#3a3a5a'); fb.r(x, mh, 1, 3, '#d8dcf0');
+      var mh2 = Math.round(70 + Math.sin(x / 7 + 2) * 6);
+      fb.r(x, mh2, 1, 40, '#2a2a46'); fb.p(x, mh2, '#b8bcd8');
+    }
+    // 巻き上げ機のやぐら＋車輪
+    fb.r(58, 62, 2, 40, '#2a1e1a'); fb.r(70, 62, 2, 40, '#2a1e1a'); for (var k = 0; k < 5; k++) { fb.r(58, 66 + k * 8, 14, 1, '#3a2a22'); }
+    var wa = f / 6;
+    for (k = 0; k < 24; k++) { var t = k / 24 * Math.PI * 2; fb.p(65 + Math.round(Math.cos(t) * 6), 60 + Math.round(Math.sin(t) * 6), '#5a4a40'); }
+    for (k = 0; k < 4; k++) { var t2 = k / 4 * Math.PI + wa; for (var rr = -5; rr <= 5; rr++) fb.p(65 + Math.round(Math.cos(t2) * rr), 60 + Math.round(Math.sin(t2) * rr), '#7a6a5a'); }
+    // 地面
+    fb.r(0, 100, 80, 60, '#c8d0e8'); for (x = 0; x < 80; x += 3) fb.p(x + (x % 2), 101 + (x % 5), '#e8eeff');
+    // 家（雪の屋根・灯りの窓・煙突）
+    var HS = [{ x: 2, y: 84, w: 20, h: 18 }, { x: 24, y: 78, w: 16, h: 24 }, { x: 42, y: 88, w: 14, h: 14 }, { x: 6, y: 116, w: 24, h: 20 }, { x: 46, y: 112, w: 26, h: 24 }];
+    HS.forEach(function (b, n) {
+      fb.r(b.x, b.y, b.w, b.h, n % 2 ? '#4a3a34' : '#5a4434'); fb.r(b.x, b.y, b.w, 1, '#2a1e1a');
+      for (var r = 0; r < 4; r++) fb.r(b.x - 1 + r, b.y - 4 + r, b.w + 2 - r * 2, 1, r < 2 ? '#f0f4ff' : '#c8d0e8');
+      for (var wy = b.y + 4; wy < b.y + b.h - 4; wy += 6) for (var wx = b.x + 3; wx < b.x + b.w - 3; wx += 5) {
+        var on = (hash(wx, wy) + Math.floor(f / 20)) % 9 !== 0; fb.r(wx, wy, 2, 3, on ? '#ffc860' : '#4a3020'); if (on) fb.p(wx, wy, '#fff0b0');
+      }
+      fb.r(b.x + b.w - 5, b.y - 8, 3, 6, '#3a2a24'); fb.r(b.x + b.w - 5, b.y - 8, 3, 1, '#f0f4ff');
+      for (var s = 0; s < 4; s++) { var age = (f / 3 + s * 6 + n * 3) % 24; fb.r(b.x + b.w - 5 + Math.round(Math.sin((age + n) / 3) * 1.5), b.y - 10 - age, 2, 2, age < 12 ? '#9a9ab0' : '#6a6a88'); }
+      fb.r(b.x + 2, b.y + b.h, b.w - 4, 1, '#a8b0d0');
+    });
+    // 道と街灯
+    fb.r(32, 102, 10, 58, '#b0b8d4'); for (k = 0; k < 2; k++) { var lx = k ? 44 : 29, ly = 104 + k * 20; fb.r(lx, ly, 1, 10, '#2a2a3a'); fb.r(lx - 1, ly - 2, 3, 2, Math.floor(f / 9 + k) % 6 ? '#ffe080' : '#c8a050'); }
+    // 雪
+    for (var i = 0; i < 70; i++) {
+      var h = hash(i, 3), sp = 1 + (h % 3) * 0.5, sy = ((h >> 4) % 160 + f * sp * 0.6) % 160, sx = ((h >> 12) % 80 + Math.round(Math.sin((f + i * 7) / 10) * 1.5) + 80) % 80;
+      fb.p(sx, sy, (h % 3) === 2 ? '#ffffff' : '#d8e0ff'); if (h % 3 === 2) fb.p(sx + 1, sy, '#ffffff');
+    }
+  }
+  SCENES.airship = { name: 'F 雲の上の飛空艇', draw: skyDraw };
+  SCENES.snow = { name: 'G 雪の降る鉱山の町', draw: snowDraw };
+  // E：ボス戦（オリジナル：水晶の番人。浮かぶ結晶が回り、仲間の攻撃と番人の光弾が交互に出る）
+  function oval(fb, cx, cy, rx, ry, c) { for (var y = -ry; y <= ry; y++) for (var x = -rx; x <= rx; x++) if (x * x / (rx * rx) + y * y / (ry * ry) <= 1) fb.p(cx + x, cy + y, c); }
+  function poly(fb, pts, c) {
+    var ys = pts.map(function (p) { return p[1]; }), y0 = Math.min.apply(null, ys), y1 = Math.max.apply(null, ys);
+    for (var y = y0; y <= y1; y++) {
+      var xs = [];
+      for (var i = 0; i < pts.length; i++) { var a = pts[i], b = pts[(i + 1) % pts.length]; if ((a[1] <= y && b[1] > y) || (b[1] <= y && a[1] > y)) xs.push(a[0] + (y - a[1]) / (b[1] - a[1]) * (b[0] - a[0])); }
+      xs.sort(function (m, n) { return m - n; });
+      for (var k = 0; k + 1 < xs.length; k += 2) for (var x = Math.round(xs[k]); x <= Math.round(xs[k + 1]); x++) fb.p(x, y, c);
+    }
+  }
+  function mir(pts) { return pts.map(function (p) { return [80 - p[0], p[1]]; }); }
+  function bossDraw(fb, f) {
+    var bands = ['#0a0414', '#12061e', '#1a0828', '#240a32', '#2e0e3a'];
+    for (var y = 0; y < 110; y++) fb.r(0, y, 80, 1, bands[Math.min(4, Math.floor(y / 22))]);
+    // 奥の柱と天井のつらら
+    [2, 14, 60, 72].forEach(function (x, i) { fb.r(x, i % 3 ? 30 : 16, 6, 92, '#1c1036'); fb.r(x, i % 3 ? 30 : 16, 2, 92, '#2c1a4e'); });
+    for (var s = 0; s < 80; s += 7) { var h = 4 + hash(s, 1) % 12; poly(fb, [[s, 0], [s + 6, 0], [s + 3, h]], '#241244'); }
+    // 床（奥行きのある格子）
+    fb.r(0, 108, 80, 52, '#1a1030');
+    [108, 112, 118, 127, 139, 154].forEach(function (yy) { fb.r(0, yy, 80, 1, '#3a2460'); });
+    for (var g = -5; g <= 5; g++) for (y = 108; y < 160; y++) fb.p(40 + g * (6 + (y - 108) * 0.35), y, '#2c1a4a');
+    var bob = Math.round(Math.sin(f / 7) * 2), cyc = f % 48;
+    // 番人の足元の影
+    oval(fb, 40, 111, 24, 3, '#0a0414');
+    var b = function (pts) { return pts.map(function (p) { return [p[0], p[1] + bob]; }); };
+    // 翼のような結晶
+    [[[26, 50], [2, 22], [10, 52], [1, 66], [24, 66]]].forEach(function (w) { poly(fb, b(w), '#5a2a8a'); poly(fb, b(mir(w)), '#3e1c66'); });
+    poly(fb, b([[24, 52], [4, 26], [14, 50]]), '#9a60d0'); poly(fb, b(mir([[24, 52], [4, 26], [14, 50]])), '#7a44b0');
+    // 胴体
+    poly(fb, b([[24, 46], [56, 46], [60, 62], [50, 82], [30, 82], [20, 62]]), '#4a4266');
+    poly(fb, b([[24, 46], [40, 46], [40, 82], [30, 82], [20, 62]]), '#625a82');
+    // 腕と爪
+    var arm = [[22, 50], [12, 58], [8, 80], [15, 86], [19, 68], [27, 62]];
+    poly(fb, b(arm), '#625a82'); poly(fb, b(mir(arm)), '#4a4266');
+    var claw = [[8, 80], [6, 94], [10, 86], [12, 96], [14, 86], [18, 92], [16, 82]];
+    poly(fb, b(claw), '#b8b0d8'); poly(fb, b(mir(claw)), '#9088b8');
+    // 腰と脚
+    poly(fb, b([[30, 82], [50, 82], [46, 90], [34, 90]]), '#342c50');
+    var leg = [[30, 86], [38, 86], [34, 106], [24, 108], [28, 98]];
+    poly(fb, b(leg), '#4a4266'); poly(fb, b(mir(leg)), '#342c50');
+    // 頭と角
+    poly(fb, b([[32, 30], [48, 30], [50, 42], [44, 50], [36, 50], [30, 42]]), '#7a729a');
+    poly(fb, b([[32, 30], [40, 30], [40, 50], [36, 50], [30, 42]]), '#948cb4');
+    var horn = [[33, 32], [20, 10], [28, 20], [37, 30]];
+    poly(fb, b(horn), '#c890ff'); poly(fb, b(mir(horn)), '#9a60d0');
+    var eye = cyc > 24 && cyc < 36 ? '#ffffff' : (Math.floor(f / 4) % 2 ? '#ff5060' : '#d02848');
+    fb.r(34, 39 + bob, 4, 2, eye); fb.r(42, 39 + bob, 4, 2, eye); fb.r(36, 46 + bob, 8, 1, '#241c3c');
+    // 胸の核
+    var core = Math.floor(f / 5) % 2 ? '#9ff4ff' : '#5ac8f0';
+    diamond(fb, 40, 62 + bob, 6, '#e8ffff', core, '#2a7ab8', '#10203c');
+    // まわりを回る結晶
+    for (var k = 0; k < 4; k++) { var t = k / 4 * Math.PI * 2 + f / 16; diamond(fb, Math.round(40 + Math.cos(t) * 34), Math.round(58 + Math.sin(t) * 16), 2, '#f0d8ff', '#c890ff', '#7a44b0', '#1a0828'); }
+    // 番人の光弾
+    if (cyc >= 30 && cyc < 44) { var p = (cyc - 30) / 14, bx = Math.round(40 + p * 12), by = Math.round(62 + p * 68); oval(fb, bx, by, 4, 4, '#a040e0'); oval(fb, bx, by, 2, 2, '#f0d8ff'); fb.p(bx - 2, by - 6, '#c890ff'); fb.p(bx - 3, by - 10, '#7a44b0'); }
+    // 仲間4人（後ろ姿のオリジナル）
+    var HERO = [{ x: 9, c: '#c84a3a', d: '#8a2a20', h: '#e8c060' }, { x: 26, c: '#3a6ac8', d: '#244a90', h: '#5a3a1a' }, { x: 47, c: '#3c9a5a', d: '#24683c', h: '#d8d8e0' }, { x: 64, c: '#c8902a', d: '#8a6018', h: '#2a1a10' }];
+    HERO.forEach(function (hr, i) {
+      var hit = i === 1 && cyc >= 4 && cyc < 16, dy = hit ? -Math.round(Math.sin((cyc - 4) / 12 * Math.PI) * 8) : 0, sh = cyc >= 44 && i === 2 ? 1 : 0, X = hr.x + sh, Y = 130 + dy + ((Math.floor(f / 6) + i) % 2);
+      oval(fb, hr.x + 4, 146, 6, 1, '#0a0414');
+      fb.r(X + 2, Y, 5, 5, hr.h); fb.r(X + 3, Y - 1, 3, 1, hr.h);
+      fb.r(X + 1, Y + 5, 7, 7, hr.c); fb.r(X + 1, Y + 5, 2, 7, hr.d); fb.r(X, Y + 6, 1, 4, hr.d); fb.r(X + 8, Y + 6, 1, 4, hr.d);
+      fb.r(X + 2, Y + 12, 2, 4, '#2a2040'); fb.r(X + 5, Y + 12, 2, 4, '#2a2040');
+      if (i === 0 || i === 1) { for (var q = 0; q < 8; q++) fb.p(X + 8 + q * 0.6, Y + 6 - q, q < 6 ? '#e8e8f4' : '#ffffff'); }
+      if (i === 2) { fb.r(X - 1, Y - 4, 1, 16, '#8a5a2a'); diamond(fb, X - 1, Y - 5, 1, '#c8f4ff', '#7fd0ff', '#3a90d0', '#10203c'); }
+    });
+    // 斬撃
+    if (cyc >= 9 && cyc < 17) { var n = cyc - 9; for (var q = 0; q < 26; q++) { if (q > n * 6) break; var x = 24 + q, yy = Math.round(78 - q + Math.sin(q / 26 * Math.PI) * -6) + bob; fb.r(x, yy, 2, 2, q % 3 ? '#ffffff' : '#9fe8ff'); } }
+    if (cyc >= 14 && cyc < 20) { [[44, 52], [50, 60], [38, 56], [48, 48]].forEach(function (pt) { fb.r(pt[0], pt[1] + bob, 2, 2, '#fff0a0'); fb.p(pt[0] - 1, pt[1] + bob - 1, '#ffffff'); }); }
+  }
+  SCENES.boss = { name: 'E ボス戦・水晶の番人', draw: bossDraw };
 
   var keys = Object.keys(SCENES), KEY = 'zairyo_f_scene_last', last = '';
   try { last = localStorage.getItem(KEY) || ''; } catch (e) {}
@@ -2290,6 +2432,208 @@ document.title = CONFIG.APP_TITLE;
     if (now && !wasShown) fit(); // TYPE-F に切り替えたとき
     wasShown = now;
     if (!now || still || document.hidden) return;
+    frame++; draw();
+  }, 125);
+})();
+
+// TYPE-G の背景：宇宙（3種類からランダム。前回と同じものは避ける）。どれもオリジナルの絵で、TYPE-G のときだけ動かす
+(function () {
+  var cv = document.getElementById('g-scene-cv');
+  var ctx = cv && cv.getContext && cv.getContext('2d');
+  if (!ctx) return;
+  // ===== TYPE-G の背景（360×640）。機体や艦はすべてオリジナルの形 =====
+  function rnd(i, j) { var h = (i * 374761393 + j * 668265263) | 0; h = (h ^ (h >>> 13)) * 1274126177 | 0; return ((h ^ (h >>> 16)) >>> 0) / 4294967296; }
+  function P(c, pts, fill, stroke) { c.beginPath(); c.moveTo(pts[0], pts[1]); for (var i = 2; i < pts.length; i += 2) c.lineTo(pts[i], pts[i + 1]); c.closePath(); if (fill) { c.fillStyle = fill; c.fill(); } if (stroke) { c.strokeStyle = stroke; c.lineWidth = 1; c.stroke(); } }
+  function E(c, x, y, rx, ry, fill) { c.beginPath(); c.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2); c.fillStyle = fill; c.fill(); }
+  function G(c, x, y, r, col) { var g = c.createRadialGradient(x, y, 0, x, y, r); g.addColorStop(0, col); g.addColorStop(1, 'rgba(0,0,0,0)'); E(c, x, y, r, r, g); }
+  function V(c, stops) { var g = c.createLinearGradient(0, 0, 0, 640); stops.forEach(function (s, i) { g.addColorStop(i / (stops.length - 1), s); }); c.fillStyle = g; c.fillRect(0, 0, 360, 640); }
+  function L(c, x1, y1, x2, y2, col, w) { c.beginPath(); c.moveTo(x1, y1); c.lineTo(x2, y2); c.strokeStyle = col; c.lineWidth = w; c.stroke(); }
+  function stars(c, t, n) { for (var i = 0; i < n; i++) { c.globalAlpha = 0.35 + 0.65 * Math.abs(Math.sin(t / 18 + i)); c.fillStyle = i % 7 ? '#dfe8ff' : '#ffe2b0'; var s = i % 11 ? 1.3 : 2.4; c.fillRect(rnd(i, 1) * 360, rnd(i, 2) * 640, s, s); } c.globalAlpha = 1; }
+  // オリジナルの人型メカ（角ばった肩・横長の目。s は大きさ）
+  function mech(c, x, y, s, col, dark, eye, rot, o) {
+    o = o || {};
+    c.save(); c.translate(x, y); c.rotate(rot || 0); c.scale(s, s);
+    P(c, [-14, -18, 14, -18, 18, 6, 8, 20, -8, 20, -18, 6], col);
+    P(c, [0, -18, 14, -18, 18, 6, 8, 20, 0, 20], dark);
+    if (o.tri) { P(c, [-13, -17, 13, -17, 10, -2, -10, -2], '#2f54b8'); c.fillStyle = '#ffd23f'; c.fillRect(-9, -13, 5, 4); c.fillRect(4, -13, 5, 4); P(c, [-9, 4, 9, 4, 5, 19, -5, 19], '#c8343a'); }
+    P(c, [-8, -32, 8, -32, 10, -22, 5, -18, -5, -18, -10, -22], col); P(c, [-2, -40, 2, -40, 2, -32, -2, -32], dark);
+    if (o.mono) { c.fillStyle = '#10140c'; c.fillRect(-8, -28, 16, 5); G(c, 2, -25.5, 9, eye); c.fillStyle = '#fff'; c.fillRect(1, -27, 2, 3); } else { c.fillStyle = eye; c.fillRect(-7, -27, 14, 3); }
+    P(c, [-18, -20, -34, -16, -32, -2, -17, -4], col); P(c, [18, -20, 34, -16, 32, -2, 17, -4], dark);
+    P(c, [-31, -2, -23, -2, -25, 24, -34, 22], col); P(c, [31, -2, 23, -2, 25, 24, 34, 22], dark);
+    P(c, [-10, 20, -2, 20, -6, 46, -16, 46], col); P(c, [10, 20, 2, 20, 6, 46, 16, 46], dark);
+    P(c, [-16, 46, -6, 46, -8, 62, -22, 62], col); P(c, [16, 46, 6, 46, 8, 62, 22, 62], dark);
+    if (o.tri) { P(c, [-16, 57, -6, 57, -8, 63, -23, 63], '#c8343a'); P(c, [16, 57, 6, 57, 8, 63, 23, 63], '#8e2a2a'); } else { c.fillStyle = '#ffd23f'; c.fillRect(-4, -12, 8, 5); }
+    if (o.shield) { P(c, [-44, -6, -24, -10, -20, 34, -32, 52, -46, 32], '#c8343a', '#f0f0f0'); P(c, [-34, 0, -30, 0, -30, 36, -34, 36], '#ffd23f'); P(c, [-40, 14, -24, 12, -24, 17, -40, 19], '#ffd23f'); }
+    if (o.saber) { L(c, 29, 16, 74, -40, o.saber, 9); L(c, 29, 16, 74, -40, '#ffffff', 3); G(c, 29, 16, 12, o.saber); }
+    c.restore();
+  }
+  function flame(c, x, y, len, w, col, t) { var l = len * (0.85 + 0.15 * Math.sin(t * 1.7)); G(c, x, y, w * 2.2, col); P(c, [x - w, y, x + w, y, x, y + l], col); P(c, [x - w / 2, y, x + w / 2, y, x, y + l * 0.6], '#ffffff'); }
+
+
+  // 1 初代：今の操縦席の線の向こうに宇宙（星・星雲・地球・遠くの推進の光）
+  function s1(c, t) {
+    V(c, ['#03040b', '#081027', '#101a3a']); G(c, 90, 180, 190, 'rgba(60,90,190,.30)'); G(c, 300, 430, 210, 'rgba(110,60,150,.22)'); stars(c, t, 170);
+    G(c, 312, 92, 108, 'rgba(110,190,255,.55)'); E(c, 312, 92, 76, 76, '#1e579e');
+    c.save(); c.beginPath(); c.arc(312, 92, 76, 0, 7); c.clip(); E(c, 290, 70, 34, 16, '#3f8a5a'); E(c, 336, 124, 40, 18, '#3f8a5a'); for (var i = 0; i < 5; i++) E(c, 270 + rnd(i, 5) * 80 + Math.sin(t / 50 + i) * 5, 34 + i * 27, 26, 5, 'rgba(255,255,255,.5)'); E(c, 355, 70, 66, 90, 'rgba(0,4,20,.55)'); c.restore();
+    for (i = 0; i < 4; i++) { var p = (t * (1 + i * 0.4) + i * 120) % 460 - 50, y = 180 + i * 105; L(c, p - 26, y + 8, p, y, 'rgba(120,200,255,.45)', 2); G(c, p, y, 6, 'rgba(190,230,255,.95)'); }
+  }
+  // 2 Z：大気圏への突入。可変機が炎の膜をまとって地球へ降りる
+  function s2(c, t) {
+    V(c, ['#02030a', '#0a0c24', '#231433']); stars(c, t, 120);
+    for (var i = 5; i >= 0; i--) E(c, 430, 900, 500 + i * 10, 500 + i * 10, 'rgba(120,200,255,' + (0.07 + (5 - i) * 0.05) + ')');
+    E(c, 430, 900, 500, 500, '#15508f');
+    c.save(); c.beginPath(); c.arc(430, 900, 500, 0, 7); c.clip(); E(c, 260, 560, 90, 34, '#3d7f55'); E(c, 350, 660, 120, 46, '#4c7a4a'); for (i = 0; i < 34; i++) { var cx = ((rnd(i, 9) * 480 + t * (0.3 + rnd(i, 3) * 0.4)) % 480) - 60; E(c, cx, 420 + rnd(i, 4) * 230, 22 + rnd(i, 6) * 56, 4 + rnd(i, 7) * 9, 'rgba(255,255,255,' + (0.18 + rnd(i, 8) * 0.4) + ')'); } c.restore();
+    var x = 176 + Math.sin(t / 3) * 1.6, y = 352 + Math.sin(t / 19) * 7;
+    c.save(); c.translate(x, y); c.rotate(-0.66); // 機首は右下（地球の方）
+    for (i = 0; i < 26; i++) { var o = (i - 12.5) * 7.4, len = 90 + rnd(i, Math.floor(t / 2)) * 170; var g = c.createLinearGradient(0, 20, 0, -len - 60); g.addColorStop(0, 'rgba(255,190,90,.85)'); g.addColorStop(0.5, 'rgba(255,90,60,.45)'); g.addColorStop(1, 'rgba(255,60,90,0)'); L(c, o * 0.8, 56 - Math.abs(o) * 0.8, o * 1.7, -len, g, 4); }
+    G(c, 0, 92, 130, 'rgba(255,150,60,.85)');
+    // 可変機（オリジナル：長い機首・前進した翼・2基の推進器）
+    P(c, [0, 118, -15, 66, -24, -20, -14, -56, 0, -44, 14, -56, 24, -20, 15, 66], '#d7dde9'); P(c, [0, 118, 15, 66, 24, -20, 14, -56, 0, -44], '#8b96ae');
+    P(c, [-22, 22, -112, -44, -96, -60, -22, -18], '#31488f'); P(c, [22, 22, 112, -44, 96, -60, 22, -18], '#22336c');
+    P(c, [-112, -44, -120, -80, -96, -60], '#c23b3b'); P(c, [112, -44, 120, -80, 96, -60], '#8e2a2a');
+    P(c, [-8, 54, 0, 92, 8, 54, 0, 34], '#ffd23f'); P(c, [-6, 30, 0, 44, 6, 30, 0, 4], '#1c2440');
+    P(c, [-26, -10, -40, -52, -18, -56, -14, -18], '#31488f'); P(c, [26, -10, 40, -52, 18, -56, 14, -18], '#22336c');
+    flame(c, -28, -54, -74, 8, 'rgba(120,210,255,.95)', t); flame(c, 28, -54, -74, 8, 'rgba(120,210,255,.95)', t + 2);
+    c.beginPath(); c.arc(0, 62, 66, 0.12, Math.PI - 0.12); c.strokeStyle = 'rgba(255,205,130,.95)'; c.lineWidth = 7; c.stroke(); c.beginPath(); c.arc(0, 58, 80, 0.3, Math.PI - 0.3); c.strokeStyle = 'rgba(255,120,70,.6)'; c.lineWidth = 5; c.stroke();
+    c.restore();
+    for (i = 0; i < 2; i++) { var q = (t * 1.3 + i * 190) % 420, mx = 370 - q * 0.55, my = 60 + i * 80 + q * 0.5; var tg = c.createLinearGradient(mx, my, mx + 44, my - 40); tg.addColorStop(0, 'rgba(255,170,90,.9)'); tg.addColorStop(1, 'rgba(255,100,60,0)'); L(c, mx, my, mx + 44, my - 40, tg, 4); G(c, mx, my, 10, 'rgba(255,220,160,.95)'); }
+    for (i = 0; i < 40; i++) { var ex = (rnd(i, 21) * 420 + t * 9) % 420 - 30, ey = 640 - ((rnd(i, 22) * 640 + t * 11) % 640); c.fillStyle = 'rgba(255,' + (140 + Math.floor(rnd(i, 23) * 90)) + ',80,.7)'; c.fillRect(ex, ey, 2, 2); }
+  }
+  // 3 SEED：大きな月を背に、10枚の光の翼を広げる機体
+  function s3(c, t) {
+    V(c, ['#050512', '#0d1030', '#072a34']); G(c, 300, 560, 260, 'rgba(30,190,180,.28)'); G(c, 40, 80, 230, 'rgba(120,60,200,.35)'); stars(c, t, 150);
+    E(c, 180, 250, 150, 150, '#8a98b8'); E(c, 205, 235, 142, 142, '#6e7ba0'); [[120, 200, 22], [240, 300, 30], [215, 170, 14], [130, 310, 16], [265, 220, 10]].forEach(function (m) { E(c, m[0], m[1], m[2], m[2] * 0.85, 'rgba(90,100,140,.35)'); }); G(c, 180, 250, 230, 'rgba(180,210,255,.28)');
+    var x = 180, y = 300 + Math.sin(t / 16) * 7, open = 1 + Math.sin(t / 23) * 0.04, pul = 0.75 + 0.25 * Math.sin(t / 6);
+    [-1, 1].forEach(function (d) {
+      for (var i = 0; i < 5; i++) {
+        var a = (-1.22 + i * 0.4) * open, len = 196 - i * 17, ca = Math.cos(a), sa = Math.sin(a), bx = x + d * 18, by = y - 26 + i * 7;
+        var ex = bx + d * ca * len, ey = by + sa * len;
+        var g = c.createLinearGradient(bx, by, ex, ey); g.addColorStop(0, 'rgba(235,255,255,' + pul + ')'); g.addColorStop(0.55, 'rgba(70,200,255,.75)'); g.addColorStop(1, 'rgba(120,90,255,0)');
+        P(c, [bx, by - 4, ex, ey, bx + d * Math.cos(a + 0.19) * len * 0.66, by + Math.sin(a + 0.19) * len * 0.66, bx, by + 12], g);
+        P(c, [bx, by - 4, bx + d * ca * len * 0.56, by + sa * len * 0.56, bx + d * Math.cos(a + 0.12) * len * 0.34, by + Math.sin(a + 0.12) * len * 0.34, bx, by + 8], '#1d2450', '#8fa0d8');
+      }
+    });
+    mech(c, x, y, 2.05, '#f0f3fa', '#8f9ab8', '#7fffd0', 0);
+    P(c, [x - 36, y - 6, x - 13, y - 4, x - 17, y + 24, x - 34, y + 20], '#26326a'); P(c, [x + 36, y - 6, x + 13, y - 4, x + 17, y + 24, x + 34, y + 20], '#1b2450');
+    P(c, [x - 62, y + 40, x - 50, y + 36, x - 108, y + 196, x - 120, y + 190], '#4a5274'); P(c, [x + 62, y + 40, x + 50, y + 36, x + 108, y + 196, x + 120, y + 190], '#3a4060');
+    var fb = t % 56; if (fb >= 34 && fb < 48) { var al = 1 - (fb - 34) / 14; [[-114, 193, -200, 430], [114, 193, 200, 430], [-64, -10, -240, -80], [64, -10, 240, -80], [-24, 30, -60, 420], [24, 30, 60, 420]].forEach(function (z, k) { var col = ['255,90,160', '255,90,160', '90,220,255', '90,220,255', '255,210,90', '255,210,90'][k]; L(c, x + z[0], y + z[1], x + z[2], y + z[3], 'rgba(' + col + ',' + al + ')', 9); L(c, x + z[0], y + z[1], x + z[2], y + z[3], 'rgba(255,255,255,' + al + ')', 3); G(c, x + z[0], y + z[1], 18, 'rgba(255,255,255,' + al + ')'); }); }
+    for (var i = 0; i < 46; i++) { var fy = (rnd(i, 31) * 640 + t * (1 + rnd(i, 32) * 2)) % 640, fx = rnd(i, 33) * 360 + Math.sin(t / 14 + i) * 8; c.save(); c.translate(fx, fy); c.rotate(t / 18 + i); c.fillStyle = 'rgba(190,240,255,' + (0.35 + rnd(i, 34) * 0.5) + ')'; c.fillRect(-3, -1, 6, 2); c.restore(); }
+  }
+  var GS = { one: { name: '1 初代（操縦席＋宇宙）', draw: s1, cock: true }, z: { name: '2 Z の雰囲気（大気圏突入）', draw: s2 }, seed: { name: '3 SEED の雰囲気（光の翼）', draw: s3 } };
+
+
+  var keys = Object.keys(GS), KEY = 'zairyo_g_scene_last', last = '';
+  try { last = localStorage.getItem(KEY) || ''; } catch (e) {}
+  var pool = keys.filter(function (k) { return k !== last; });
+  var pick = pool[Math.floor(Math.random() * pool.length)];
+  try { localStorage.setItem(KEY, pick); } catch (e) {}
+  document.documentElement.setAttribute('data-gscene', pick);
+  var frame = 0;
+  function draw() { ctx.clearRect(0, 0, 360, 640); GS[pick].draw(ctx, frame); }
+  var still = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  draw();
+  setInterval(function () {
+    if (still || document.hidden || document.documentElement.getAttribute('data-skin') !== 'g') return;
+    frame++; draw();
+  }, 125);
+})();
+
+// TYPE-K の背景：3種類からランダム（前回と同じものは避ける）。どれもオリジナルの絵で、TYPE-K のときだけ動かす
+(function () {
+  var cv = document.getElementById('k-scene-cv');
+  var ctx = cv && cv.getContext && cv.getContext('2d');
+  if (!ctx) return;
+  // ===== TYPE-G の背景（360×640）。機体や艦はすべてオリジナルの形 =====
+  function rnd(i, j) { var h = (i * 374761393 + j * 668265263) | 0; h = (h ^ (h >>> 13)) * 1274126177 | 0; return ((h ^ (h >>> 16)) >>> 0) / 4294967296; }
+  function P(c, pts, fill, stroke) { c.beginPath(); c.moveTo(pts[0], pts[1]); for (var i = 2; i < pts.length; i += 2) c.lineTo(pts[i], pts[i + 1]); c.closePath(); if (fill) { c.fillStyle = fill; c.fill(); } if (stroke) { c.strokeStyle = stroke; c.lineWidth = 1; c.stroke(); } }
+  function E(c, x, y, rx, ry, fill) { c.beginPath(); c.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2); c.fillStyle = fill; c.fill(); }
+  function G(c, x, y, r, col) { var g = c.createRadialGradient(x, y, 0, x, y, r); g.addColorStop(0, col); g.addColorStop(1, 'rgba(0,0,0,0)'); E(c, x, y, r, r, g); }
+  function V(c, stops) { var g = c.createLinearGradient(0, 0, 0, 640); stops.forEach(function (s, i) { g.addColorStop(i / (stops.length - 1), s); }); c.fillStyle = g; c.fillRect(0, 0, 360, 640); }
+  function L(c, x1, y1, x2, y2, col, w) { c.beginPath(); c.moveTo(x1, y1); c.lineTo(x2, y2); c.strokeStyle = col; c.lineWidth = w; c.stroke(); }
+  function stars(c, t, n) { for (var i = 0; i < n; i++) { c.globalAlpha = 0.35 + 0.65 * Math.abs(Math.sin(t / 18 + i)); c.fillStyle = i % 7 ? '#dfe8ff' : '#ffe2b0'; var s = i % 11 ? 1.3 : 2.4; c.fillRect(rnd(i, 1) * 360, rnd(i, 2) * 640, s, s); } c.globalAlpha = 1; }
+
+  function stars(c, t, n) { for (var i = 0; i < n; i++) { c.globalAlpha = 0.3 + 0.6 * Math.abs(Math.sin(t / 18 + i)); c.fillStyle = '#ffe8e8'; c.fillRect(rnd(i, 1) * 360, rnd(i, 2) * 260, 1.5, 1.5); } c.globalAlpha = 1; }
+
+  // A 今の背景（赤い光と回る放射線）
+  function ka(c, t) {
+    c.fillStyle = '#050101'; c.fillRect(0, 0, 360, 640);
+    var g = c.createRadialGradient(180, 200, 0, 180, 200, 420); g.addColorStop(0, '#3a0608'); g.addColorStop(0.55, '#120203'); g.addColorStop(1, '#050101'); c.fillStyle = g; c.fillRect(0, 0, 360, 640);
+    c.save(); c.translate(180, 244); c.rotate(t / 38); c.fillStyle = 'rgba(224,38,43,.28)';
+    for (var i = 0; i < 20; i++) { c.beginPath(); c.moveTo(0, 0); c.arc(0, 0, 700, i * Math.PI / 10, i * Math.PI / 10 + 0.105); c.fill(); } c.restore();
+  }
+  // 乗り手のいるバイク（横向き。オリジナルの丸いかぶと・横長の目・長いマフラー）
+  function rider(c, x, y, t) {
+    var tg = c.createLinearGradient(x - 40, 0, x - 170, 0); tg.addColorStop(0, '#e0262b'); tg.addColorStop(1, 'rgba(224,38,43,0)');
+    var w = Math.sin(t / 2) * 9, w2 = Math.sin(t / 2 + 1.6) * 12;
+    P(c, [x - 2, y - 74, x - 70, y - 82 + w, x - 165, y - 70 + w2, x - 80, y - 66 + w, x - 6, y - 62], tg);
+    [-58, 62].forEach(function (dx) { E(c, x + dx, y, 30, 30, '#07070b'); c.strokeStyle = '#8b8b96'; c.lineWidth = 4; c.beginPath(); c.arc(x + dx, y, 19, 0, 7); c.stroke(); for (var i = 0; i < 4; i++) L(c, x + dx, y, x + dx + Math.cos(t * 1.3 + i * 1.57) * 18, y + Math.sin(t * 1.3 + i * 1.57) * 18, '#5a5a66', 2); });
+    P(c, [x - 72, y - 24, x - 20, y - 36, x + 30, y - 46, x + 70, y - 40, x + 92, y - 18, x + 56, y - 8, x + 20, y + 8, x - 30, y + 6, x - 50, y - 14], '#b81c22', '#ff7a7e');
+    P(c, [x - 30, y + 6, x + 20, y + 8, x + 36, y - 6, x - 40, y - 8], '#2a2a32'); L(c, x - 34, y + 12, x - 100, y + 14, '#c8c8d2', 7);
+    P(c, [x - 34, y - 34, x - 4, y - 74, x + 20, y - 70, x + 8, y - 38], '#14141c'); // 胴
+    P(c, [x - 34, y - 34, x - 4, y - 34, x + 24, y - 16, x + 14, y + 4, x + 2, y + 2, x + 8, y - 12, x - 26, y - 20], '#1d1d28'); // 脚
+    L(c, x + 8, y - 66, x + 34, y - 52, '#14141c', 9); L(c, x + 34, y - 52, x + 52, y - 48, '#d8d8e0', 8);
+    E(c, x + 14, y - 86, 17, 16, '#1c1c26'); P(c, [x + 14, y - 92, x + 32, y - 88, x + 30, y - 80, x + 16, y - 82], '#ff3b41'); G(c, x + 26, y - 86, 18, 'rgba(255,60,60,.8)'); L(c, x + 4, y - 100, x + 20, y - 101, '#d8d8e0', 3);
+    var hg = c.createLinearGradient(x + 90, 0, x + 230, 0); hg.addColorStop(0, 'rgba(255,240,190,.75)'); hg.addColorStop(1, 'rgba(255,240,190,0)'); P(c, [x + 88, y - 28, x + 230, y - 62, x + 230, y + 22], hg); G(c, x + 90, y - 28, 10, '#fff6c8');
+  }
+  // B 夜の街を走るバイク
+  function kb(c, t) {
+    V(c, ['#07040f', '#1a0a26', '#4a1030', '#12060c']); stars(c, t, 60);
+    E(c, 284, 100, 40, 40, '#e8d6c0'); G(c, 284, 100, 100, 'rgba(255,170,150,.35)');
+    [[0.6, 300, '#1c0d24', 44], [1.6, 370, '#0d0612', 58]].forEach(function (lay, k) {
+      for (var i = 0; i < 12; i++) {
+        var w = lay[3], x = ((i * (w + 6) - t * lay[0]) % (12 * (w + 6)) + 12 * (w + 6)) % (12 * (w + 6)) - w, h = 60 + rnd(i, 5 + k) * 150;
+        c.fillStyle = lay[2]; c.fillRect(x, lay[1] + 110 - h, w, h + 40);
+        for (var yy = lay[1] + 122 - h; yy < lay[1] + 100; yy += 16) for (var xx = x + 7; xx < x + w - 8; xx += 13) if (rnd(i * 31 + Math.floor(xx - x), Math.floor(yy)) > 0.6) { c.fillStyle = k ? 'rgba(255,200,110,.85)' : 'rgba(255,120,150,.55)'; c.fillRect(xx, yy, 5, 7); }
+      }
+    });
+    c.fillStyle = '#0b0a10'; c.fillRect(0, 510, 360, 130); L(c, 0, 511, 360, 511, '#e0262b', 3);
+    for (var i = 0; i < 7; i++) { var x = ((i * 70 - t * 16) % 490 + 490) % 490 - 60; L(c, x, 582, x + 36, 582, '#d8c070', 5); }
+    for (i = 0; i < 14; i++) { var sx = ((rnd(i, 41) * 460 - t * 30) % 460 + 460) % 460 - 50; L(c, sx, 420 + rnd(i, 42) * 190, sx + 30 + rnd(i, 43) * 50, 420 + rnd(i, 42) * 190, 'rgba(255,255,255,.22)', 1.5); }
+    rider(c, 164 + Math.sin(t / 11) * 14, 536 + (t % 2), t);
+  }
+  // 夕日の中で構える戦士の後ろ姿（オリジナル）
+  function hero(c, x, y, t) {
+    var w = Math.sin(t / 3) * 8, w2 = Math.sin(t / 3 + 1.4) * 12, K = '#0a0508';
+    P(c, [x - 6, y - 128, x - 52, y - 124 + w, x - 118, y - 138 + w2, x - 60, y - 108 + w, x - 6, y - 116], '#c81e24');
+    P(c, [x - 26, y - 128, x + 26, y - 128, x + 18, y - 66, x - 18, y - 66], K);
+    P(c, [x - 18, y - 70, x - 2, y - 66, x - 26, y - 2, x - 46, y - 2], K); P(c, [x + 18, y - 70, x + 2, y - 66, x + 28, y - 2, x + 48, y - 2], K);
+    L(c, x - 24, y - 122, x - 48, y - 92, K, 13); L(c, x - 48, y - 92, x - 24, y - 72, K, 11);
+    L(c, x + 24, y - 122, x + 52, y - 146, K, 13); L(c, x + 52, y - 146, x + 28, y - 182, K, 11); E(c, x + 27, y - 186, 8, 8, K);
+    E(c, x, y - 146, 18, 19, K); L(c, x, y - 165, x, y - 172, K, 5);
+    L(c, x - 24, y - 130, x - 6, y - 132, 'rgba(255,170,80,.9)', 2); L(c, x + 8, y - 160, x + 17, y - 148, 'rgba(255,170,80,.9)', 2); L(c, x + 27, y - 128, x + 52, y - 151, 'rgba(255,170,80,.9)', 2);
+    c.fillStyle = '#d8d8e0'; c.fillRect(x - 19, y - 68, 38, 8); E(c, x, y - 64, 6, 6, '#ff3b41'); G(c, x, y - 64, 26, 'rgba(255,60,60,.7)');
+  }
+  // C 夕方の採石場と爆発
+  function kc(c, t) {
+    V(c, ['#1c0a1e', '#6a1a22', '#e0602a', '#f0a840', '#3a1c12']);
+    E(c, 180, 390, 92, 92, '#ffd070'); G(c, 180, 390, 210, 'rgba(255,190,90,.55)');
+    P(c, [0, 270, 40, 262, 52, 310, 92, 318, 104, 372, 140, 384, 150, 460, 0, 470], '#4a2016'); P(c, [360, 240, 318, 250, 306, 306, 270, 312, 258, 382, 226, 392, 214, 460, 360, 470], '#3c1a14');
+    L(c, 40, 262, 52, 310, '#a8582c', 2); L(c, 92, 318, 104, 372, '#a8582c', 2); L(c, 318, 250, 306, 306, '#a8582c', 2); L(c, 270, 312, 258, 382, '#a8582c', 2);
+    [[66, 440, 0], [296, 430, 17], [188, 446, 31]].forEach(function (b, n) {
+      var p = (t + b[2]) % 46; if (p > 34) return; var k = p / 34, r = (n === 2 ? 34 : 26) + k * 66, al = 1 - k;
+      for (var i = 0; i < 11; i++) { var an = Math.PI + i / 10 * Math.PI, d = r * (0.5 + rnd(i, n) * 0.6); E(c, b[0] + Math.cos(an) * d, b[1] + Math.sin(an) * d * 1.25, r * 0.3, r * 0.3, 'rgba(' + (i % 2 ? '255,120,30' : '120,70,60') + ',' + al * 0.85 + ')'); }
+      G(c, b[0], b[1] - r * 0.3, r, 'rgba(255,240,170,' + al + ')');
+      for (i = 0; i < 9; i++) { var q = Math.PI * 1.1 + rnd(i, n + 7) * Math.PI * 0.8, v = 60 + rnd(i, n + 9) * 110; c.fillStyle = 'rgba(30,14,10,' + al + ')'; c.fillRect(b[0] + Math.cos(q) * v * k, b[1] + Math.sin(q) * v * k + 70 * k * k, 5, 5); }
+    });
+    P(c, [0, 462, 70, 452, 150, 466, 240, 450, 360, 464, 360, 640, 0, 640], '#2a140e'); for (var i = 0; i < 60; i++) { c.fillStyle = rnd(i, 51) > 0.5 ? '#43241a' : '#180a06'; c.fillRect(rnd(i, 52) * 360, 472 + rnd(i, 53) * 165, 4 + rnd(i, 54) * 12, 3 + rnd(i, 55) * 5); }
+    hero(c, 180, 590, t);
+    for (i = 0; i < 34; i++) { var ex = (rnd(i, 61) * 360 + Math.sin(t / 9 + i) * 14), ey = 640 - ((rnd(i, 62) * 640 + t * (2 + rnd(i, 63) * 3)) % 640); c.fillStyle = 'rgba(255,' + (150 + Math.floor(rnd(i, 64) * 80)) + ',60,.75)'; c.fillRect(ex, ey, 2, 2); }
+  }
+  var KS = { a: { name: 'A 赤い光と放射線（今のもの）', draw: ka }, b: { name: 'B 夜の街を走るバイク', draw: kb }, c: { name: 'C 夕方の採石場と爆発', draw: kc } };
+
+
+  var keys = Object.keys(KS), KEY = 'zairyo_k_scene_last', last = '';
+  try { last = localStorage.getItem(KEY) || ''; } catch (e) {}
+  var pool = keys.filter(function (k) { return k !== last; });
+  var pick = pool[Math.floor(Math.random() * pool.length)];
+  try { localStorage.setItem(KEY, pick); } catch (e) {}
+  document.documentElement.setAttribute('data-kscene', pick);
+  var frame = 0;
+  function draw() { ctx.clearRect(0, 0, 360, 640); KS[pick].draw(ctx, frame); }
+  var still = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  draw();
+  setInterval(function () {
+    if (still || document.hidden || document.documentElement.getAttribute('data-skin') !== 'k') return;
     frame++; draw();
   }, 125);
 })();
