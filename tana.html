@@ -125,6 +125,40 @@ input::placeholder { color: #a3abb8; font-weight: 500; font-size: 15px; }
 .uw .btns .addb:disabled { background: #a9b4c6; border-bottom-color: #8b96a8; cursor: default; }
 .uw .btns .cxl { min-height: 52px; padding: 0 18px; border-radius: 12px; border: 2px solid var(--line); background: #fff; font: 900 16px inherit; font-family: inherit; color: var(--fg); cursor: pointer; }
 .uw .rule { grid-column: 1 / -1; font-size: 12.5px; color: var(--muted); margin: 0; }
+/* 定尺・新規の2段階入力（①規格 → ②本数と内訳） */
+#step1, #step2 { display: flex; flex-direction: column; gap: 10px; }
+.steps { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
+.steps button { font: inherit; font-weight: 800; font-size: 13px; min-height: 34px; border: 0; border-radius: 8px; background: #d5dbe6; color: var(--muted); cursor: pointer; }
+.steps button[aria-current="step"] { background: var(--blue); color: #fff; }
+.sugg.hs { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+.sugg.hs::-webkit-scrollbar { display: none; }
+.sugg.hs button { flex: none; white-space: nowrap; }
+.sugg.hs.more { -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 36px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 36px), transparent); }
+.swhint { color: #a06400; font-weight: 800; }
+.optrow { display: flex; gap: 8px; align-items: stretch; }
+.opt { font: inherit; font-weight: 800; font-size: 14.5px; min-height: 46px; border: 2px solid var(--line); border-radius: 10px; background: #fff; color: var(--fg); cursor: pointer; padding: 0 10px; }
+#tolToggle { flex: 1; text-align: left; } #tolToggle .auto { font-size: 11px; color: var(--blue); background: #eaf0fd; padding: 0 6px; border-radius: 4px; margin-left: 6px; }
+#tolToggle[aria-expanded="true"] { border-color: var(--blue); background: #e6edfb; }
+.opt.check { white-space: nowrap; }
+.specbar { display: flex; justify-content: space-between; align-items: center; gap: 8px; width: 100%; text-align: left; font: inherit; font-size: 13px; color: #fff; background: var(--fg); border: 0; border-radius: 12px; padding: 8px 12px; cursor: pointer; }
+.specbar b { display: block; font-size: 17px; } .specbar small { display: block; font-size: 12px; color: #b9c3d8; }
+.foot .msg:empty { display: none; } .foot .msg { min-height: 0; }
+#step1 .g3 { grid-template-columns: 1.5fr 1fr; gap: 8px; }
+#step2 { gap: 6px; }
+#step2 .specbar { padding: 4px 12px; } #step2 .specbar b { font-size: 16px; }
+#step2 .uw { gap: 6px; padding: 8px 10px; } #step2 .uw .seg button { min-height: 36px; } #step2 .uw .legend { font-size: 12px; margin-top: -2px; }
+#step2 .uw .allbox { padding: 5px 8px; flex-wrap: nowrap; }
+#step2 .step button { height: 42px; width: 46px; } #step2 .step input { height: 42px; }
+#step2 .uw .inp { gap: 6px 8px; padding-top: 6px; } #step2 .uw .inp input { height: 44px; }
+#step2 .uw .inp .cnt { flex-direction: row; align-items: center; gap: 10px; }
+#step2 .uw .btns .addb { min-height: 44px; }
+/* 定尺・新規の下の固定欄は低くする：合計・クリア・次へ／保存を1行に */
+.foot.inl { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 6px 8px; padding-top: 8px; }
+.foot.inl .msg { flex: 0 0 100%; font-size: 12.5px; line-height: 1.4; }
+.foot.inl .sum { flex: none; gap: 4px; } .foot.inl #sumLbl { display: none; }
+.foot.inl .two { flex: 1; min-width: 0; display: flex; gap: 8px; } .foot.inl .two .big { flex: 1; min-height: 48px; padding: 8px; } .foot.inl .two #clear { flex: 0 0 84px; }
+.uw .seg button { min-height: 40px; }
+.uw .inp .btns .addb { min-height: 46px; }
 @media (max-width: 640px) { .uw .inp { grid-template-columns: 1fr 1fr; } .uw .inp .cnt { grid-column: 1 / -1; } .uw .row { flex-wrap: wrap; } }
 .add { font: 700 15px inherit; font-family: inherit; padding: 11px 12px; min-height: 46px; border-radius: 10px; border: 2px dashed #9fb2d8; color: var(--blue); background: #f6f8fd; cursor: pointer; }
 .sum { display: flex; justify-content: space-between; font-weight: 700; } .sum b { font-size: 18px; }
@@ -257,53 +291,60 @@ button:focus-visible, input:focus-visible, a:focus-visible { outline: 3px solid 
 
     <!-- 定尺・新規（同じ入力欄を使う） -->
     <section class="pane" id="paneForm">
+      <!-- 2段階で入力する：①規格を決める → ②本数と内訳 -->
+      <div class="steps"><button type="button" id="stepTab1" aria-current="step">① 規格</button><button type="button" id="stepTab2">② 本数と内訳</button></div>
       <div class="hint" id="newHint" hidden>会社別シートの受入履歴に<b>ない材料</b>を登録します。材質は新しく追加できます。分からない項目は空欄のままで構いません。</div>
-      <div class="g3">
-        <div class="f"><span class="lbl">材質</span><input id="mat" placeholder="例：SUS304" autocomplete="off" autocapitalize="characters"><div class="drop" id="matDrop" hidden></div></div>
-        <div class="f"><span class="lbl">φ（径）</span><input id="dia" placeholder="例：20" inputmode="decimal" autocomplete="off"><div class="drop" id="diaDrop" hidden></div></div>
-      </div>
-      <div>
-        <div class="lbl" id="histLbl" style="margin-bottom:6px">材質とφを入れると、会社別シートの受入履歴から候補が出ます</div>
-        <div class="sugg" id="hist"></div>
-      </div>
-      <div class="f"><span class="lbl">長さ（mm）<span class="auto" id="aLen" hidden>自動</span></span>
-        <input id="len" placeholder="例：2000" inputmode="decimal" autocomplete="off"><div class="sugg" id="lenSugg" style="margin-top:4px"></div></div>
-      <div class="f"><span class="lbl">公差 <span class="auto" id="aTol" hidden>自動</span></span>
-        <div class="tol">
-          <div class="tolbox"><button type="button" class="sign" id="sMin" aria-label="左の公差の符号">ー</button><input id="tMin" placeholder="0" inputmode="decimal" autocomplete="off" aria-label="公差（左）"></div><span class="sep">／</span>
-          <div class="tolbox"><button type="button" class="sign" id="sMax" aria-label="右の公差の符号">ー</button><input id="tMax" placeholder="0" inputmode="decimal" autocomplete="off" aria-label="公差（右）"></div>
+      <div id="step1">
+        <div id="recentBox" hidden><div class="lbl">最近使った材質<span class="swhint" hidden>（← 左にスワイプすると他の候補があります）</span></div><div class="sugg hs" id="recentMat"></div></div>
+        <div class="g3">
+          <div class="f"><span class="lbl">材質</span><input id="mat" placeholder="例：SUS304" autocomplete="off" autocapitalize="characters"><div class="drop" id="matDrop" hidden></div></div>
+          <div class="f"><span class="lbl">φ（径）</span><input id="dia" placeholder="例：20" inputmode="decimal" autocomplete="off"><div class="drop" id="diaDrop" hidden></div></div>
         </div>
-        <div class="tolnote">※ 基本はマイナス（ー）です。プラスのときはボタンで＋に切り替えてください。片方だけ入れると、もう片方は 0 になります。</div>
-        <div class="preview">在庫マスタに入る公差：<b id="tolPrev">一般公差</b></div>
-      </div>
-      <div class="f"><label class="check"><input type="checkbox" id="thkOn"> 厚さあり <span class="auto lbl" id="aThk" hidden style="margin-left:4px">自動</span></label>
-        <input id="thk" placeholder="例：2.0 や 5T" autocomplete="off" autocapitalize="characters" hidden></div>
-      <!-- 内訳（受入操作の内訳と同じ形。手配番号の横にロットNo） -->
-      <div class="uw">
-        <div class="uh"><b>🔢 内訳（手配番号 または フリー在庫）</b><span class="tt" id="uwHead">合計 <em id="uwTot">0</em> 本</span></div>
-        <div class="uwbar" aria-hidden="true"><i class="bj" id="uwBJ"></i><i class="bf" id="uwBF"></i><i class="br" id="uwBR"></i></div>
-        <div class="legend" id="uwLeg"></div>
-        <div class="seg" role="group" aria-label="内訳の入れ方"><button type="button" id="uwModeTotal" aria-pressed="true">本数から振り分け</button><button type="button" id="uwModeEach" aria-pressed="false">1行ずつ追加</button></div>
-        <div class="allbox" id="uwAllBox"><span class="lbl" style="margin:0">全体の本数</span>
-          <div class="step"><button type="button" id="uwAllMi" aria-label="全体の本数を1本へらす">−</button><input id="uwAll" inputmode="numeric" placeholder="0" autocomplete="off" aria-label="全体の本数"><button type="button" id="uwAllPl" aria-label="全体の本数を1本ふやす">＋</button></div>
-          <span style="font-size:13px;color:var(--muted)">手配番号の分を下で足し、残りはフリー在庫にできます</span></div>
-        <div class="li" id="uwList"></div>
-        <p class="none" id="uwNone">まだ内訳がありません。下から追加してください。</p>
-        <div class="inp">
-          <div class="f cnt"><span class="lbl">本数</span>
-            <div class="step"><button type="button" id="uwMi" aria-label="1本へらす">−</button><input id="uwCnt" inputmode="numeric" placeholder="0" autocomplete="off" aria-label="本数"><button type="button" id="uwPl" aria-label="1本ふやす">＋</button></div></div>
-          <div class="f"><span class="lbl">手配番号（空欄＝フリー在庫）</span><input id="uwJob" placeholder="例: 3.3-10" inputmode="decimal" autocomplete="off"></div>
-          <div class="f"><span class="lbl">ロットNo（不明なら空欄）</span><input id="uwLot" placeholder="例: 260012" autocomplete="off"></div>
-          <div class="lots" id="uwLots"></div>
-          <div class="btns"><button type="button" class="addb" id="uwAdd" disabled>＋ 内訳に追加</button><button type="button" class="cxl" id="uwCxl" hidden>キャンセル</button></div>
-          <p class="rule">※ 手配番号は「月.日-枚目」（例: 4.21-1）。空欄にすると、その本数はフリー在庫になります。追加した後もロットNoは残ります。</p>
+        <div>
+          <div class="lbl"><span id="histLbl">材質とφを入れると、会社別シートの受入履歴から候補が出ます</span><span class="swhint" hidden>（← 左にスワイプすると他の候補があります）</span></div>
+          <div class="sugg hs" id="hist"></div>
         </div>
-        <div class="remw" id="uwRemBox" hidden>
-          <label class="check"><input type="checkbox" id="uwRemChk"> <span id="uwRemLbl">残りをフリー在庫として登録する</span></label>
-          <div class="f" id="uwRemLotBox" hidden><span class="lbl">残りのロットNo（必須）</span><input id="uwRemLot" placeholder="例: 263806" autocomplete="off"></div>
+        <div class="f"><span class="lbl">長さ（mm）<span class="auto" id="aLen" hidden>自動</span></span>
+          <input id="len" placeholder="例：2000" inputmode="decimal" autocomplete="off"></div>
+        <div class="optrow">
+          <button type="button" class="opt" id="tolToggle" aria-expanded="false" aria-controls="tolBox">公差：<b id="tolPrev">一般公差</b><span class="auto" id="aTol" hidden>自動</span> <span aria-hidden="true">▾</span></button>
+          <label class="opt check"><input type="checkbox" id="thkOn"> 厚さあり <span class="auto lbl" id="aThk" hidden>自動</span></label>
+        </div>
+        <div class="f" id="tolBox" hidden>
+          <div class="tol">
+            <div class="tolbox"><button type="button" class="sign" id="sMin" aria-label="左の公差の符号">ー</button><input id="tMin" placeholder="0" inputmode="decimal" autocomplete="off" aria-label="公差（左）"></div><span class="sep">／</span>
+            <div class="tolbox"><button type="button" class="sign" id="sMax" aria-label="右の公差の符号">ー</button><input id="tMax" placeholder="0" inputmode="decimal" autocomplete="off" aria-label="公差（右）"></div>
+          </div>
+          <div class="tolnote">※ 基本はマイナス（ー）です。プラスのときはボタンで＋に切り替えてください。片方だけ入れると、もう片方は 0 になります。</div>
+        </div>
+        <input id="thk" placeholder="厚さ（例：2.0 や 5T）" aria-label="厚さ" autocomplete="off" autocapitalize="characters" hidden>
+      </div>
+      <div id="step2" hidden>
+        <button type="button" class="specbar" id="specBar"><span><b id="specMain"></b><small id="specSub"></small></span><span>変更 ✎</span></button>
+        <!-- 内訳（入力欄が上、追加した行は下に新しい順） -->
+        <div class="uw">
+          <div class="uh"><b>内訳</b><span class="tt" id="uwHead">合計 <em id="uwTot">0</em> 本</span></div>
+          <div class="uwbar" aria-hidden="true"><i class="bj" id="uwBJ"></i><i class="bf" id="uwBF"></i><i class="br" id="uwBR"></i></div>
+          <div class="legend" id="uwLeg"></div>
+          <div class="seg" role="group" aria-label="内訳の入れ方"><button type="button" id="uwModeTotal" aria-pressed="true">本数から振り分け</button><button type="button" id="uwModeEach" aria-pressed="false">1行ずつ追加</button></div>
+          <div class="allbox" id="uwAllBox"><span class="lbl" style="margin:0">全体の本数</span>
+            <div class="step"><button type="button" id="uwAllMi" aria-label="全体の本数を1本へらす">−</button><input id="uwAll" inputmode="numeric" placeholder="0" autocomplete="off" aria-label="全体の本数"><button type="button" id="uwAllPl" aria-label="全体の本数を1本ふやす">＋</button></div></div>
+          <div class="inp">
+            <div class="f cnt"><span class="lbl">本数</span>
+              <div class="step"><button type="button" id="uwMi" aria-label="1本へらす">−</button><input id="uwCnt" inputmode="numeric" placeholder="0" autocomplete="off" aria-label="本数"><button type="button" id="uwPl" aria-label="1本ふやす">＋</button></div></div>
+            <div class="f"><span class="lbl">手配番号（空欄＝フリー）</span><input id="uwJob" placeholder="例: 3.3-10" inputmode="decimal" autocomplete="off"></div>
+            <div class="f"><span class="lbl">ロットNo</span><input id="uwLot" placeholder="例: 260012" autocomplete="off"></div>
+            <div class="lots" id="uwLots"></div>
+            <div class="btns"><button type="button" class="addb" id="uwAdd" disabled>＋ 内訳に追加</button><button type="button" class="cxl" id="uwCxl" hidden>キャンセル</button></div>
+          </div>
+          <div class="remw" id="uwRemBox" hidden>
+            <label class="check"><input type="checkbox" id="uwRemChk"> <span id="uwRemLbl">残りをフリー在庫として登録する</span></label>
+            <div class="f" id="uwRemLotBox" hidden><span class="lbl">残りのロットNo（必須）</span><input id="uwRemLot" placeholder="例: 263806" autocomplete="off"></div>
+          </div>
+          <p class="none" id="uwNone">まだ内訳がありません。上の欄から追加してください。</p>
+          <div class="li" id="uwList"></div>
         </div>
       </div>
-      <div class="msg" id="formMsg"></div>
       <button type="button" class="big danger" id="delEntry" hidden>この入力を消す</button>
       <div style="height:6px"></div>
       <div class="lbl" id="savedLbl">この端末で入力した定尺（材質をタップで一覧を開く）</div>
@@ -349,8 +390,9 @@ button:focus-visible, input:focus-visible, a:focus-visible { outline: 3px solid 
     </section>
 
     <div class="foot" id="foot">
-      <div class="sum"><span id="sumLbl">この規格の合計</span><b id="sumVal">0本</b></div>
-      <div class="two"><button type="button" class="big sub" id="clear">クリア</button><button type="button" class="big" id="save" disabled>保存</button></div>
+      <div class="msg" id="formMsg"></div>
+      <div class="sum" id="sumRow"><span id="sumLbl">この規格の合計</span><b id="sumVal">0本</b></div>
+      <div class="two"><button type="button" class="big sub" id="clear">クリア</button><button type="button" class="big" id="next" disabled>次へ：本数を入れる →</button><button type="button" class="big" id="save" disabled>保存</button></div>
     </div>
   </div>
 </div>
@@ -906,22 +948,22 @@ function applyHist(h, auto) {
   validate();
 }
 function onSpecBase() {
+  renderRecent();
   var hs = mode === 'new' ? [] : histFor();
   var lbl = $('histLbl'), box = $('hist');
   if (mode === 'new') { lbl.textContent = '新規の材料は、長さ・公差・厚さを手で入れます（分からなければ空欄）'; box.innerHTML = ''; }
   else if (!$('mat').value || !$('dia').value) { lbl.textContent = '材質とφを入れると、会社別シートの受入履歴から候補が出ます'; box.innerHTML = ''; }
   else if (!hs.length) { lbl.textContent = 'この材質・φの受入履歴は会社別シートにありません（長さ・公差・厚さを手で入れてください）'; box.innerHTML = ''; }
   else {
-    lbl.textContent = '会社別シートの受入履歴からの候補（よく入った順・タップで切り替え）';
+    lbl.textContent = '受入履歴の候補';
+    box.scrollLeft = 0;
     box.innerHTML = hs.slice(0, 12).map(function (h, i) { return '<button type="button" data-i="' + i + '" class="' + (i === 0 && !editingId ? 'on' : '') + '">' + esc((h[0] ? fmtLen(h[0]) + 'mm' : '長さなし') + '・' + (h[1] || '一般公差') + (h[2] ? '・厚さ' + h[2] : '')) + '</button>'; }).join('');
     box.onclick = function (e) { var b = e.target.closest('button'); if (!b) return; box.querySelectorAll('button').forEach(function (x) { x.classList.toggle('on', x === b); }); applyHist(hs[+b.dataset.i], true); };
     if (!editingId) applyHist(hs[0], true);
   }
-  var lens = []; hs.forEach(function (h) { if (h[0] && lens.indexOf(h[0]) < 0) lens.push(h[0]); });
-  $('lenSugg').innerHTML = lens.slice(0, 10).map(function (l) { return '<button type="button" data-l="' + esc(l) + '">' + esc(fmtLen(l)) + '</button>'; }).join('');
-  $('lenSugg').onclick = function (e) { var b = e.target.closest('button'); if (!b) return; $('len').value = fmtLen(b.dataset.l); $('len').classList.remove('auto'); validate(); };
   validate();
   renderLists(); // 今入れている材質の行を青くする
+  swipeHints();
 }
 
 /* ---------- 内訳（受入操作の内訳と同じ：下の欄で入れて「＋ 内訳に追加」、行の「訂正」「削除」で直す） ---------- */
@@ -932,7 +974,7 @@ function renderUw() {
       + '<span class="l' + (l.lot ? '' : ' unk') + '">ロット <b>' + (l.lot ? esc(l.lot) : '不明') + '</b></span></span>'
       + (i === uwEdit ? '<span class="tagE">（訂正中）</span>' : '')
       + '<button type="button" class="lk fix" data-fix="' + i + '">訂正</button><button type="button" class="lk rm" data-rm="' + i + '">削除</button></div>';
-  }).join('');
+  }).reverse().join('');
   $('uwNone').hidden = uw.length > 0;
   renderUwBar();
   var lots = []; uw.forEach(function (l) { if (l.lot && lots.indexOf(l.lot) < 0) lots.push(l.lot); });
@@ -1012,6 +1054,54 @@ $('uwList').addEventListener('click', function (ev) {
 });
 $('uwLots').addEventListener('click', function (ev) { var b = ev.target.closest('[data-lot]'); if (b) { $('uwLot').value = b.dataset.lot; $('uwLot').focus(); } });
 
+/* ---------- 2段階の切り替え・横に送る候補 ---------- */
+var step = 1; // 1＝規格、2＝本数と内訳（定尺・新規）
+function applyStep() {
+  var form = curTab === 'std' || curTab === 'new';
+  $('step1').hidden = step !== 1; $('step2').hidden = step !== 2;
+  $('stepTab1').setAttribute('aria-current', step === 1 ? 'step' : 'false');
+  $('stepTab2').setAttribute('aria-current', step === 2 ? 'step' : 'false');
+  $('next').hidden = !(form && step === 1); $('save').hidden = form && step === 1;
+  $('sumRow').hidden = form && step === 1; $('formMsg').hidden = !form;
+  $('foot').classList.toggle('inl', form);
+}
+applyStep(); // 開いたときは①
+function setStep(n) {
+  step = n; applyStep(); validate(); window.scrollTo({ top: 0 }); swipeHints();
+}
+$('next').addEventListener('click', function () { setStep(2); });
+$('stepTab1').addEventListener('click', function () { if (step !== 1) setStep(1); });
+$('stepTab2').addEventListener('click', function () { if (step !== 2 && !$('next').disabled) setStep(2); });
+$('specBar').addEventListener('click', function () { setStep(1); });
+$('tolToggle').addEventListener('click', function () {
+  var open = $('tolBox').hidden;
+  $('tolBox').hidden = !open; $('tolToggle').setAttribute('aria-expanded', String(open));
+});
+// 候補が画面に入りきらないときだけ、見出しの横に「左にスワイプ」を出す（右端まで送ったら消す）
+function swipeHint(box) {
+  var h = box.parentNode.querySelector('.swhint'), over = box.scrollWidth > box.clientWidth + 4;
+  var more = over && box.scrollWidth - box.clientWidth - box.scrollLeft > 4;
+  h.hidden = !more; box.classList.toggle('more', more);
+}
+function swipeHints() { swipeHint($('recentMat')); swipeHint($('hist')); }
+['recentMat', 'hist'].forEach(function (id) { $(id).addEventListener('scroll', function () { swipeHint($(id)); }); });
+window.addEventListener('resize', swipeHints);
+// 最近使った材質（この端末で保存した順に8件）
+function recentList() { try { var a = JSON.parse(localStorage.getItem('zairyo_tana_recent') || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; } }
+function addRecent(m) {
+  if (!m) return;
+  try { localStorage.setItem('zairyo_tana_recent', JSON.stringify([m].concat(recentList().filter(function (x) { return x !== m; })).slice(0, 8))); } catch (e) {}
+}
+function renderRecent() {
+  var list = recentList().filter(function (m) { return mode === 'new' || !!HIST[m]; }), cur = matNorm($('mat').value);
+  $('recentBox').hidden = !list.length;
+  $('recentMat').innerHTML = list.map(function (m) { return '<button type="button" data-m="' + esc(m) + '"' + (m === cur ? ' class="on"' : '') + '>' + esc(m) + '</button>'; }).join('');
+}
+$('recentMat').addEventListener('click', function (ev) {
+  var b = ev.target.closest('button'); if (!b) return;
+  $('mat').value = b.dataset.m; onSpecBase(); $('dia').focus();
+});
+
 function curDia() { var d = numOnly($('dia').value); return d || (mode === 'new' ? '0' : ''); }
 function specKey() {
   var mat = matNorm($('mat').value), dia = curDia();
@@ -1041,6 +1131,8 @@ function validate() {
   if (!mat) err = '材質を入れてください';
   else if (mode === 'std' && !HIST[mat]) err = '会社別シートの受入履歴にない材質です。「新規」タブで登録してください';
   else if (mode === 'std' && !dia) err = 'φを入れてください（板などは「径なし」を選ぶ）';
+  var specErr = err; // ここまでが①規格の不足
+  if (err) {}
   else if (uwEdit !== null) err = '訂正中の内訳があります。「内訳を更新」か「キャンセル」を押してください';
   else if ($('uwCnt').value || $('uwJob').value) err = '入力欄の内訳を「＋ 内訳に追加」してから保存してください';
   else if (uwMode === 'total' && remain() < 0) err = '内訳の本数が、全体の本数より ' + (-remain()) + '本 多くなっています';
@@ -1054,10 +1146,19 @@ function validate() {
   var dup = S.entries.filter(function (e) { return e.key === specKey() && e.id !== editingId && e.mode === mode; })[0];
   if (!err && !warn && dup) warn = 'この規格はこの端末で入力済みです（保存すると上書きします）';
   if (!err && Status && !Status.systemLocked) err = 'システムロックが解除されているため保存できません';
+  var taken = block && claim.state === 'taken';
+  $('next').disabled = !!specErr || taken; // 確認中は先に進める（保存は②で確認が終わるまで押せない）
+  if (step === 1) { // ①では、本数の不足は出さない
+    err = specErr && !taken ? specErr : '';
+    if (claim.state === 'checking') { warn = ''; cm = null; } // 確認中の表示は①では出さない
+    if (!specErr && !warn) { if (cm) warn = cm.text; else if (dup) warn = 'この規格はこの端末で入力済みです（保存すると上書きします）'; }
+  }
   msg.className = 'msg ' + (err ? 'err' : warn ? 'warn' : '');
   msg.textContent = err || warn;
   $('save').disabled = !!err || block;
   $('sumVal').textContent = finalTotal() + '本';
+  $('specMain').textContent = mat + (curDia() ? (curDia() === '0' ? ' 径なし' : ' φ' + curDia()) : '') + (numOnly($('len').value) ? ' × ' + fmtLen(numOnly($('len').value)) : '');
+  $('specSub').textContent = $('tolPrev').textContent + ($('thkOn').checked && $('thk').value ? '・厚さ ' + $('thk').value : '');
 }
 
 function clearForm() {
@@ -1065,7 +1166,9 @@ function clearForm() {
   $('mat').value = ''; $('dia').value = ''; $('len').value = ''; $('len').classList.remove('auto'); $('aLen').hidden = true;
   tol.clear(); $('aTol').hidden = true;
   $('thkOn').checked = false; $('thk').hidden = true; $('thk').value = ''; $('aThk').hidden = true;
-  uw = []; uwAll = 0; remChk = false; remLot = ''; lastLot = ''; uwClearInput(false); renderUw(); onSpecBase();
+  uw = []; uwAll = 0; remChk = false; remLot = ''; lastLot = ''; uwClearInput(false); renderUw();
+  $('tolBox').hidden = true; $('tolToggle').setAttribute('aria-expanded', 'false');
+  step = 1; applyStep(); onSpecBase();
   $('save').textContent = '保存'; $('delEntry').hidden = true;
   wantClaim('');
   renderLists();
@@ -1090,8 +1193,9 @@ $('save').addEventListener('click', function () {
   S.entries.unshift(e);
   toast((editingId ? '直しました：' : '保存しました：') + specText(e) + ' ' + finalTotal() + '本');
   queue(e.id);
+  addRecent(e.mat);
   resetClaimAfterSave();
-  clearForm(); $('mat').focus();
+  clearForm(); window.scrollTo({ top: 0 });
 });
 $('delEntry').addEventListener('click', function () {
   var e = S.entries.filter(function (x) { return x.id === editingId; })[0];
@@ -1530,6 +1634,7 @@ $('tabs').addEventListener('click', function (e) {
   $('paneForm').hidden = !(curTab === 'std' || curTab === 'new');
   $('paneOff').hidden = curTab !== 'off'; $('paneChk').hidden = curTab !== 'chk';
   $('foot').hidden = curTab === 'chk';
+  applyStep();
   if (curTab === 'std' || curTab === 'new') {
     if (mode !== curTab) { mode = curTab; clearForm(); }
     $('newHint').hidden = mode !== 'new'; $('sumLbl').textContent = 'この規格の合計'; renderLists(); validate();
