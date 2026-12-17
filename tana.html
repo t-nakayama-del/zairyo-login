@@ -207,6 +207,8 @@ td input { height: 44px; font-size: 16px; }
 .kpi { background: #fff; border: 1px solid var(--line); border-radius: 10px; padding: 10px; }
 .kpi .n { font-size: 26px; font-weight: 900; line-height: 1.1; } .kpi .l { font-size: 12px; color: var(--muted); font-weight: 700; }
 .scroll { overflow-x: auto; }
+#chkRows tr.tap { cursor: pointer; }
+#chkRows tr.tap:active { background: #dbe9fb; }
 .card { background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 16px; display: flex; flex-direction: column; gap: 10px; }
 .card h2 { margin: 0; font-size: 20px; }
 .card p { margin: 0; color: var(--muted); font-size: 14.5px; }
@@ -382,6 +384,7 @@ button:focus-visible, input:focus-visible, a:focus-visible { outline: 3px solid 
       <div class="lbl">入力した人・端末</div>
       <div class="list" id="peopleList"></div>
       <div class="lbl">確定すると在庫マスタに入る形</div>
+      <div class="hint" style="text-align:left;margin:0 0 6px">間違えた行は、行をタップすると削除できます（訂正はできません。削除してから、はじめから入力し直してください）。</div>
       <div class="scroll"><table><thead><tr><th>材質</th><th>径</th><th>長さ</th><th>公差</th><th>厚さ</th><th>在庫数</th><th>ロットNo</th><th>端材</th><th>手配番号</th></tr></thead><tbody id="chkRows"></tbody></table></div>
       <button type="button" class="big sub" id="chkReload">最新の状態にする</button>
       <div style="height:8px"></div>
@@ -762,7 +765,10 @@ function renderSync() {
   $('syncText').textContent = sending ? '送信中…' : lastSyncErr ? '送信できません・未送信 ' + n + '件' : (n ? '未送信 ' + n + '件' : '送信済み');
   if (logoutOpen) renderLogout(); // ログアウトの窓を開いているときは、送信の進み具合をそこにも出す
 }
+var rev = {};          // 入力ごとの変更の回数（送信している間に直した・消したかを見分ける）
+var inflight = null;   // 送信中の通信（終わりを待てるように）
 function queue(id) {
+  rev[id] = (rev[id] || 0) + 1;
   if (S.pending.indexOf(id) < 0) S.pending.push(id);
   delete rejectedIds[id];
   persist(); renderSync();
@@ -778,15 +784,20 @@ function itemFor(id) {
   return null;
 }
 function flush() {
-  if (sending || !S.pending.length) return Promise.resolve();
+  // 送信中に呼ばれたら、それが終わってから残りを送る（「確定」タブが、消す前の内容を読まないように）
+  if (sending) return inflight.then(flush);
+  if (!S.pending.length) return Promise.resolve();
   var ids = S.pending.slice();
   var items = ids.map(itemFor).filter(Boolean);
+  var sentRev = {}; ids.forEach(function (id) { sentRev[id] = rev[id] || 0; });
+  // 送信している間に直した・消したものは、送った内容が古いので、未送信のまま残してもう一度送る
+  var unchanged = function (id) { return (rev[id] || 0) === sentRev[id]; };
   sending = true; renderSync();
-  return callGas('tanaSave', [device.id, device.label, items]).then(function (res) {
+  inflight = callGas('tanaSave', [device.id, device.label, items]).then(function (res) {
     lastSyncErr = '';
-    (res.saved || []).forEach(function (id) { delete deleted[id]; markSent(id, true); });
-    (res.rejected || []).forEach(function (r) { rejectedIds[r.id] = r.msg; toast(r.msg, true); });
-    S.pending = S.pending.filter(function (id) { return ids.indexOf(id) < 0 || rejectedIds[id]; });
+    (res.saved || []).forEach(function (id) { if (unchanged(id)) { delete deleted[id]; markSent(id, true); } });
+    (res.rejected || []).forEach(function (r) { if (!unchanged(r.id)) return; rejectedIds[r.id] = r.msg; toast(r.msg, true); });
+    S.pending = S.pending.filter(function (id) { return ids.indexOf(id) < 0 || rejectedIds[id] || !unchanged(id); });
     // 他の台が入力中で保存できなかったものは、未送信のまま残し、少したってから送り直す
     persist();
   }).catch(function (err) {
@@ -797,6 +808,7 @@ function flush() {
     if (S.pending.length) scheduleFlush(lastSyncErr ? 20000 : (Object.keys(rejectedIds).length ? 30000 : 3000));
     reportPending();
   });
+  return inflight;
 }
 // この端末の未送信の件数をサーバーに知らせる（ほかの端末で確定するときに、未送信が残っていないかを見るため）
 var lastReported = null;
@@ -1500,8 +1512,9 @@ function loadSummary() {
     }).join('') : '<div class="empty">まだ送信された入力はありません</div>';
     var rows = sm.std.map(function (x) { return [x.mat, x.dia === '0' ? '' : x.dia, fmtLen(x.len), x.tol, x.thk, x.count, x.lot, '', x.job]; })
       .concat(sm.off.map(function (x) { return [x.mat, x.dia === '0' ? '' : x.dia, fmtLen(x.len), x.tol, x.thk, '', x.lot, '1', '']; }));
+    chkSrc = sm.std.map(function (x) { return x.src || []; }).concat(sm.off.map(function (x) { return x.src || []; }));
     var LIMIT = 400;
-    $('chkRows').innerHTML = rows.length ? rows.slice(0, LIMIT).map(function (r) { return '<tr>' + r.map(function (c) { return '<td class="mono">' + esc(c === '' || c == null ? '—' : c) + '</td>'; }).join('') + '</tr>'; }).join('')
+    $('chkRows').innerHTML = rows.length ? rows.slice(0, LIMIT).map(function (r, i) { return '<tr data-i="' + i + '" class="tap">' + r.map(function (c) { return '<td class="mono">' + esc(c === '' || c == null ? '—' : c) + '</td>'; }).join('') + '</tr>'; }).join('')
       + (rows.length > LIMIT ? '<tr><td colspan="9" class="empty">ほか ' + (rows.length - LIMIT) + '行</td></tr>' : '')
       : '<tr><td colspan="9" class="empty">まだ入力がありません</td></tr>';
     $('confirmBtn').disabled = !rows.length;
@@ -1509,6 +1522,64 @@ function loadSummary() {
   }).catch(function (err) {
     $('chkRows').innerHTML = '<tr><td colspan="9" class="empty">' + esc(err.message) + '</td></tr>';
   });
+}
+/* 「確定」の行をタップ → その行のもとの入力を選んで削除（訂正はしない。消してから、はじめから入れ直す） */
+var chkSrc = [];
+$('chkRows').addEventListener('click', function (ev) {
+  var tr = ev.target.closest ? ev.target.closest('tr[data-i]') : null;
+  if (!tr) return;
+  var src = chkSrc[+tr.getAttribute('data-i')] || [];
+  if (!src.length) return;
+  var spec = tr.cells[0].textContent + '　φ' + tr.cells[1].textContent + '　' + tr.cells[2].textContent;
+  // 1つの行に、同じ入力の内訳の行や、複数の人の入力がまとまっていることがある → 入力した人・端末ごとにまとめて選ぶ
+  var groups = {};
+  src.forEach(function (x) { var g = x.name + '\u0001' + x.device; (groups[g] = groups[g] || { name: x.name, device: x.device, items: [], n: 0 }); groups[g].items.push({ id: x.id, line: x.line }); groups[g].n += x.count; });
+  var gl = Object.keys(groups).map(function (k) { return groups[k]; });
+  var mine = function (g) { return g.device === device.label || g.device === device.id; };
+  var ask = function (g) {
+    confirmDialog('この入力を削除しますか？', spec + (g.n ? '　' + g.n + '本' : '') + '\n入力：' + g.name + '（' + g.device + '）'
+      + (mine(g) ? '' : '\n※ ほかの端末の入力です。削除すると、その端末の画面からも、いずれ消えます。')
+      + '\n削除したあとは、必要なら新しく入力し直してください。', '削除する', function () { deleteSrc(g.items); });
+  };
+  if (gl.length === 1) { ask(gl[0]); return; }
+  $('dlg').innerHTML = '<h3>どの入力を削除しますか？</h3><p>' + esc(spec) + '\nこの行は、次の入力がまとまっています。</p>'
+    + gl.map(function (g, i) { return '<button type="button" class="big sub" data-g="' + i + '">' + esc(g.name + '（' + g.device + '）' + (mine(g) ? '' : '・ほかの端末') + (g.n ? '　' + g.n + '本' : '')) + '</button>'; }).join('')
+    + '<button type="button" class="big sub" id="dlgNo">戻る</button>';
+  $('ov').hidden = false;
+  $('dlgNo').onclick = closeDialog;
+  [].forEach.call($('dlg').querySelectorAll('[data-g]'), function (b) { b.onclick = function () { closeDialog(); ask(gl[+b.getAttribute('data-g')]); }; });
+});
+function deleteSrc(items) {
+  showBusy('削除しています…');
+  flush().then(function () { return callGas('tanaDeleteLines', [items]); }).then(function () {
+    // この端末が持っている入力なら、手元からも消す（残すと、あとで送り直したときに復活するため）
+    var byId = {};
+    items.forEach(function (x) { (byId[x.id] = byId[x.id] || []).push(+x.line); });
+    Object.keys(byId).forEach(function (id) {
+      var e = S.entries.filter(function (x) { return x.id === id; })[0];
+      var o = S.offEntries.filter(function (x) { return x.id === id; })[0];
+      var t = e || o; if (!t) return;
+      var arr = e ? e.lines : o.rows;
+      var rest = arr.filter(function (_, i) { return byId[id].indexOf(i + 1) < 0; });
+      if (rest.length) { if (e) e.lines = rest; else o.rows = rest; }
+      else { if (e) S.entries = S.entries.filter(function (x) { return x.id !== id; }); else S.offEntries = S.offEntries.filter(function (x) { return x.id !== id; }); deleted[id] = t.key; }
+      queue(id);
+    });
+    renderLists();
+    // シートを読み直して、消した行が本当に無くなったのを確かめてから「削除中」を閉じる
+    showBusy('シートから削除されたか確認しています…');
+    return flush().then(loadSummary);
+  }).then(function (sm) {
+    if (!sm) throw new Error('確認のための読み込みができませんでした。「最新の状態にする」で確かめてください。');
+    var want = {}; items.forEach(function (x) { want[x.id + '|' + x.line] = true; });
+    var left = [].concat.apply([], chkSrc).some(function (x) { return want[x.id + '|' + x.line]; });
+    if (left) throw new Error('シートにまだ残っています。もう一度、行をタップして削除してください。');
+    closeDialog(); toast('削除しました（シートからも消えたのを確認しました）');
+  }).catch(function (err) { okDialog('削除を確認できませんでした', err.message); });
+}
+function okDialog(title, body) {
+  $('dlg').innerHTML = '<h3>' + esc(title) + '</h3><p>' + esc(body) + '</p><button type="button" class="big" id="dlgNo">閉じる</button>';
+  $('ov').hidden = false; $('dlgNo').onclick = closeDialog; $('dlgNo').focus();
 }
 $('chkReload').addEventListener('click', function () { flush().then(loadSummary); });
 $('confirmBtn').addEventListener('click', function () {

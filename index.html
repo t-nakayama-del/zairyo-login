@@ -123,7 +123,6 @@
   /* 背景：水晶の塔のダンジョンマップ（ログイン画面とログイン後で共通）。68% 暗くして上の文字を読みやすく。星のキラキラは出さない */
   .f-scene { display: none; }
   html[data-skin="f"] .f-scene { display: block; position: fixed; inset: 0; overflow: hidden; z-index: 0; pointer-events: none; }
-  html[data-skin="f"] .f-scene canvas { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); image-rendering: pixelated; image-rendering: crisp-edges; }
   html[data-skin="f"] .f-dim { position: absolute; inset: 0; background: #020414; opacity: .35; } /* 背景を少し明るく（2026-12-14：.68→.35） */
   html[data-skin="f"] #login-stars { display: none; }
   html[data-skin="f"] #login-screen { z-index: 1; }
@@ -141,6 +140,36 @@
   @keyframes fShadow { 50% { transform: scaleX(.75); opacity: .6; } }
   @keyframes fSweep { 0% { left: -60%; } 40%, 100% { left: 130%; } }
   @media (prefers-reduced-motion: reduce) { .f-crystal .big, .f-crystal .floor, .f-crystal .shine::after { animation: none; } .f-crystal .shine { display: none; } }
+
+  /* ===== TYPE-F の新しい背景（一枚絵＋動き）・オープニング・タイトル ===== */
+  .f-stage { position: absolute; transform-origin: 50% 50%; will-change: transform; }
+  html[data-skin="f"] .f-stage img, html[data-skin="f"] .f-stage canvas { position: absolute; top: 0; left: 0; width: 100%; height: 100%; image-rendering: pixelated; image-rendering: crisp-edges; }
+  .f-black, .f-flash, .f-skip { display: none; }
+  html[data-skin="f"] .f-black { display: block; position: fixed; inset: 0; background: #000; z-index: 50; pointer-events: none; opacity: 0; transition: opacity 1.6s ease; }
+  html[data-skin="f"] .f-flash { display: block; position: fixed; inset: 0; background: #fff; opacity: 0; z-index: 51; pointer-events: none; }
+  html.f-op .f-black { opacity: 1; }
+  html.f-op.f-lit .f-black { opacity: 0; }
+  html.f-op #login-screen { opacity: 0; }
+  html.f-op:not(.f-reveal) #login-screen { pointer-events: none; }
+  html.f-reveal #login-screen { opacity: 1; transition: opacity .9s; }
+  html.f-op:not(.f-reveal) .f-dim { opacity: 0 !important; }
+  html[data-skin="f"] .f-dim { transition: opacity 1.5s ease; } /* タイトルが出るのに合わせて、ゆっくり暗くする */
+  .f-skip { position: fixed; left: 0; right: 0; bottom: 18px; text-align: center; z-index: 52; font-size: 12px; color: rgba(255,255,255,.8); text-shadow: 0 1px 2px #000; pointer-events: none; }
+  html.f-op:not(.f-reveal) .f-skip { display: block; }
+  /* タイトル：白〜水色の文字、紺のふち、外側に金のふち。数秒ごとに光が横切る（文字は data-text から重ねる） */
+  html[data-skin="f"] #login-title { position: relative; color: #0a1a4d; font-size: clamp(26px, 9.6vw, 40px);
+    text-shadow: 3px 0 #0a1a4d,-3px 0 #0a1a4d,0 3px #0a1a4d,0 -3px #0a1a4d,3px 3px #0a1a4d,-3px 3px #0a1a4d,3px -3px #0a1a4d,-3px -3px #0a1a4d,
+      5px 0 #e6b84a,-5px 0 #e6b84a,0 5px #e6b84a,0 -5px #e6b84a,4px 4px #e6b84a,-4px 4px #e6b84a,4px -4px #e6b84a,-4px -4px #e6b84a,0 8px 14px rgba(0,0,30,.7); }
+  html[data-skin="f"] #login-title::before, html[data-skin="f"] #login-title::after { content: attr(data-text); position: absolute; inset: 0; color: transparent; text-shadow: none; -webkit-background-clip: text; background-clip: text; pointer-events: none; }
+  html[data-skin="f"] #login-title::before { background-image: linear-gradient(180deg,#ffffff 0%,#e4f3ff 38%,#9cc9ff 62%,#5a8ef5 100%); }
+  html[data-skin="f"] #login-title::after { background-image: linear-gradient(105deg,transparent 42%,#fff 50%,transparent 58%); background-size: 300% 100%; background-repeat: no-repeat; animation: fTitleSweep 3.2s ease-in-out infinite; }
+  @keyframes fTitleSweep { 0%,55% { background-position: 120% 0; } 100% { background-position: -20% 0; } }
+  html[data-skin="f"] #login-subtitle { margin-top: 10px; display: flex; align-items: center; justify-content: center; gap: 8px; font-size: 14px; letter-spacing: 4px; color: #ffe08a; text-shadow: 0 2px 0 #3b2600, 0 0 8px rgba(255,200,80,.6); }
+  html[data-skin="f"] #login-subtitle::before, html[data-skin="f"] #login-subtitle::after { content: ""; width: 52px; height: 2px; background: linear-gradient(90deg, transparent, #ffe08a); }
+  html[data-skin="f"] #login-subtitle::after { transform: scaleX(-1); }
+  html.f-reveal #login-title { animation: fTitleIn 1.1s both; }
+  @keyframes fTitleIn { 0% { filter: blur(6px) brightness(3); transform: scale(1.15); opacity: 0; } 100% { filter: none; transform: none; opacity: 1; } }
+  @media (prefers-reduced-motion: reduce) { html[data-skin="f"] #login-title::after { animation: none; } }
 
   /* ===== アプリ本体の枠 ===== */
   /* 画面の高さぴったりに収め、上の名前の窓・一覧の見出し・右のメニューは固定、一覧（.panel-scroll）だけをスクロールさせる */
@@ -556,9 +585,9 @@
   @keyframes eBlink { 50% { opacity: .15; } }
   html[data-skin="e"] { --e-ac: #ff8a1e; --e-ac-rgb: 255,138,30; --e-ac2: #e8452c; --e-ac2-rgb: 232,69,44; --e-bg: #140a00; --e-bg-rgb: 20,10,0; --e-tx: #ffe7c8; --e-sub: #ffd9a8; --e-sub2: #ffb466;
     --cur: var(--e-ac); --sub: var(--e-sub); }
-  /* 背景 B（紫×緑）・C（赤×橙）のときは、窓や帯の色を絵に合わせる */
+  /* 背景 B（紫のグリッド：紫×緑）・C（橙のHUD枠）のときは、窓や帯の色を絵に合わせる */
   html[data-skin="e"][data-escene="b"] { --e-ac: #9bff6a; --e-ac-rgb: 155,255,106; --e-ac2: #7b45e0; --e-ac2-rgb: 123,69,224; --e-bg: #10061f; --e-bg-rgb: 16,6,34; --e-tx: #efe6ff; --e-sub: #d8c8ff; --e-sub2: #b9e8a0; }
-  html[data-skin="e"][data-escene="c"] { --e-ac: #ffb020; --e-ac-rgb: 255,176,32; --e-ac2: #d81f1f; --e-ac2-rgb: 216,31,31; --e-bg: #1e0404; --e-bg-rgb: 30,4,4; --e-tx: #ffe9d8; --e-sub: #ffd0b0; --e-sub2: #ffc070; }
+  html[data-skin="e"][data-escene="c"] { --e-ac: #ffb020; --e-ac-rgb: 255,176,32; --e-ac2: #e0402a; --e-ac2-rgb: 224,64,42; --e-bg: #170a04; --e-bg-rgb: 23,10,4; --e-tx: #ffe9d8; --e-sub: #ffd0b0; --e-sub2: #ffc070; }
   html[data-skin="e"] body { color: var(--e-tx); font-weight: 700;
     background: #0a0705 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='28' height='48' viewBox='0 0 28 48'%3E%3Cpath d='M14 0 L28 8 L28 24 L14 32 L0 24 L0 8 Z M14 32 L14 48' fill='none' stroke='%23ff8a1e' stroke-opacity='.16' stroke-width='1'/%3E%3C/svg%3E"); }
   html[data-skin="e"] .win { background: rgba(var(--e-bg-rgb),.95); border: 1.5px solid var(--e-ac); border-radius: 0; box-shadow: none; text-shadow: none;
@@ -581,15 +610,13 @@
   html[data-skin="e"] .e-glow::before { content: ""; position: absolute; inset: 0;
     background: radial-gradient(circle at 50% 50%, rgba(var(--e-ac-rgb),.28), transparent 45%); opacity: 0; animation: eWave 1.6s .2s ease-out both, ePulse 4s 1.8s ease-in-out infinite; }
   html[data-skin="e"] #app-shell { position: relative; z-index: 1; }
-  /* 後ろの絵（3種類からランダム。A は今の六角形の模様と橙の光のまま。B・C は canvas に描く） */
+  /* 後ろの絵（3種類からランダム。A は今の六角形の模様と橙の光のまま。B・C は一枚絵＋光の動きを canvas に描く） */
   .e-scene { display: none; }
   html[data-skin="e"][data-escene="b"] .e-scene, html[data-skin="e"][data-escene="c"] .e-scene { display: block; position: fixed; inset: 0; width: 100%; height: 100%; object-fit: cover; z-index: 0; pointer-events: none; }
   html[data-skin="e"] #login-screen { z-index: 1; }
   html[data-skin="e"][data-escene="b"] .e-wave, html[data-skin="e"][data-escene="c"] .e-wave,
   html[data-skin="e"][data-escene="b"] .e-hex, html[data-skin="e"][data-escene="c"] .e-hex,
   html[data-skin="e"][data-escene="b"] .e-glow, html[data-skin="e"][data-escene="c"] .e-glow { display: none !important; }
-  /* B・C のログイン画面は、絵が見えるように文字とボタンを下に寄せる */
-  html[data-skin="e"][data-escene="b"] #login-screen, html[data-skin="e"][data-escene="c"] #login-screen { justify-content: flex-end; padding-bottom: calc(52px + env(safe-area-inset-bottom, 0px)); }
   html[data-skin="e"][data-escene="b"] #login-screen p, html[data-skin="e"][data-escene="c"] #login-screen p,
   html[data-skin="e"][data-escene="b"] .login-panel .start, html[data-skin="e"][data-escene="c"] .login-panel .start { text-shadow: 0 0 4px #000, 0 0 4px #000, 0 0 8px #000; }
   /* 4重の六角形：外側から順に浮かび、いちばん内側がゆっくり明滅する */
@@ -1129,8 +1156,10 @@ html[data-skin="t"] .t-bg { display: block; position: fixed; inset: 0; z-index: 
 
 <!-- TYPE-D の背景：画面全体のドット絵の景色（4種類からランダム。ログイン画面とログイン後で共通。中身は JS で描く） -->
 <div class="d-scene" id="d-scene" aria-hidden="true"><canvas id="d-scene-cv" width="128" height="128"></canvas></div>
-<!-- TYPE-F の背景：昔のRPG風のドット絵（4種類からランダム。暗くして文字を読みやすく。中身は JS で描く） -->
-<div class="f-scene" id="f-scene" aria-hidden="true"><canvas id="f-scene-cv" width="80" height="160"></canvas><div class="f-dim"></div></div>
+<!-- TYPE-F の背景：ドット絵の一枚絵（3種類からランダム。暗くして文字を読みやすく。絵と動きは JS で入れる。CSS の .f-scene 参照） -->
+<div class="f-scene" id="f-scene" aria-hidden="true"><div class="f-dim"></div></div>
+<!-- TYPE-F のオープニング：最初の暗転・白い光・「タップでスキップ」（ログイン画面を開いたときだけ使う） -->
+<div class="f-black" id="f-black" aria-hidden="true"></div><div class="f-flash" id="f-flash" aria-hidden="true"></div><div class="f-skip" aria-hidden="true">― タップでスキップ ―</div>
 <!-- TYPE-T のログイン後の背景：文字が流れる（3種類からランダム。中身は JS の tBgBuild で作る） -->
 <div class="t-bg" id="t-bg" aria-hidden="true"></div>
 <div class="screen">
@@ -1194,7 +1223,7 @@ html[data-skin="t"] .t-bg { display: block; position: fixed; inset: 0; z-index: 
   </div>
 
   <!-- TYPE-G の背景：うっすらコックピット（全天周モニター）。CSS の .g-cockpit 参照。アプリ本体より後ろに置く（ログイン後は少し薄くするため） -->
-  <!-- TYPE-E の背景 B・C（中身は JS で描く）。CSS の .e-scene 参照 -->
+  <!-- TYPE-E の背景 B・C（一枚絵＋光の動き。中身は JS で描く）。CSS の .e-scene 参照 -->
   <canvas class="e-scene" id="e-scene-cv" width="360" height="640" aria-hidden="true"></canvas>
   <canvas class="k-scene" id="k-scene-cv" width="360" height="640" aria-hidden="true"></canvas>
   <div class="g-scene" id="g-scene" aria-hidden="true"><canvas id="g-scene-cv" width="360" height="640"></canvas><div></div></div>
@@ -1375,7 +1404,7 @@ function gemSvg(index, height) {
  */
 var SKINS = [
   { id: 'standard', name: 'スタンダード', loginTitle: '材料出庫 使い切り', loginSub: '',                  start: '' },
-  { id: 'f',        name: 'TYPE-F',      loginTitle: '材料ファンタジー',   loginSub: '〜ZAIRYO FANTASY〜', start: '▶ START' },
+  { id: 'f',        name: 'TYPE-F',      loginTitle: '材料ファンタジー',   loginSub: 'ZAIRYO FANTASY', start: '▶ START' },
   { id: 'd',        name: 'TYPE-D',      loginTitle: '材料クエスト',       loginSub: '〜ZAIRYO QUEST〜',   start: '▶ 冒険を始める' },
   { id: 'g',        name: 'TYPE-G',      loginTitle: '材料オペレーション', loginSub: '〜ZAIRYO OPERATION〜', start: '' },
   { id: 'e',        name: 'TYPE-E',      loginTitle: '材料計画',           loginSub: 'PROJECT ZAIRYO',      start: 'SYSTEM READY' },
@@ -1430,6 +1459,7 @@ function applySkinTexts() {
   } else {
     title.removeAttribute('aria-label');
     title.textContent = sk.loginTitle;
+    title.setAttribute('data-text', sk.loginTitle); // TYPE-F のタイトルの色と光を重ねるため
   }
   document.getElementById('login-subtitle').textContent = sk.loginSub;
   document.getElementById('login-start').textContent = sk.start;
@@ -2189,268 +2219,208 @@ document.title = CONFIG.APP_TITLE;
   document.getElementById('login-sword').innerHTML = '<svg width="60" height="84" viewBox="0 0 10 14" shape-rendering="crispEdges">' + sw + '</svg>';
 })();
 
-// TYPE-F の背景：昔のRPG風のドット絵（宝物庫のダンジョンマップ・ボス戦・飛空艇・雪の町の4種類からランダム。前回と同じものは避ける）
-// 暗くした上に文字を重ねる。どれもオリジナルの絵。TYPE-F のときだけ動かす
+// TYPE-F の背景：ドット絵の一枚絵3種類（①海と飛空艇／②浮遊城と機関車／③クリスタルの塔）からランダム。前回と同じものは避ける。
+// 絵の上に、雲・光・火花・髪・蒸気などの動きを重ねる。ログイン画面を開いたときだけ約7秒のオープニング（タップで飛ばせる）。
+// ログイン後は動かさない。TYPE-F のときだけ動かす（ほかのスキンでは絵も読み込まない）。絵は bg/f1〜f3.webp
 (function () {
-  var cv = document.getElementById('f-scene-cv'), box = document.getElementById('f-scene');
-  if (!cv || !cv.getContext || !cv.getContext('2d')) return; // 絵を描けない環境では何もしない
-  var W = 80, H = 160; // 10×20マス（1マス8ドット）
-  var RGB = {};
-  function rgb(hex) { if (!RGB[hex]) RGB[hex] = [parseInt(hex.substr(1, 2), 16), parseInt(hex.substr(3, 2), 16), parseInt(hex.substr(5, 2), 16)]; return RGB[hex]; }
-  function FB() { this.d = new Uint8ClampedArray(W * H * 4); }
-  FB.prototype.p = function (x, y, c) { x = Math.round(x); y = Math.round(y); if (x < 0 || y < 0 || x >= W || y >= H) return; var i = (y * W + x) * 4, v = rgb(c); this.d[i] = v[0]; this.d[i + 1] = v[1]; this.d[i + 2] = v[2]; this.d[i + 3] = 255; };
-  FB.prototype.r = function (x, y, w, h, c) { for (var j = 0; j < h; j++) for (var i = 0; i < w; i++) this.p(x + i, y + j, c); };
-  function hash(a, b) { var h = (a * 374761393 + b * 668265263) | 0; h = (h ^ (h >>> 13)) * 1274126177 | 0; return (h ^ (h >>> 16)) >>> 0; }
-  function diamond(fb, cx, cy, r, light, mid, dark, line) {
-    for (var y = -r - 1; y <= r + 1; y++) for (var x = -r - 1; x <= r + 1; x++) {
-      var d = Math.abs(x) + Math.abs(y);
-      if (d === r + 1) fb.p(cx + x, cy + y, line);
-      else if (d <= r) fb.p(cx + x, cy + y, x < 0 ? (y < 0 ? light : mid) : (y < 0 ? mid : dark));
-    }
-    fb.p(cx - 1, cy - r + 1, '#ffffff');
-  }
-  // 縦長の水晶（六角柱っぽく。左が明るい・右が暗い・先がとがる）
-  var D = {
-    wallTop: '#080c2c', wallTop2: '#0e1440', front: '#1a2870', front2: '#22348a', mortar: '#0f1850', edge: '#33509e',
-    floor: '#0f184a', floorLine: '#16226a', floorDot: '#1f2f80', fancy: '#131e5a', fancy2: '#22348a',
-    void: '#02030f'
-  };
-  function isWall(ch) { return ch === '#' || ch === 'L'; }
-  function isOpen(ch) { return ch !== undefined && ch !== ' ' && !isWall(ch); }
-  function tFloor(fb, X, Y, tx, ty) {
-    fb.r(X, Y, 8, 8, D.floor); fb.r(X, Y, 8, 1, D.floorLine); fb.r(X, Y, 1, 8, D.floorLine);
-    if ((tx + ty) % 2 === 0) fb.p(X + 4, Y + 4, D.floorDot);
-  }
-  function tFancy(fb, X, Y) {
-    fb.r(X, Y, 8, 8, D.fancy);
-    for (var i = 0; i < 4; i++) { fb.p(X + 3 - i, Y + i, D.fancy2); fb.p(X + 4 + i, Y + i, D.fancy2); fb.p(X + 3 - i, Y + 7 - i, D.fancy2); fb.p(X + 4 + i, Y + 7 - i, D.fancy2); }
-  }
-  var TILES = {
-    '.': function (fb, X, Y, f, tx, ty) { tFloor(fb, X, Y, tx, ty); },
-    ',': function (fb, X, Y) { tFancy(fb, X, Y); },
-    ' ': function (fb, X, Y, f, tx, ty) { fb.r(X, Y, 8, 8, D.void); var h = hash(tx, ty); if (h % 3 === 0) fb.p(X + (h >> 4) % 8, Y + (h >> 8) % 8, (h & 64) ? '#3a4a90' : '#6a7ac0'); },
-    '=': function (fb, X, Y, f, tx, ty) { TILES[' '](fb, X, Y, f, tx, ty); fb.r(X, Y, 8, 8, '#16226a'); fb.r(X, Y, 1, 8, D.edge); fb.r(X + 7, Y, 1, 8, D.edge); for (var y = 1; y < 8; y += 3) fb.r(X + 1, Y + y, 6, 1, '#1f2f80'); },
-    'P': function (fb, X, Y, f, tx, ty) { // 水晶の柱（上から見たところ）
-      tFloor(fb, X, Y, tx, ty); fb.r(X + 2, Y + 6, 5, 2, '#070a26');
-      fb.r(X + 2, Y + 1, 4, 6, '#2a5ab8'); fb.r(X + 2, Y + 1, 2, 6, '#5f95dd'); fb.p(X + 2, Y + 1, '#9fc8f0'); fb.r(X + 1, Y + 2, 1, 4, '#0b1a4a'); fb.r(X + 6, Y + 2, 1, 4, '#0b1a4a'); fb.r(X + 2, Y, 4, 1, '#0b1a4a');
-    },
-    'C': function (fb, X, Y, f) { // 台座の上の大きな水晶（ゆっくり光る）
-      tFancy(fb, X, Y); var on = Math.floor(f / 6) % 2;
-      if (on) { fb.p(X - 1, Y + 3, '#2a4aa0'); fb.p(X + 8, Y + 3, '#2a4aa0'); fb.p(X + 3, Y - 1, '#2a4aa0'); fb.p(X + 4, Y + 8, '#2a4aa0'); }
-      diamond(fb, X + 4, Y + 3, 3, '#cfe6ff', '#7fb4ec', '#3a6cc8', '#0b1a4a'); fb.r(X + 2, Y + 7, 5, 1, '#33509e');
-    },
-    'T': function (fb, X, Y, f, tx, ty) { // 宝箱
-      tFloor(fb, X, Y, tx, ty);
-      fb.r(X + 1, Y + 2, 6, 5, '#5a3a1a'); fb.r(X + 1, Y + 2, 6, 2, '#7a5226'); fb.r(X + 1, Y + 4, 6, 1, '#b8903a'); fb.p(X + 4, Y + 4, '#ffe08a');
-      fb.r(X, Y + 2, 1, 5, '#1a0e04'); fb.r(X + 7, Y + 2, 1, 5, '#1a0e04'); fb.r(X + 1, Y + 1, 6, 1, '#1a0e04'); fb.r(X + 1, Y + 7, 6, 1, '#1a0e04');
-    },
-    'S': function (fb, X, Y) { // 上り階段
-      fb.r(X, Y, 8, 8, '#070a26');
-      for (var i = 0; i < 4; i++) { fb.r(X + i, Y + i * 2, 8 - i * 2, 1, '#33509e'); fb.r(X + i, Y + i * 2 + 1, 8 - i * 2, 1, '#1a2870'); }
-    },
-    'W': function (fb, X, Y, f, tx, ty) { // ワープの床（輪がゆっくり明滅）
-      tFloor(fb, X, Y, tx, ty); var c = ['#22348a', '#2f4fb0', '#4a7ad0', '#2f4fb0'][Math.floor(f / 3) % 4];
-      fb.r(X + 2, Y + 1, 4, 1, c); fb.r(X + 2, Y + 6, 4, 1, c); fb.r(X + 1, Y + 2, 1, 4, c); fb.r(X + 6, Y + 2, 1, 4, c); fb.p(X + 3, Y + 3, c); fb.p(X + 4, Y + 4, c);
-    },
-    '#': function (fb, X, Y, f, tx, ty, map) { wall(fb, X, Y, tx, ty, map, false, f); },
-    'L': function (fb, X, Y, f, tx, ty, map) { wall(fb, X, Y, tx, ty, map, true, f); }
-  };
-  function wall(fb, X, Y, tx, ty, map, lamp, f) {
-    var below = map[ty + 1] ? map[ty + 1].charAt(tx) : undefined;
-    if (isOpen(below)) { // 手前に見える壁の面（レンガ）
-      fb.r(X, Y, 8, 2, D.wallTop); fb.r(X, Y + 2, 8, 6, D.front); fb.r(X, Y + 2, 8, 1, D.edge);
-      fb.r(X, Y + 5, 8, 1, D.mortar); fb.p(X + ((tx % 2) ? 2 : 5), Y + 3, D.mortar); fb.p(X + ((tx % 2) ? 2 : 5), Y + 4, D.mortar); fb.p(X + ((tx % 2) ? 6 : 1), Y + 6, D.mortar); fb.p(X + ((tx % 2) ? 6 : 1), Y + 7, D.mortar);
-      if (lamp) { var on = (Math.floor(f / 4) + tx) % 3 !== 0; fb.r(X + 3, Y + 3, 2, 3, on ? '#7fb4ec' : '#3a6cc8'); fb.p(X + 3, Y + 3, on ? '#e8f4ff' : '#7fb4ec'); if (on) { fb.p(X + 2, Y + 4, '#2a4aa0'); fb.p(X + 5, Y + 4, '#2a4aa0'); } }
-    } else { // 壁の上面
-      fb.r(X, Y, 8, 8, D.wallTop); if ((tx + ty) % 2 === 0) fb.p(X + 3, Y + 3, D.wallTop2);
-    }
-  }
-  function drawMap(fb, map, f) {
-    for (var ty = 0; ty < map.length; ty++) for (var tx = 0; tx < 10; tx++) {
-      var ch = map[ty].charAt(tx); (TILES[ch] || TILES['.'])(fb, tx * 8, ty * 8, f, tx, ty, map);
-    }
-  }
-  var SCENES = {
-    vault: { name: 'D 柱の並ぶ宝物庫',
-      map: ['##########', '##L####L##', '#T......T#', '#..P..P..#', '#........#', '#..P..P..#', '#........#', '##..##..##', '#...##...#', '#.W.##.T.#',
-            '#...##...#', '#........#', '#..P..P..#', '#........#', '#..P..P..#', '#........#', '####..####', '#,,,,,,,,#', '#,,,SS,,,#', '##########'] }
-  };
-  Object.keys(SCENES).forEach(function (k) {
-    var sc = SCENES[k];
-    sc.draw = function (fb, f) { drawMap(fb, sc.map, f); };
-  });
-
-  // ===== ここから新しい景色（オリジナルのドット絵。8bit〜16bit時代の雰囲気） =====
-  // F：雲の上を進む飛空艇（夜空・月・流れる雲。船はゆっくり上下する）
-  function cloud(fb, cx, cy, w, c1, c2) {
-    for (var x = 0; x < w; x++) { var hh = Math.round(3 + Math.sin(x / w * Math.PI) * 4 + Math.sin(x * 0.9) * 1.2); fb.r(cx + x, cy - hh, 1, hh + 40, c1); fb.p(cx + x, cy - hh, c2); }
-  }
-  function skyDraw(fb, f) {
-    var bands = ['#060818', '#0a0e26', '#0e1434', '#141a44', '#1c2252', '#262a60', '#33306a'];
-    for (var y = 0; y < 160; y++) fb.r(0, y, 80, 1, bands[Math.min(6, Math.floor(y / 18))]);
-    for (var s = 0; s < 40; s++) { var h = hash(s, 7), x = h % 80, y2 = (h >> 8) % 90; if (((h >> 16) + Math.floor(f / 3)) % 7) fb.p(x, y2, (h & 1) ? '#8a90c8' : '#e8ecff'); }
-    // 月
-    for (var yy = -8; yy <= 8; yy++) for (var xx = -8; xx <= 8; xx++) { var d = xx * xx + yy * yy; if (d <= 64) fb.p(60 + xx, 22 + yy, d > 49 ? '#c8c098' : '#f0e8c0'); }
-    fb.r(57, 19, 2, 2, '#d8d0a8'); fb.r(62, 25, 3, 2, '#d8d0a8'); fb.p(63, 18, '#d8d0a8');
-    // 奥の雲（遅い）
-    for (var i = 0; i < 4; i++) { var cx = ((i * 31 - Math.floor(f / 4)) % 124 + 124) % 124 - 34; cloud(fb, cx, 112 + (i % 2) * 6, 30, '#3a3a78', '#5a5a98'); }
-    // 飛空艇（オリジナル：楕円の気球＋木の船体＋後ろのプロペラ）
-    var bob = Math.round(Math.sin(f / 8) * 1.5), ox = 18, oy = 60 + bob;
-    for (var ey = -7; ey <= 7; ey++) for (var ex = -20; ex <= 20; ex++) { if (ex * ex / 400 + ey * ey / 49 <= 1) fb.p(ox + 20 + ex, oy + ey, ey < -3 ? '#b0503a' : (ey < 3 ? '#8a3a2a' : '#5a2418')); }
-    for (var k = -16; k <= 16; k += 8) fb.r(ox + 20 + k, oy - 6, 1, 13, '#6a2a1e');
-    fb.r(ox + 6, oy - 5, 10, 1, '#d87a5a');
-    for (k = 0; k < 4; k++) { fb.p(ox + 10 + k * 7, oy + 8, '#4a3a2a'); fb.p(ox + 10 + k * 7, oy + 9, '#4a3a2a'); }
-    fb.r(ox + 6, oy + 10, 28, 4, '#7a5028'); fb.r(ox + 6, oy + 10, 28, 1, '#a87a40'); fb.r(ox + 8, oy + 14, 24, 2, '#5a3a1a'); fb.r(ox + 34, oy + 9, 4, 3, '#7a5028'); fb.p(ox + 38, oy + 9, '#7a5028');
-    for (k = 0; k < 4; k++) fb.r(ox + 10 + k * 6, oy + 11, 2, 2, (Math.floor(f / 7) + k) % 5 ? '#ffd870' : '#a88a40');
-    fb.r(ox + 1, oy - 3, 4, 7, '#6a2a1e'); fb.r(ox + 2, oy + 9, 2, 6, '#5a3a1a');
-    var pr = Math.floor(f) % 2; fb.r(ox, oy + (pr ? 9 : 11), 1, pr ? 6 : 2, '#c8c8c8'); fb.r(ox - 1, oy + 11, 3, 1, pr ? '#888' : '#c8c8c8');
-    // 船の後ろの航跡
-    for (k = 0; k < 5; k++) { var tx2 = ox - 3 - k * 4 - (Math.floor(f / 2) % 4); fb.p(tx2, oy + 12 + (k % 2), '#7a80b8'); }
-    // 手前の雲（速い）
-    for (i = 0; i < 4; i++) { var cx2 = ((i * 29 - Math.floor(f / 2)) % 116 + 116) % 116 - 30; cloud(fb, cx2, 132 + (i % 2) * 5, 34, '#6a6aa8', '#9a9ad0'); }
-    fb.r(0, 140, 80, 20, '#6a6aa8');
-    for (i = 0; i < 5; i++) { var cx3 = ((i * 23 - Math.floor(f)) % 115 + 115) % 115 - 20; cloud(fb, cx3, 150 + (i % 2) * 3, 26, '#8a8ac0', '#b8b8e0'); }
+  var box = document.getElementById('f-scene');
+  if (!box) return;
+  var root = document.documentElement;
+  var reduced = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+  // 各場面：絵の大きさ(w,h)、効果用の小さい画面の縮尺(px)、オープニングで最初に寄る場所(focus)、空の高さ(sky)、
+  // クリスタルなどの光(glow)、滝(falls)、海のきらめき(water)、光の輪(rings)、髪・マントなどの揺れ(cloth)
+  var SC = [
+    { src: 'bg/f1.webp?v=20261217', w: 307, h: 649, px: 2, focus: [.70, .24], sky: .33,
+      glow: [[.18, .555, .05, '255,220,150']], falls: [],
+      water: [[.42, .40, .95, .50], [.30, .50, .88, .70], [.35, .70, .80, .84]], rings: null, cloth: [] },
+    { src: 'bg/f2.webp?v=20261217', w: 912, h: 2232, px: 6, focus: [.55, .12], sky: .45,
+      glow: [[.78, .273, .028, '255,225,160']], falls: [], water: [], rings: null,
+      // [x, y, 幅, 高さ, 揺れ幅, 速さ, 波の細かさ]（絵は 912×2232）
+      cloth: [[390, 1085, 108, 80, 7, 1.8, .05]],     // 髪（マントは揺らさない）
+      steam: [.895, .238], nostars: true, skyflow: true },
+    { src: 'bg/f3.webp?v=20261217', w: 941, h: 1672, px: 4, focus: [.68, .13], sky: .6,
+      glow: [[.197, .64, .07, '120,210,255'], [.80, .64, .07, '120,210,255'], [.68, .07, .09, '170,230,255']],
+      falls: [[.473, .55, .70, .014], [.82, .52, .64, .012], [.315, .17, .28, .01], [.143, .32, .40, .008], [.70, .43, .50, .01]],
+      water: [], rings: [[.685, .105, .21, .018], [.685, .225, .25, .024]],
+      cloth: [[198, 1232, 96, 105, 3, 1.4, .03], [308, 1248, 90, 100, 2, 1.3, .03],       // 赤ずきん・白ローブ
+              [426, 1180, 82, 56, 2, 1.3, .04], [408, 1232, 110, 95, 5, 1.5, .03],        // 主人公の髪・マント
+              [546, 1222, 88, 112, 4, 1.4, .04],                                          // 紫の髪
+              [645, 1245, 106, 92, 4, 1.5, .03], [700, 1180, 34, 50, 2, 2.0, .05, 'up']] } // 緑のマント・羽根
+  ];
+  function shown() { return root.getAttribute('data-skin') === 'f'; }
+  function appOn() { var a = document.getElementById('app-shell'); return !!(a && !a.hidden); }
+  // 保存済みのログインで、そのままアプリが開く場合は、オープニングを出さない
+  function willAutoLogin() {
+    try { var s = JSON.parse(sessionStorage.getItem(SESSION_KEY) || 'null'); return !!(s && s.token && s.expMs - Date.now() > 60 * 1000); } catch (e) { return false; }
   }
 
-  // G：雪の降る鉱山の町（夕暮れ。窓の灯り・煙突の煙・回る巻き上げ機の車輪）
-  function snowDraw(fb, f) {
-    var bands = ['#1a1238', '#2a1a48', '#3a2258', '#4e2c62', '#6a3a66', '#8a4a64'];
-    for (var y = 0; y < 90; y++) fb.r(0, y, 80, 1, bands[Math.min(5, Math.floor(y / 15))]);
-    // 奥の山
-    for (var x = 0; x < 80; x++) {
-      var mh = Math.round(48 + Math.sin(x / 9) * 10 + Math.sin(x / 4 + 1) * 3);
-      fb.r(x, mh, 1, 60, '#3a3a5a'); fb.r(x, mh, 1, 3, '#d8dcf0');
-      var mh2 = Math.round(70 + Math.sin(x / 7 + 2) * 6);
-      fb.r(x, mh2, 1, 40, '#2a2a46'); fb.p(x, mh2, '#b8bcd8');
+  var started = false;
+  function start(withOpening) {
+    started = true;
+    var KEY = 'zairyo_f_scene_last', last = '';
+    try { last = localStorage.getItem(KEY) || ''; } catch (e) {}
+    var pool = [0, 1, 2].filter(function (k) { return String(k) !== last; });
+    var sc = SC[pool[Math.floor(Math.random() * pool.length)]];
+    try { localStorage.setItem(KEY, String(SC.indexOf(sc))); } catch (e) {}
+
+    var stage = document.createElement('div'); stage.className = 'f-stage';
+    var img = new Image(); img.alt = '';
+    var sk = document.createElement('canvas'), cl = document.createElement('canvas'), fx = document.createElement('canvas');
+    var SKW = 304, SKH = 744; sk.width = SKW; sk.height = SKH; sk.style.imageRendering = 'auto';
+    cl.width = sc.w; cl.height = sc.h; fx.width = Math.round(sc.w / sc.px); fx.height = Math.round(sc.h / sc.px);
+    stage.appendChild(img); stage.appendChild(sk); stage.appendChild(cl); stage.appendChild(fx);
+    box.insertBefore(stage, box.querySelector('.f-dim'));
+    var g = fx.getContext('2d'), c2 = cl.getContext('2d'), skx = sk.getContext('2d');
+
+    function layout() {
+      var W = window.innerWidth, H = window.innerHeight, s = Math.max(W / sc.w, H / sc.h), sw = sc.w * s, sh = sc.h * s;
+      stage.style.width = sw + 'px'; stage.style.height = sh + 'px'; stage.style.left = (W - sw) / 2 + 'px'; stage.style.top = (H - sh) / 2 + 'px';
     }
-    // 巻き上げ機のやぐら＋車輪
-    fb.r(58, 62, 2, 40, '#2a1e1a'); fb.r(70, 62, 2, 40, '#2a1e1a'); for (var k = 0; k < 5; k++) { fb.r(58, 66 + k * 8, 14, 1, '#3a2a22'); }
-    var wa = f / 6;
-    for (k = 0; k < 24; k++) { var t = k / 24 * Math.PI * 2; fb.p(65 + Math.round(Math.cos(t) * 6), 60 + Math.round(Math.sin(t) * 6), '#5a4a40'); }
-    for (k = 0; k < 4; k++) { var t2 = k / 4 * Math.PI + wa; for (var rr = -5; rr <= 5; rr++) fb.p(65 + Math.round(Math.cos(t2) * rr), 60 + Math.round(Math.sin(t2) * rr), '#7a6a5a'); }
-    // 地面
-    fb.r(0, 100, 80, 60, '#c8d0e8'); for (x = 0; x < 80; x += 3) fb.p(x + (x % 2), 101 + (x % 5), '#e8eeff');
-    // 家（雪の屋根・灯りの窓・煙突）
-    var HS = [{ x: 2, y: 84, w: 20, h: 18 }, { x: 24, y: 78, w: 16, h: 24 }, { x: 42, y: 88, w: 14, h: 14 }, { x: 6, y: 116, w: 24, h: 20 }, { x: 46, y: 112, w: 26, h: 24 }];
-    HS.forEach(function (b, n) {
-      fb.r(b.x, b.y, b.w, b.h, n % 2 ? '#4a3a34' : '#5a4434'); fb.r(b.x, b.y, b.w, 1, '#2a1e1a');
-      for (var r = 0; r < 4; r++) fb.r(b.x - 1 + r, b.y - 4 + r, b.w + 2 - r * 2, 1, r < 2 ? '#f0f4ff' : '#c8d0e8');
-      for (var wy = b.y + 4; wy < b.y + b.h - 4; wy += 6) for (var wx = b.x + 3; wx < b.x + b.w - 3; wx += 5) {
-        var on = (hash(wx, wy) + Math.floor(f / 20)) % 9 !== 0; fb.r(wx, wy, 2, 3, on ? '#ffc860' : '#4a3020'); if (on) fb.p(wx, wy, '#fff0b0');
+    window.addEventListener('resize', layout); layout();
+    function rnd(a, b) { return a + Math.random() * (b - a); }
+    var cw = fx.width, ch = fx.height, stars = [], clouds = [], glints = [];
+    for (var i = 0; i < 26; i++) stars.push({ x: rnd(0, cw), y: rnd(0, ch * sc.sky * .9), p: rnd(0, 6.3), s: rnd(.6, 1.6) });
+    for (var j = 0; j < 5; j++) clouds.push({ x: rnd(-cw * .3, cw), y: rnd(ch * .03, ch * sc.sky * .85), w: rnd(cw * .18, cw * .34), v: rnd(1.5, 3.5) });
+    sc.water.forEach(function (r) { for (var k = 0; k < 14; k++) glints.push({ r: r, p: rnd(0, 6.3), s: rnd(.8, 1.6) }); });
+    function nextGlint(q) { q.x = rnd(q.r[0], q.r[2]) * cw; q.y = rnd(q.r[1], q.r[3]) * ch; }
+    glints.forEach(nextGlint);
+
+    // 雲の流れ（②だけ）：絵の中の、明るくて青みのあるピンク〜紫の場所を雲とみなし、その模様を横にゆっくり流す。石や機関車は色が違うので動かない
+    var skd = null, skm = null, lastSky = 0;
+    function skyInit() {
+      var o = document.createElement('canvas'); o.width = SKW; o.height = SKH; var ox = o.getContext('2d'); ox.drawImage(img, 0, 0, SKW, SKH);
+      skd = ox.getImageData(0, 0, SKW, SKH); skm = new Float32Array(SKW * SKH); var p = skd.data;
+      for (var y = 0; y < 440; y++) for (var x = 0; x < SKW; x++) {
+        var k = (y * SKW + x) * 4, r = p[k], gg = p[k + 1], b = p[k + 2], lum = .3 * r + .59 * gg + .11 * b;
+        skm[y * SKW + x] = Math.max(0, Math.min(1, (lum - 100) / 30)) * Math.max(0, Math.min(1, (b / Math.max(1, r) - .72) / .12));
       }
-      fb.r(b.x + b.w - 5, b.y - 8, 3, 6, '#3a2a24'); fb.r(b.x + b.w - 5, b.y - 8, 3, 1, '#f0f4ff');
-      for (var s = 0; s < 4; s++) { var age = (f / 3 + s * 6 + n * 3) % 24; fb.r(b.x + b.w - 5 + Math.round(Math.sin((age + n) / 3) * 1.5), b.y - 10 - age, 2, 2, age < 12 ? '#9a9ab0' : '#6a6a88'); }
-      fb.r(b.x + 2, b.y + b.h, b.w - 4, 1, '#a8b0d0');
-    });
-    // 道と街灯
-    fb.r(32, 102, 10, 58, '#b0b8d4'); for (k = 0; k < 2; k++) { var lx = k ? 44 : 29, ly = 104 + k * 20; fb.r(lx, ly, 1, 10, '#2a2a3a'); fb.r(lx - 1, ly - 2, 3, 2, Math.floor(f / 9 + k) % 6 ? '#ffe080' : '#c8a050'); }
-    // 雪
-    for (var i = 0; i < 70; i++) {
-      var h = hash(i, 3), sp = 1 + (h % 3) * 0.5, sy = ((h >> 4) % 160 + f * sp * 0.6) % 160, sx = ((h >> 12) % 80 + Math.round(Math.sin((f + i * 7) / 10) * 1.5) + 80) % 80;
-      fb.p(sx, sy, (h % 3) === 2 ? '#ffffff' : '#d8e0ff'); if (h % 3 === 2) fb.p(sx + 1, sy, '#ffffff');
     }
-  }
-  SCENES.airship = { name: 'F 雲の上の飛空艇', draw: skyDraw };
-  SCENES.snow = { name: 'G 雪の降る鉱山の町', draw: snowDraw };
-  // E：ボス戦（オリジナル：水晶の番人。浮かぶ結晶が回り、仲間の攻撃と番人の光弾が交互に出る）
-  function oval(fb, cx, cy, rx, ry, c) { for (var y = -ry; y <= ry; y++) for (var x = -rx; x <= rx; x++) if (x * x / (rx * rx) + y * y / (ry * ry) <= 1) fb.p(cx + x, cy + y, c); }
-  function poly(fb, pts, c) {
-    var ys = pts.map(function (p) { return p[1]; }), y0 = Math.min.apply(null, ys), y1 = Math.max.apply(null, ys);
-    for (var y = y0; y <= y1; y++) {
-      var xs = [];
-      for (var i = 0; i < pts.length; i++) { var a = pts[i], b = pts[(i + 1) % pts.length]; if ((a[1] <= y && b[1] > y) || (b[1] <= y && a[1] > y)) xs.push(a[0] + (y - a[1]) / (b[1] - a[1]) * (b[0] - a[0])); }
-      xs.sort(function (m, n) { return m - n; });
-      for (var k = 0; k + 1 < xs.length; k += 2) for (var x = Math.round(xs[k]); x <= Math.round(xs[k + 1]); x++) fb.p(x, y, c);
+    function drawSky(t) {
+      if (!sc.skyflow || !skd) return;
+      var out = skx.createImageData(SKW, SKH), q = out.data, p = skd.data;
+      for (var y = 0; y < 440; y++) {
+        var dx = t * (2.6 + 3.4 * y / 440) + 5 * Math.sin(t * .4 + y * .02); // 下の雲ほど速く流れる
+        var di = Math.floor(dx), fr = dx - di;
+        for (var x = 0; x < SKW; x++) {
+          var k = y * SKW + x, m = skm[k]; if (m < .02) continue;
+          var s0 = ((x - di) % SKW + SKW) % SKW, s1 = ((x - di - 1) % SKW + SKW) % SKW, a = (y * SKW + s0) * 4, b = (y * SKW + s1) * 4, o = k * 4;
+          var ms = Math.min(1, skm[y * SKW + s0] * 1.4); // 流れてきた先が雲でないときは、もとの色を使う
+          for (var c = 0; c < 3; c++) { var v = p[a + c] * (1 - fr) + p[b + c] * fr; q[o + c] = ms > .5 ? v : p[o + c]; }
+          q[o + 3] = Math.round(255 * Math.min(1, m * 1.6));
+        }
+      }
+      skx.putImageData(out, 0, 0);
     }
-  }
-  function mir(pts) { return pts.map(function (p) { return [80 - p[0], p[1]]; }); }
-  function bossDraw(fb, f) {
-    var bands = ['#0a0414', '#12061e', '#1a0828', '#240a32', '#2e0e3a'];
-    for (var y = 0; y < 110; y++) fb.r(0, y, 80, 1, bands[Math.min(4, Math.floor(y / 22))]);
-    // 奥の柱と天井のつらら
-    [2, 14, 60, 72].forEach(function (x, i) { fb.r(x, i % 3 ? 30 : 16, 6, 92, '#1c1036'); fb.r(x, i % 3 ? 30 : 16, 2, 92, '#2c1a4e'); });
-    for (var s = 0; s < 80; s += 7) { var h = 4 + hash(s, 1) % 12; poly(fb, [[s, 0], [s + 6, 0], [s + 3, h]], '#241244'); }
-    // 床（奥行きのある格子）
-    fb.r(0, 108, 80, 52, '#1a1030');
-    [108, 112, 118, 127, 139, 154].forEach(function (yy) { fb.r(0, yy, 80, 1, '#3a2460'); });
-    for (var g = -5; g <= 5; g++) for (y = 108; y < 160; y++) fb.p(40 + g * (6 + (y - 108) * 0.35), y, '#2c1a4a');
-    var bob = Math.round(Math.sin(f / 7) * 2), cyc = f % 48;
-    // 番人の足元の影
-    oval(fb, 40, 111, 24, 3, '#0a0414');
-    var b = function (pts) { return pts.map(function (p) { return [p[0], p[1] + bob]; }); };
-    // 翼のような結晶
-    [[[26, 50], [2, 22], [10, 52], [1, 66], [24, 66]]].forEach(function (w) { poly(fb, b(w), '#5a2a8a'); poly(fb, b(mir(w)), '#3e1c66'); });
-    poly(fb, b([[24, 52], [4, 26], [14, 50]]), '#9a60d0'); poly(fb, b(mir([[24, 52], [4, 26], [14, 50]])), '#7a44b0');
-    // 胴体
-    poly(fb, b([[24, 46], [56, 46], [60, 62], [50, 82], [30, 82], [20, 62]]), '#4a4266');
-    poly(fb, b([[24, 46], [40, 46], [40, 82], [30, 82], [20, 62]]), '#625a82');
-    // 腕と爪
-    var arm = [[22, 50], [12, 58], [8, 80], [15, 86], [19, 68], [27, 62]];
-    poly(fb, b(arm), '#625a82'); poly(fb, b(mir(arm)), '#4a4266');
-    var claw = [[8, 80], [6, 94], [10, 86], [12, 96], [14, 86], [18, 92], [16, 82]];
-    poly(fb, b(claw), '#b8b0d8'); poly(fb, b(mir(claw)), '#9088b8');
-    // 腰と脚
-    poly(fb, b([[30, 82], [50, 82], [46, 90], [34, 90]]), '#342c50');
-    var leg = [[30, 86], [38, 86], [34, 106], [24, 108], [28, 98]];
-    poly(fb, b(leg), '#4a4266'); poly(fb, b(mir(leg)), '#342c50');
-    // 頭と角
-    poly(fb, b([[32, 30], [48, 30], [50, 42], [44, 50], [36, 50], [30, 42]]), '#7a729a');
-    poly(fb, b([[32, 30], [40, 30], [40, 50], [36, 50], [30, 42]]), '#948cb4');
-    var horn = [[33, 32], [20, 10], [28, 20], [37, 30]];
-    poly(fb, b(horn), '#c890ff'); poly(fb, b(mir(horn)), '#9a60d0');
-    var eye = cyc > 24 && cyc < 36 ? '#ffffff' : (Math.floor(f / 4) % 2 ? '#ff5060' : '#d02848');
-    fb.r(34, 39 + bob, 4, 2, eye); fb.r(42, 39 + bob, 4, 2, eye); fb.r(36, 46 + bob, 8, 1, '#241c3c');
-    // 胸の核
-    var core = Math.floor(f / 5) % 2 ? '#9ff4ff' : '#5ac8f0';
-    diamond(fb, 40, 62 + bob, 6, '#e8ffff', core, '#2a7ab8', '#10203c');
-    // まわりを回る結晶
-    for (var k = 0; k < 4; k++) { var t = k / 4 * Math.PI * 2 + f / 16; diamond(fb, Math.round(40 + Math.cos(t) * 34), Math.round(58 + Math.sin(t) * 16), 2, '#f0d8ff', '#c890ff', '#7a44b0', '#1a0828'); }
-    // 番人の光弾
-    if (cyc >= 30 && cyc < 44) { var p = (cyc - 30) / 14, bx = Math.round(40 + p * 12), by = Math.round(62 + p * 68); oval(fb, bx, by, 4, 4, '#a040e0'); oval(fb, bx, by, 2, 2, '#f0d8ff'); fb.p(bx - 2, by - 6, '#c890ff'); fb.p(bx - 3, by - 10, '#7a44b0'); }
-    // 仲間4人（後ろ姿のオリジナル）
-    var HERO = [{ x: 9, c: '#c84a3a', d: '#8a2a20', h: '#e8c060' }, { x: 26, c: '#3a6ac8', d: '#244a90', h: '#5a3a1a' }, { x: 47, c: '#3c9a5a', d: '#24683c', h: '#d8d8e0' }, { x: 64, c: '#c8902a', d: '#8a6018', h: '#2a1a10' }];
-    HERO.forEach(function (hr, i) {
-      var hit = i === 1 && cyc >= 4 && cyc < 16, dy = hit ? -Math.round(Math.sin((cyc - 4) / 12 * Math.PI) * 8) : 0, sh = cyc >= 44 && i === 2 ? 1 : 0, X = hr.x + sh, Y = 130 + dy + ((Math.floor(f / 6) + i) % 2);
-      oval(fb, hr.x + 4, 146, 6, 1, '#0a0414');
-      fb.r(X + 2, Y, 5, 5, hr.h); fb.r(X + 3, Y - 1, 3, 1, hr.h);
-      fb.r(X + 1, Y + 5, 7, 7, hr.c); fb.r(X + 1, Y + 5, 2, 7, hr.d); fb.r(X, Y + 6, 1, 4, hr.d); fb.r(X + 8, Y + 6, 1, 4, hr.d);
-      fb.r(X + 2, Y + 12, 2, 4, '#2a2040'); fb.r(X + 5, Y + 12, 2, 4, '#2a2040');
-      if (i === 0 || i === 1) { for (var q = 0; q < 8; q++) fb.p(X + 8 + q * 0.6, Y + 6 - q, q < 6 ? '#e8e8f4' : '#ffffff'); }
-      if (i === 2) { fb.r(X - 1, Y - 4, 1, 16, '#8a5a2a'); diamond(fb, X - 1, Y - 5, 1, '#c8f4ff', '#7fd0ff', '#3a90d0', '#10203c'); }
-    });
-    // 斬撃
-    if (cyc >= 9 && cyc < 17) { var n = cyc - 9; for (var q = 0; q < 26; q++) { if (q > n * 6) break; var x = 24 + q, yy = Math.round(78 - q + Math.sin(q / 26 * Math.PI) * -6) + bob; fb.r(x, yy, 2, 2, q % 3 ? '#ffffff' : '#9fe8ff'); } }
-    if (cyc >= 14 && cyc < 20) { [[44, 52], [50, 60], [38, 56], [48, 48]].forEach(function (pt) { fb.r(pt[0], pt[1] + bob, 2, 2, '#fff0a0'); fb.p(pt[0] - 1, pt[1] + bob - 1, '#ffffff'); }); }
-  }
-  SCENES.boss = { name: 'E ボス戦・水晶の番人', draw: bossDraw };
+    img.addEventListener('load', function () { skyInit(); });
+    img.src = sc.src;
 
-  var keys = Object.keys(SCENES), KEY = 'zairyo_f_scene_last', last = '';
-  try { last = localStorage.getItem(KEY) || ''; } catch (e) {}
-  var pool = keys.filter(function (k) { return k !== last; });
-  var pick = pool[Math.floor(Math.random() * pool.length)], sc = SCENES[pick];
-  try { localStorage.setItem(KEY, pick); } catch (e) {}
+    // 髪・マント・旗：絵の一部を細かいマスに分けて、付け根から離れるほど大きく横に揺らす（まわりは動かさない）
+    var lastCloth = 0;
+    function drawCloth(t) {
+      c2.clearRect(0, 0, cl.width, cl.height);
+      if (!img.complete || !img.naturalWidth) return;
+      c2.imageSmoothingEnabled = false;
+      sc.cloth.forEach(function (r, ri) {
+        var x = r[0], y = r[1], w = r[2], h = r[3], amp = r[4], sp = r[5], k = r[6], up = r[7] === 'up', BW = 6, BH = 3;
+        for (var ry = 0; ry < h; ry += BH) {
+          var u = up ? 1 - ry / h : ry / h, f = Math.pow(u, 1.2) * (u > .85 ? (1 - u) / .15 : 1);
+          if (up) f = Math.pow(u, 1.2) * (u < .15 ? u / .15 : 1) * (ry / h > .85 ? (1 - ry / h) / .15 : 1);
+          var wave = Math.sin(t * sp - ry * k + ri * 1.7) * amp * f;
+          if (Math.abs(wave) < .5) continue;
+          for (var cx = 0; cx < w; cx += BW) {
+            var wt = Math.pow(Math.sin(Math.PI * (cx + BW / 2) / w), .8), dx = Math.round(wave * wt);
+            if (!dx) continue;
+            c2.drawImage(img, x + cx, y + ry, BW, BH, x + cx + dx, y + ry, BW, BH);
+          }
+        }
+      });
+    }
+    function cloud(x, y, w) {
+      g.fillStyle = 'rgba(255,255,255,.10)'; var hh = w * .09;
+      for (var i = 0; i < 5; i++) { g.beginPath(); g.ellipse(x + w * (.15 + i * .18), y - hh * Math.sin(Math.PI * (i + .5) / 5) * .8, w * .2, hh, 0, 0, Math.PI * 2); g.fill(); }
+    }
 
-  var ctx = cv.getContext('2d'), img = ctx.createImageData(W, H), frame = 0;
-  function draw() { var fb = new FB(); sc.draw(fb, frame); img.data.set(fb.d); ctx.putImageData(img, 0, 0); }
-  // 画面の大きさに合わせて、すき間ができないように拡大する（真ん中をそろえ、はみ出した分は切る）
-  function fit() {
-    var w = box.clientWidth, h = box.clientHeight;
-    if (!w || !h) return;
-    var z = Math.max(w / W, h / H);
-    cv.style.width = Math.ceil(W * z) + 'px'; cv.style.height = Math.ceil(H * z) + 'px';
+    // ===== オープニング =====
+    var t0 = performance.now(), opening = false, skipped = false, timers = [];
+    function later(f, ms) { timers.push(setTimeout(f, ms)); }
+    function reveal(fast) {
+      timers.forEach(clearTimeout); timers = [];
+      var fl = document.getElementById('f-flash');
+      if (fl) { fl.style.transition = 'none'; fl.style.opacity = fast ? 0 : .85; void fl.offsetWidth; fl.style.transition = 'opacity .9s'; fl.style.opacity = 0; }
+      root.classList.add('f-lit', 'f-reveal');
+      opening = false;
+      setTimeout(function () { root.classList.remove('f-op', 'f-reveal', 'f-lit'); }, 1200);
+    }
+    if (withOpening && !reduced) {
+      opening = true; root.classList.add('f-op');
+      var go = false;
+      var begin = function () { if (go) return; go = true; t0 = performance.now(); root.classList.add('f-lit'); later(function () { reveal(false); }, 4300); };
+      img.addEventListener('load', begin); img.addEventListener('error', begin);
+      later(begin, 2500); // 絵が遅いときも、2.5秒で始める
+      var skip = function (e) { if (!opening) return; skipped = true; reveal(true); if (e && e.stopPropagation) e.stopPropagation(); };
+      document.addEventListener('pointerdown', skip, true);
+      document.addEventListener('keydown', skip, true);
+    }
+
+    // ===== 動かす =====
+    function frozen() { return !shown() || appOn() || document.hidden || reduced; }
+    function draw(ts) {
+      if (appOn() || !shown()) { // ログイン後・ほかのスキン：動かさず、絵だけ出す
+        g.clearRect(0, 0, cw, ch); c2.clearRect(0, 0, cl.width, cl.height); skx.clearRect(0, 0, SKW, SKH);
+        stage.style.transform = 'none';
+        if (opening) reveal(true);
+        setTimeout(function () { requestAnimationFrame(draw); }, 400);
+        return;
+      }
+      if (document.hidden || reduced) { setTimeout(function () { requestAnimationFrame(draw); }, 400); return; }
+      var t = (ts - t0) / 1000; g.clearRect(0, 0, cw, ch);
+      clouds.forEach(function (c) { cloud((c.x + t * c.v) % (cw * 1.4) - cw * .2, c.y, c.w); });
+      if (!sc.nostars) stars.forEach(function (s) {
+        var a = Math.max(0, Math.sin(t * s.s * 2 + s.p)); if (a < .35) return; g.fillStyle = 'rgba(255,255,255,' + a.toFixed(2) + ')';
+        var x = Math.round(s.x), y = Math.round(s.y); g.fillRect(x, y, 1, 1); if (a > .75) { g.fillRect(x - 1, y, 3, 1); g.fillRect(x, y - 1, 1, 3); }
+      });
+      g.globalCompositeOperation = 'lighter';
+      sc.glow.forEach(function (q, i) {
+        var x = q[0] * cw, y = q[1] * ch, r = q[2] * cw * (1 + .18 * Math.sin(t * 2.2 + i)), a = .45 + .25 * Math.sin(t * 2.2 + i);
+        var gr = g.createRadialGradient(x, y, 0, x, y, r); gr.addColorStop(0, 'rgba(' + q[3] + ',' + a.toFixed(2) + ')'); gr.addColorStop(1, 'rgba(' + q[3] + ',0)'); g.fillStyle = gr; g.fillRect(x - r, y - r, r * 2, r * 2);
+      });
+      sc.falls.forEach(function (f, i) {
+        var x = f[0] * cw, y0 = f[1] * ch, y1 = f[2] * ch, wd = Math.max(1, f[3] * cw), len = y1 - y0;
+        for (var k = 0; k < 5; k++) { var y = y0 + ((t * len * .55 + k * len / 5 + i * 7) % len); g.fillStyle = 'rgba(200,240,255,.55)'; g.fillRect(Math.round(x - wd / 2), Math.round(y), Math.round(wd), 2); }
+      });
+      glints.forEach(function (q) {
+        var a = Math.sin(t * q.s * 2.4 + q.p); if (a < 0) { if (a < -.98) nextGlint(q); return; }
+        g.fillStyle = 'rgba(255,255,255,' + (a * .8).toFixed(2) + ')'; g.fillRect(Math.round(q.x), Math.round(q.y), a > .6 ? 3 : 2, 1);
+      });
+      if (sc.rings) {
+        g.lineWidth = 1.2;
+        sc.rings.forEach(function (r, i) { g.save(); g.strokeStyle = 'rgba(190,235,255,.85)'; g.setLineDash([4, 6]); g.lineDashOffset = -(t * (i ? 18 : -22)); g.beginPath(); g.ellipse(r[0] * cw, r[1] * ch, r[2] * cw, r[3] * ch, 0, 0, Math.PI * 2); g.stroke(); g.restore(); });
+        var tx = .68 * cw, ty = .07 * ch, a = .18 + .1 * Math.sin(t * 1.6); g.fillStyle = 'rgba(200,240,255,' + a.toFixed(2) + ')';
+        for (var k = 0; k < 7; k++) { var ang = -Math.PI / 2 + (k - 3) * .22 + .05 * Math.sin(t + k); g.save(); g.translate(tx, ty); g.rotate(ang); g.fillRect(0, -1, ch * .2, 2); g.restore(); }
+      }
+      g.globalCompositeOperation = 'source-over';
+      // 機関車の蒸気：煙突から、ふわっと昇って広がり、薄く消える
+      if (sc.steam) {
+        for (var pi = 0; pi < 9; pi++) {
+          var ph = ((t * .22) + pi / 9) % 1, sx = sc.steam[0] * cw + ph * cw * .07 + Math.sin(t * .7 + pi) * 1.2, sy = sc.steam[1] * ch - ph * ch * .13, sr = (1.6 + ph * 5.5) * (cw / 152);
+          g.fillStyle = 'rgba(245,232,255,' + (.42 * (1 - ph) * Math.min(1, ph * 6)).toFixed(3) + ')'; g.beginPath(); g.ellipse(sx, sy, sr, sr * .8, 0, 0, Math.PI * 2); g.fill();
+        }
+      }
+      if (ts - lastSky > 80) { drawSky(t); lastSky = ts; }
+      if (ts - lastCloth > 50) { drawCloth(t); lastCloth = ts; } // 揺れは1秒に20回だけ描き直す（軽くするため）
+      var inOp = opening && !skipped && t < 5.6, z;
+      if (inOp) { var e = 1 - Math.pow(1 - t / 5.6, 3); z = 1.75 - .75 * e; } else z = 1 + .015 * Math.sin(t * .5);
+      stage.style.transformOrigin = inOp ? sc.focus[0] * 100 + '% ' + sc.focus[1] * 100 + '%' : '50% 60%';
+      stage.style.transform = 'scale(' + z.toFixed(4) + ')';
+      requestAnimationFrame(draw);
+    }
+    requestAnimationFrame(draw);
   }
-  var still = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  function shown() { return document.documentElement.getAttribute('data-skin') === 'f'; }
-  draw(); fit();
-  window.addEventListener('resize', fit);
-  var wasShown = false;
-  setInterval(function () {
-    var now = shown();
-    if (now && !wasShown) fit(); // TYPE-F に切り替えたとき
-    wasShown = now;
-    if (!now || still || document.hidden) return;
-    frame++; draw();
-  }, 125);
+
+  // 起動：TYPE-F のときに始める。あとから TYPE-F に切り替えたときも始める（オープニングは出さない）
+  var login = document.getElementById('login-screen');
+  if (shown()) start(!willAutoLogin() && !!login && !login.hidden);
+  else setInterval(function () { if (!started && shown()) start(false); }, 400);
 })();
 
 // TYPE-G の背景：宇宙（3種類からランダム。前回と同じものは避ける）。どれもオリジナルの絵で、TYPE-G のときだけ動かす
@@ -2555,97 +2525,128 @@ document.title = CONFIG.APP_TITLE;
   }, 125);
 })();
 
-// TYPE-E の背景：3種類からランダム（前回と同じものは避ける）。A は今の六角形の模様（CSS）、B（紫の巨人が目を覚ます格納庫）と C（夕日の海で艦隊の上を跳ぶ赤い機体）は canvas に描く。機体はオリジナルの形。TYPE-E のときだけ動かす
+// TYPE-E の背景：3種類からランダム（前回と同じものは避ける）。A は今の六角形の模様（CSS だけ）。
+// B（紫のグリッド）と C（橙のHUD枠）は一枚絵（bg/e2.webp・bg/e3.webp）に、光の動きを重ねる。B・C は六角形のしるしを出さない（CSS）。
+// 光の筋に沿って光の帯が走り、火花や光の粒が昇る。ログイン後も動かす。TYPE-E のときだけ動かす（ほかのスキンでは絵も読み込まない）
 (function () {
   var cv = document.getElementById('e-scene-cv');
   var ctx = cv && cv.getContext && cv.getContext('2d');
   if (!ctx) return;
-
-function P(c,a,f,s){c.beginPath();c.moveTo(a[0],a[1]);for(var i=2;i<a.length;i+=2)c.lineTo(a[i],a[i+1]);c.closePath();if(f){c.fillStyle=f;c.fill();}if(s){c.strokeStyle=s;c.lineWidth=1.5;c.stroke();}}
-function E(c,x,y,rx,ry,f){c.beginPath();c.ellipse(x,y,rx,ry,0,0,7);c.fillStyle=f;c.fill();}
-function L(c,x,y,a,b,s,w){c.beginPath();c.moveTo(x,y);c.lineTo(a,b);c.strokeStyle=s;c.lineWidth=w||1;c.stroke();}
-function G(c,x,y,r,col){var g=c.createRadialGradient(x,y,0,x,y,r);g.addColorStop(0,col);g.addColorStop(1,'rgba(0,0,0,0)');c.fillStyle=g;c.fillRect(x-r,y-r,r*2,r*2);}
-function V(c,a){var g=c.createLinearGradient(0,0,0,640);a.forEach(function(v,i){g.addColorStop(i/(a.length-1),v);});c.fillStyle=g;c.fillRect(0,0,360,640);}
-function rnd(i,k){var v=Math.sin(i*127.1+k*311.7)*43758.5453;return v-Math.floor(v);}
-function M(a){var r=[];for(var i=0;i<a.length;i+=2)r.push(360-a[i],a[i+1]);return r;}
-function both(c,a,f,s){P(c,a,f,s);P(c,M(a),f,s);}
-function hexes(c,col,t){c.strokeStyle=col;c.lineWidth=1;for(var r=0;r<16;r++)for(var k=0;k<14;k++){var x=k*28+(r%2?14:0),y=r*42;c.beginPath();c.moveTo(x+14,y);c.lineTo(x+28,y+8);c.lineTo(x+28,y+24);c.lineTo(x+14,y+32);c.lineTo(x,y+24);c.lineTo(x,y+8);c.closePath();c.stroke();}}
-
-
-// B 紫×緑：夜の格納庫で目を覚ます巨人
-function eb(c,t){
-  V(c,['#05030c','#1a0b33','#2a1250','#0a0616']);hexes(c,'rgba(125,255,90,.08)',t);
-  // 鉄骨
-  [14,46,314,346].forEach(function(x){L(c,x,0,x,640,'#2c2444',7);for(var y=0;y<640;y+=34)L(c,x-7,y,x+7,y+24,'#3a3058',2);});
-  [74,392].forEach(function(y){c.fillStyle='#211b36';c.fillRect(0,y,60,12);c.fillRect(300,y,60,12);for(var i=0;i<6;i++){P(c,[i*12,y,i*12+6,y,i*12,y+12,i*12-6,y+12],'#7dff5a');P(c,[300+i*12,y,306+i*12,y,300+i*12,y+12,294+i*12,y+12],'#7dff5a');}});
-  G(c,180,220,190,'rgba(150,90,255,.35)');
-  // 胴と肩
-  P(c,[132,292,228,292,270,330,246,470,114,470,90,330],'#3a1d73','#8a5cf0');
-  P(c,[146,316,214,316,204,392,156,392],'#1b0f38','#7dff5a');
-  both(c,[30,300,92,268,128,318,112,372,54,368],'#4a2592','#a67cff');
-  both(c,[46,316,90,296,100,314,54,334],'#7dff5a');
-  both(c,[66,372,108,372,100,520,58,520],'#2c1659','#7a50d8');
-  // 首と頭（左右の板状アンテナと横長の一枚バイザー）
-  P(c,[158,262,202,262,212,300,148,300],'#181030');
-  P(c,[136,150,224,150,246,196,232,250,204,280,156,280,128,250,114,196],'#4d2a9c','#b794ff');
-  both(c,[124,182,84,112,104,108,142,156],'#2c1659','#a67cff');
-  both(c,[92,118,101,116,128,166,122,172],'#7dff5a');
-  P(c,[152,150,208,150,196,180,164,180],'#2c1659','#a67cff');
-  var on=(t%64)>5||(t%2);
-  P(c,[134,200,226,200,214,220,146,220],on?'#9bff6a':'#1d3a18','#e0ffd0');
-  if(on){G(c,180,210,86,'rgba(125,255,90,.45)');var sx=140+((t*5)%80);c.fillStyle='#fff';c.fillRect(sx,206,7,8);}
-  P(c,[152,232,208,232,198,262,162,262],'#23134a','#7a50d8');for(var i=0;i<3;i++)L(c,164,240+i*7,196,240+i*7,'#7dff5a',1.5);
-  // 冷却液
-  var y0=470+Math.sin(t/7)*3;c.fillStyle='rgba(20,120,70,.62)';c.beginPath();c.moveTo(0,y0);for(var x=0;x<=360;x+=12)c.lineTo(x,y0+Math.sin(x/28+t/4)*4);c.lineTo(360,640);c.lineTo(0,640);c.fill();
-  for(i=0;i<26;i++){var by=640-((rnd(i,3)*170+t*(1+rnd(i,4)*2))%170);c.strokeStyle='rgba(180,255,190,.55)';c.beginPath();c.arc(rnd(i,5)*360,by,1+rnd(i,6)*3,0,7);c.stroke();}
-  // 同期の波形
-  c.fillStyle='rgba(4,2,10,.75)';c.fillRect(64,44,232,50);c.strokeStyle="#7dff5a";c.lineWidth=1;c.strokeRect(64,44,232,50);
-  c.beginPath();for(x=0;x<=220;x+=4){var yy=70+Math.sin((x+t*9)/13)*11*Math.sin((x+t*3)/47);x?c.lineTo(70+x,yy):c.moveTo(70,yy);}c.strokeStyle='#b794ff';c.lineWidth=2;c.stroke();
-  c.fillStyle='#7dff5a';c.font='10px monospace';c.fillText("SYNC "+Math.min(100,20+(t*2)%130)+"%",70,56);
-}
-
-// C 赤×橙：夕日の海、艦隊の上を跳ぶ赤い機体
-function ec(c,t){
-  V(c,['#2a0610','#8a1a14','#e8561c','#ffb43a','#7a2410']);
-  E(c,180,300,120,120,'#ffd86a');G(c,180,300,240,'rgba(255,190,80,.5)');
-  for(var i=0;i<6;i++){c.fillStyle='rgba(120,20,16,.55)';var cx=((rnd(i,2)*460+t*(.4+rnd(i,3)))%460)-60;c.fillRect(cx,60+rnd(i,4)*250,60+rnd(i,5)*90,4+rnd(i,6)*5);}
-  c.fillStyle='#3a1020';c.fillRect(0,420,360,220);
-  for(i=0;i<60;i++){var wx=((rnd(i,8)*400-t*(1+rnd(i,9)*2))%400+400)%400-20,wy=424+rnd(i,10)*210;L(c,wx,wy,wx+8+rnd(i,11)*22,wy,Math.abs(wx-180)<80?'rgba(255,200,90,.75)':'rgba(255,110,70,.35)',2);}
-  function ship(x,y,s){c.save();c.translate(x,y+Math.sin(t/9+x)*2);c.scale(s,s);P(c,[-70,0,78,0,60,18,-58,18],'#16060a');P(c,[-56,-7,44,-7,46,0,-58,0],'#16060a');c.fillStyle='#16060a';c.fillRect(20,-30,14,24);c.fillRect(24,-44,3,14);c.fillStyle='#ffd060';c.fillRect(23,-26,3,3);c.fillRect(29,-26,3,3);L(c,-90,20,96,20,'rgba(255,190,150,.5)',2);c.restore();}
-  ship(72,432,.55);ship(300,446,.7);ship(120,520,1.05);
-  // 赤い機体（丸い単眼レンズと後ろへ流れる頭の板）
-  var x=196+Math.sin(t/13)*8,y=214+Math.sin(t/7)*7,K='#c4161c',D='#6e0a10',H='#ff8a6a';
-  c.save();c.translate(x,y);c.rotate(-.16);c.scale(1.32,1.32);G(c,0,0,110,"rgba(40,0,0,.45)");
-  [-30,30].forEach(function(dx){var f=26+(t%3)*7+rnd(t,dx)*10;P(c,[dx-8,8,dx+8,8,dx+dx*.5,8+f*1.8],'rgba(255,230,120,.9)');G(c,dx,18,30,'rgba(255,190,60,.8)');});
-  P(c,[-18,-30,-62,-66,-96,-58,-58,-34,-24,-8],D,H);P(c,[18,-30,62,-66,96,-58,58,-34,24,-8],D,H); // 背の翼
-  P(c,[-28,-34,28,-34,18,18,-18,18],K,H);P(c,[-12,-26,12,-26,7,2,-7,2],'#ff9d1e');
-  P(c,[-28,-36,-54,-30,-48,-6,-26,-14],K,H);P(c,[28,-36,54,-30,48,-6,26,-14],K,H);
-  P(c,[-48,-10,-38,-12,-52,38,-66,34],D,H);P(c,[48,-10,38,-12,66,-52,78,-44],D,H);
-  P(c,[78,-52,92,-66,94,-50,82,-40],K,H);
-  P(c,[-18,16,-2,18,-22,62,-38,56],K,H);P(c,[-38,56,-22,62,-42,106,-56,102],D,H);
-  P(c,[18,16,2,18,30,52,44,42],K,H);P(c,[44,42,30,52,26,100,42,102],D,H);
-  P(c,[-16,-62,0,-72,16,-62,14,-42,0,-34,-14,-42],K,H);P(c,[-4,-70,4,-70,30,-94,42,-92,14,-66],D,H);
-  E(c,0,-52,8,8,'#2a0004');E(c,0,-52,5,5,'#ffe45a');G(c,0,-52,26,'rgba(255,230,90,.8)');
-  c.restore();
-  for(i=0;i<22;i++){var sx=rnd(i,20)*440-40,sy=((rnd(i,21)*640+t*26)%640);L(c,sx,sy,sx-7,sy+30,'rgba(255,230,190,.18)',1.5);}
-}
-var ES={a:{name:'A 今のもの（橙の六角形）',draw:null},b:{name:'B 紫×緑：目を覚ます巨人',draw:eb},c:{name:'C 赤×橙：艦隊の上を跳ぶ機体',draw:ec}};
-
-  var keys = Object.keys(ES), KEY = 'zairyo_e_scene_last', last = '';
+  var SCENES = { a: null, b: { src: 'bg/e2.webp?v=20261217', kind: 'purple' }, c: { src: 'bg/e3.webp?v=20261217', kind: 'orange' } };
+  var keys = Object.keys(SCENES), KEY = 'zairyo_e_scene_last', last = '';
   try { last = localStorage.getItem(KEY) || ''; } catch (e) {}
   var pool = keys.filter(function (k) { return k !== last; });
   var pick = pool[Math.floor(Math.random() * pool.length)];
   try { localStorage.setItem(KEY, pick); } catch (e) {}
   document.documentElement.setAttribute('data-escene', pick);
-  if (!ES[pick].draw) return; // A は CSS だけ
-  var frame = 0;
-  function draw() { ctx.clearRect(0, 0, 360, 640); ES[pick].draw(ctx, frame); }
-  var still = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  draw();
-  setInterval(function () {
-    if (still || document.hidden || document.documentElement.getAttribute('data-skin') !== 'e') return;
-    frame++; draw();
-  }, 125);
+  var sc = SCENES[pick];
+  if (!sc) return; // A は CSS だけ
+
+  var reduced = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+  function shown() { return document.documentElement.getAttribute('data-skin') === 'e'; }
+  var img = null, ready = false, started = false;
+  var W = 0, H = 0, R = null, bg = document.createElement('canvas'), layer = document.createElement('canvas'), tmp = document.createElement('canvas'), band = document.createElement('canvas');
+  var sparks = [], t0 = performance.now(), last2 = 0;
+  function rnd(a, b) { return a + Math.random() * (b - a); }
+
+  // 画面いっぱいに合わせて描く：絵は縦横の比を保ったまま収め、余った上下（左右）は同じ絵をぼかして敷く
+  function size() {
+    var d = Math.min(window.devicePixelRatio || 1, 1.5);
+    W = cv.width = Math.round(window.innerWidth * d); H = cv.height = Math.round(window.innerHeight * d);
+    if (!ready) return;
+    var s = Math.min(W / img.naturalWidth, H / img.naturalHeight), w = img.naturalWidth * s, h = img.naturalHeight * s;
+    R = { x: (W - w) / 2, y: (H - h) / 2, w: w, h: h };
+    bg.width = W; bg.height = H; var b = bg.getContext('2d');
+    var cs = Math.max(W / img.naturalWidth, H / img.naturalHeight) * 1.1;
+    b.filter = 'blur(22px)'; b.drawImage(img, (W - img.naturalWidth * cs) / 2, (H - img.naturalHeight * cs) / 2, img.naturalWidth * cs, img.naturalHeight * cs); b.filter = 'none';
+    b.fillStyle = 'rgba(0,0,0,.35)'; b.fillRect(0, 0, W, H);
+    // 絵のふちは、まわりのぼかしになじむよう少しだけ薄くする
+    var fc = document.createElement('canvas'); fc.width = Math.ceil(R.w); fc.height = Math.ceil(R.h); var f = fc.getContext('2d');
+    f.drawImage(img, 0, 0, fc.width, fc.height); f.globalCompositeOperation = 'destination-in';
+    var fv = Math.min(60, fc.height * .06), fh = Math.min(60, fc.width * .06);
+    if (R.y > 2) { var gv = f.createLinearGradient(0, 0, 0, fc.height); gv.addColorStop(0, 'rgba(0,0,0,0)'); gv.addColorStop(fv / fc.height, 'rgba(0,0,0,1)'); gv.addColorStop(1 - fv / fc.height, 'rgba(0,0,0,1)'); gv.addColorStop(1, 'rgba(0,0,0,0)'); f.fillStyle = gv; f.fillRect(0, 0, fc.width, fc.height); }
+    if (R.x > 2) { var gh = f.createLinearGradient(0, 0, fc.width, 0); gh.addColorStop(0, 'rgba(0,0,0,0)'); gh.addColorStop(fh / fc.width, 'rgba(0,0,0,1)'); gh.addColorStop(1 - fh / fc.width, 'rgba(0,0,0,1)'); gh.addColorStop(1, 'rgba(0,0,0,0)'); f.fillStyle = gh; f.fillRect(0, 0, fc.width, fc.height); }
+    b.drawImage(fc, R.x, R.y);
+    sparks = []; for (var i = 0; i < 40; i++) sparks.push({ x: rnd(0, 1), y: rnd(0, 1), v: rnd(.012, .04), p: rnd(0, 6.3), s: rnd(1, 2.4) });
+    if (reduced) frame(0);
+  }
+
+  // 光の帯：左下から右上へ、ゆっくり流れる（光の筋に沿って光が走る）
+  function drawBand(c, k, wd, peak) {
+    var w = c.canvas.width, h = c.canvas.height, ax = -w * .3, ay = h * 1.3, bx = w * 1.3, by = -h * .3;
+    var cx = ax + (bx - ax) * k, cy = ay + (by - ay) * k, dx = bx - ax, dy = by - ay, L = Math.sqrt(dx * dx + dy * dy), ux = dx / L * wd, uy = dy / L * wd;
+    var g = c.createLinearGradient(cx - ux, cy - uy, cx + ux, cy + uy);
+    g.addColorStop(0, 'rgba(255,255,255,0)'); g.addColorStop(.5, 'rgba(255,255,255,' + peak + ')'); g.addColorStop(1, 'rgba(255,255,255,0)');
+    c.fillStyle = g; c.fillRect(0, 0, w, h);
+  }
+  function frame(t) {
+    ctx.globalCompositeOperation = 'source-over'; ctx.clearRect(0, 0, W, H); ctx.drawImage(bg, 0, 0);
+    if (reduced) return;
+    // ① 光の筋と枠の線：少し明るく息をしながら、光の帯が走る
+    var tc = tmp.getContext('2d');
+    tc.globalCompositeOperation = 'source-over'; tc.clearRect(0, 0, tmp.width, tmp.height); tc.drawImage(layer, 0, 0);
+    tc.globalCompositeOperation = 'destination-in'; tc.fillStyle = 'rgba(255,255,255,' + (.22 + .12 * Math.sin(t * 1.6)).toFixed(3) + ')'; tc.fillRect(0, 0, tmp.width, tmp.height);
+    var bc = band.getContext('2d');
+    bc.globalCompositeOperation = 'source-over'; bc.clearRect(0, 0, band.width, band.height);
+    drawBand(bc, (t * .11) % 1, 90, 1); drawBand(bc, (t * .11 + .5) % 1, 60, .8);
+    bc.globalCompositeOperation = 'destination-in'; bc.drawImage(layer, 0, 0); // 帯を、光の筋の形に切り抜く
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.drawImage(tmp, R.x, R.y, R.w, R.h);
+    ctx.drawImage(band, R.x, R.y, R.w, R.h); ctx.drawImage(band, R.x, R.y, R.w, R.h);
+    // ② 火花・光の粒がゆっくり昇る
+    sparks.forEach(function (q) {
+      var y = ((q.y - t * q.v) % 1 + 1) % 1, a = Math.max(0, Math.sin(t * 2 + q.p)) * .9;
+      if (a < .15) return;
+      ctx.fillStyle = sc.kind === 'purple' ? (q.p > 3.5 ? 'rgba(120,255,140,' : 'rgba(190,160,255,') + a.toFixed(2) + ')' : 'rgba(255,170,70,' + a.toFixed(2) + ')';
+      var x = R.x + q.x * R.w + Math.sin(t * .6 + q.p) * 6, yy = R.y + y * R.h, z = q.s * (R.w / 600);
+      ctx.fillRect(Math.round(x), Math.round(yy), Math.max(1, z), Math.max(1, z));
+    });
+    if (sc.kind === 'orange') {
+      // ③ 橙：画面の上から下へ、HUDの走査の光が時々通る
+      var k = (t % 6) / 2.2;
+      if (k < 1) { var yy2 = R.y + k * R.h, g = ctx.createLinearGradient(0, yy2 - 60, 0, yy2 + 60);
+        g.addColorStop(0, 'rgba(255,170,60,0)'); g.addColorStop(.5, 'rgba(255,170,60,' + (.16 * Math.sin(Math.PI * k)).toFixed(3) + ')'); g.addColorStop(1, 'rgba(255,170,60,0)'); ctx.fillStyle = g; ctx.fillRect(R.x, yy2 - 60, R.w, 120); }
+    } else {
+      // ③ 紫：中心から、光の輪がゆっくり広がる
+      for (var j = 0; j < 3; j++) {
+        var kk = ((t * .12) + j / 3) % 1, rr = kk * R.w * .75, cx = R.x + R.w / 2, cy = R.y + R.h / 2;
+        var g2 = ctx.createRadialGradient(cx, cy, Math.max(0, rr - 40), cx, cy, rr + 40);
+        g2.addColorStop(0, 'rgba(140,110,255,0)'); g2.addColorStop(.5, 'rgba(140,110,255,' + (.16 * (1 - kk)).toFixed(3) + ')'); g2.addColorStop(1, 'rgba(140,110,255,0)');
+        ctx.fillStyle = g2; ctx.fillRect(R.x, R.y, R.w, R.h);
+      }
+    }
+    ctx.globalCompositeOperation = 'source-over';
+  }
+  function loop(ts) {
+    if (!reduced && ts - last2 > 45 && shown() && !document.hidden) { last2 = ts; frame((ts - t0) / 1000); }
+    requestAnimationFrame(loop);
+  }
+
+  function start() {
+    started = true;
+    img = new Image();
+    img.onload = function () {
+      // 光の筋だけを取り出した層（明るい橙・赤・黄・緑・青の線）。ここに光の帯を流して、筋に沿って光が走るように見せる
+      var lw = Math.round(img.naturalWidth / 2), lh = Math.round(img.naturalHeight / 2); layer.width = lw; layer.height = lh;
+      var lc = layer.getContext('2d'); lc.drawImage(img, 0, 0, lw, lh);
+      var id = lc.getImageData(0, 0, lw, lh), p = id.data;
+      for (var i = 0; i < p.length; i += 4) {
+        var r = p[i], g = p[i + 1], b = p[i + 2], mx = Math.max(r, g, b), a = 0;
+        if (sc.kind === 'orange') { if (r > 150 && r - b > 40) a = (mx - 165) / 80; }
+        else { if ((g > 130 && g > r + 40 && g > b + 25) || (r > 150 && r - b > 50) || (b > 150 && b > g + 50 && r < 170)) a = (mx - 125) / 90; }
+        p[i + 3] = Math.round(Math.max(0, Math.min(1, a)) * 255);
+      }
+      lc.putImageData(id, 0, 0);
+      tmp.width = lw; tmp.height = lh; band.width = lw; band.height = lh;
+      ready = true; size();
+      if (!reduced) requestAnimationFrame(loop);
+    };
+    img.src = sc.src;
+  }
+  window.addEventListener('resize', size);
+  size();
+  if (shown()) start();
+  else setInterval(function () { if (!started && shown()) start(); }, 400); // あとから TYPE-E に切り替えたときに読み込む
 })();
 
 // TYPE-K の背景：3種類からランダム（前回と同じものは避ける）。どれもオリジナルの絵で、TYPE-K のときだけ動かす

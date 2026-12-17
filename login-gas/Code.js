@@ -88,6 +88,7 @@ var API = {
   tanaRelease: function (user, deviceId, keys) { return tanaRelease_(deviceId, keys); },
   tanaSave: function (user, deviceId, deviceLabel, items) { return tanaSave_(user, deviceId, deviceLabel, items); },
   tanaSummary: function (user, deviceId) { tanaRequireActive_(); return tanaSummary_(deviceId); },
+  tanaDeleteLines: function (user, items) { return tanaDeleteLines_(items); },
   tanaConfirm: function (user, deviceId) { return tanaConfirm_(user, deviceId); },
   tanaReopen: function (user, password, deviceLabel) { return tanaReopen_(user, password, deviceLabel); },
   tanaReport: function (user, deviceId, deviceLabel, n) { return tanaReport_(user, deviceId, deviceLabel, n); },
@@ -1158,17 +1159,20 @@ function tanaSave_(user, deviceId, deviceLabel, items) {
 /** 「棚卸し入力」から、在庫マスタに入る行を作る（定尺は同じ規格・手配番号・ロットNoをまとめる） */
 function tanaBuildStockRows_(rows) {
   var std = {}, order = [], off = [];
+  // src：この行のもとになった入力（「確定」タブから消すときの目印。ID・行番号・入力した人・端末・本数）
+  var srcOf = function (r) { return { id: r[TANA_COL.id], line: r[TANA_COL.line], count: Number(r[TANA_COL.count]) || 0, name: r[TANA_COL.name], device: r[TANA_COL.device] }; };
   rows.forEach(function (r) {
     if (r[TANA_COL.kind] === '端材') {
-      off.push({ mat: r[TANA_COL.mat], dia: r[TANA_COL.dia], len: r[TANA_COL.len], tol: r[TANA_COL.tol], thk: r[TANA_COL.thk], lot: r[TANA_COL.lot] });
+      off.push({ mat: r[TANA_COL.mat], dia: r[TANA_COL.dia], len: r[TANA_COL.len], tol: r[TANA_COL.tol], thk: r[TANA_COL.thk], lot: r[TANA_COL.lot], src: [srcOf(r)] });
       return;
     }
     var k = [r[TANA_COL.mat], r[TANA_COL.dia], r[TANA_COL.len], r[TANA_COL.tol], r[TANA_COL.thk], r[TANA_COL.job], r[TANA_COL.lot]].join('|');
     if (!std[k]) {
       std[k] = { mat: r[TANA_COL.mat], dia: r[TANA_COL.dia], len: r[TANA_COL.len], tol: r[TANA_COL.tol], thk: r[TANA_COL.thk],
-        job: r[TANA_COL.job], lot: r[TANA_COL.lot], count: 0 };
+        job: r[TANA_COL.job], lot: r[TANA_COL.lot], count: 0, src: [] };
       order.push(k);
     }
+    std[k].src.push(srcOf(r));
     std[k].count += Number(r[TANA_COL.count]) || 0;
   });
   return { std: order.map(function (k) { return std[k]; }), off: off };
@@ -1194,6 +1198,25 @@ function tanaSummary_(deviceId) {
       return { name: p.name, device: p.device, entries: Object.keys(p.ids).length, count: p.count, off: p.off };
     })
   };
+}
+
+/** 「確定」タブから、入力の行を消す（どの端末の入力でも消せる）。items：[{id, line}]（棚卸し入力の ID と 連番） */
+function tanaDeleteLines_(items) {
+  tanaRequireActive_();
+  return withLock_(function () {
+    var sh = tanaInputOf_();
+    if (!sh) return { deleted: 0 };
+    var want = {};
+    (items || []).forEach(function (it) { want[String(it.id) + '|' + String(it.line)] = true; });
+    var rows = tanaReadRows_(sh);
+    var keep = rows.filter(function (r) { return !want[r[TANA_COL.id] + '|' + r[TANA_COL.line]]; });
+    var n = rows.length - keep.length;
+    if (n) {
+      sh.getRange(2, 1, rows.length, TANA.HEAD.length).clearContent();
+      if (keep.length) sh.getRange(2, 1, keep.length, TANA.HEAD.length).setNumberFormat('@').setValues(keep);
+    }
+    return { deleted: n };
+  });
 }
 
 function tanaNewId_(used) {
