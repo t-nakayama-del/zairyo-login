@@ -1,0 +1,389 @@
+<style>
+  /* 請求書の突き合わせ（月計計算の画面）。色は、赤=修正必須、黄=注意 */
+  .inv-bar { display:flex; flex-wrap:wrap; gap:10px; align-items:center; padding:10px 12px; background:rgba(255,255,255,0.05); border-radius:8px; margin-bottom:10px; font-size:13px; }
+  .inv-bar b { color:#f0d9a0; }
+  .inv-chip { display:inline-flex; align-items:center; gap:6px; font-size:13px; font-weight:bold; padding:3px 12px; border-radius:20px; border:1px solid; cursor:pointer; background:transparent; color:inherit; }
+  .inv-chip.on { background:rgba(255,255,255,0.14); }
+  .inv-ok { color:#4ca97a; } .inv-warn { color:#e0b040; } .inv-ng { color:#e06060; } .inv-all { color:#f0d9a0; } .inv-mut { color:#8a92a8; }
+  /* 月計の「計算・挿入」：条件がそろうまでグレーアウト */
+  #btn-monthly-calc:disabled { background:#3a3f50 !important; color:#7a8094 !important; cursor:not-allowed; opacity:1; }
+  .inv-btn { font:inherit; font-weight:bold; border:0; border-radius:5px; padding:8px 16px; cursor:pointer; color:#fff; background:#3a3f50; }
+  .inv-btn:disabled { opacity:.4; cursor:not-allowed; }
+  .inv-btn.sm { padding:4px 10px; font-size:12px; }
+  .inv-btn.gh { background:transparent; border:1px solid #c9a96e; color:#f0d9a0; }
+  .inv-btn.blue { background:#4a8fd9; } .inv-btn.or { background:#e0893d; } .inv-btn.grn { background:#4ca97a; }
+  table.inv-table { width:100%; border-collapse:collapse; font-size:13px; }
+  .inv-table th, .inv-table td { padding:6px 6px; border-bottom:1px solid #2c3246; text-align:center; white-space:nowrap; }
+  .inv-table th { color:#f0d9a0; background:rgba(201,169,110,0.10); }
+  .inv-table td.l { text-align:left; } .inv-table td.r { text-align:right; }
+  .inv-table tr.ng td { background:rgba(224,96,96,0.10); } .inv-table tr.ng td:first-child { box-shadow:inset 4px 0 0 #e06060; }
+  .inv-table tr.warn td { background:rgba(224,176,64,0.08); } .inv-table tr.warn td:first-child { box-shadow:inset 4px 0 0 #e0b040; }
+  .inv-table td.bad { outline:2px solid #e06060; outline-offset:-2px; }
+  .inv-table td.wbad { outline:2px solid #e0b040; outline-offset:-2px; }
+  .inv-table td.fixd { outline:2px solid #4ca97a; outline-offset:-2px; }
+  .inv-sub { display:block; font-size:11px; color:#ffb4b4; } .inv-sub.w { color:#ffd98a; }
+  .inv-st { font-size:12px; font-weight:bold; }
+  .inv-in { width:90px; padding:3px 4px; border-radius:4px; border:1px solid #c9a96e; background:#0e1220; color:#e8e4d8; font:inherit; text-align:right; }
+  .inv-in.tx { width:140px; text-align:left; }
+  .inv-note { padding:9px 12px; border-radius:8px; margin-bottom:10px; font-size:13px; border:1px solid; }
+  .inv-note.ok { background:#18301f; border-color:#3f6b52; color:#bfe6c9; }
+  .inv-note.warn { background:#33280f; border-color:#8a6a22; color:#f0d9a0; }
+  .inv-note.ng { background:#331818; border-color:#8a3a3a; color:#ffc0c0; }
+  .inv-mask { position:fixed; inset:0; background:rgba(0,0,0,0.62); display:none; align-items:center; justify-content:center; padding:16px; z-index:9000; }
+  .inv-mask.on { display:flex; }
+  .inv-dlg { background:#1c2030; border:1px solid #c9a96e; border-radius:12px; width:min(640px,100%); max-height:90vh; overflow:auto; padding:18px; color:#e8e4d8; font-size:14px; text-align:left; }
+  .inv-dlg h3 { margin:0 0 10px; font-size:16px; color:#f0d9a0; }
+  .inv-row { display:flex; gap:8px; justify-content:flex-end; margin-top:14px; flex-wrap:wrap; }
+  .inv-li { padding:8px 10px; border-bottom:1px solid #2c3246; cursor:pointer; display:flex; gap:8px; align-items:center; }
+  .inv-li:hover { background:rgba(201,169,110,0.12); } .inv-li.sel { background:rgba(74,143,217,0.22); }
+  .inv-crumb { display:flex; flex-wrap:wrap; gap:4px; align-items:center; font-size:13px; margin-bottom:8px; }
+  .inv-crumb a { color:#f0d9a0; cursor:pointer; text-decoration:underline; }
+  .inv-split { display:flex; gap:12px; align-items:flex-start; }
+  .inv-left { flex:0 0 330px; max-height:62vh; overflow:auto; background:#171b29; border:1px solid #2c3247; border-radius:10px; }
+  .inv-right { flex:1; min-width:0; max-height:62vh; overflow:auto; background:#171b29; border:1px solid #2c3247; border-radius:10px; }
+  .inv-left .li2 { padding:6px 10px; border-bottom:1px solid #262c40; font-size:12px; }
+  .inv-pos { display:inline-block; min-width:26px; text-align:center; padding:1px 6px; border-radius:10px; background:#2a3050; color:#f0d9a0; font-weight:bold; font-size:12px; margin-left:6px; }
+  .inv-matchno { display:inline-block; padding:1px 7px; border-radius:10px; background:rgba(74,143,217,0.18); color:#bcd8ff; font-size:11px; margin-left:4px; }
+  .inv-drag { cursor:grab; color:#8a92a8; font-size:16px; user-select:none; }
+  tr.inv-mv td { background:rgba(224,137,61,0.18) !important; }
+  tr.inv-over-top td { box-shadow:inset 0 3px 0 #4ca97a; } tr.inv-over-bot td { box-shadow:inset 0 -3px 0 #4ca97a; }
+  tr.inv-dragging td { opacity:.4; }
+  @media (max-width: 900px) { .inv-split { flex-direction:column; } .inv-left { flex:none; width:100%; max-height:28vh; } }
+</style>
+
+<div class="inv-mask" id="inv-mask"><div class="inv-dlg" id="inv-dlg"></div></div>
+
+<script>
+/* ============================================================
+ * 請求書の突き合わせ（月計計算）
+ * 流れ：請求書を読み込む → フォルダ・PDFを選ぶ → 読み取り・突き合わせ（サーバー）
+ *       → 順番がずれていれば「請求書の突き合わせ」タブで並べ替え → 全項目を突き合わせ → 直す → 月計
+ * サーバー側は InvoiceCompare.gs / InvoiceRead.gs
+ * ============================================================ */
+var INV_REQ = { q: 1, kg: 1, up: 1, amt: 1 };
+var INV_COLS = [['d', '入庫日'], ['m', '材質'], ['dia', '径'], ['len', '長さ'], ['q', '本数'], ['kg', '重量 (kg)'], ['up', '単価'], ['amt', '総額'], ['fl', '員数✓'], ['rem', '備考']];
+var INV_NUMF = { dia: 1, len: 1, q: 1, kg: 1, up: 1, amt: 1 };
+var invS = { active: false, vendor: '', start: '', end: '', fileId: '', fileName: '', data: null, ack: {}, ed: null, filter: 'all', onlyDiff: true, items: {}, fixed: {}, order: null, folderStack: [], sel: null, busy: false };
+
+function invEsc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+function invNf(v) { return v === null || v === undefined || v === '' ? '' : Number(v).toLocaleString(); }
+function invShow(k, v) {
+  if (v === null || v === undefined || v === '') return '';
+  if (k === 'kg') return Number(v).toFixed(2);
+  if (INV_NUMF[k]) return invNf(v);
+  return String(v);
+}
+function invFieldName(k) { for (var i = 0; i < INV_COLS.length; i++) if (INV_COLS[i][0] === k) return INV_COLS[i][1]; return k; }
+function invModal(html) { document.getElementById('inv-dlg').innerHTML = html; document.getElementById('inv-mask').classList.add('on'); }
+function invCloseModal() { document.getElementById('inv-mask').classList.remove('on'); }
+
+/** 月計計算で会社・期間・一覧表示などが変わったとき、請求書の突き合わせをやめて元の状態に戻す */
+function invReset() {
+  invS.active = false; invS.data = null; invS.ack = {}; invS.ed = null; invS.fileId = ''; invS.fixed = {};
+  invS.filter = 'all'; invS.items = {}; invS.onlyDiff = true;
+  invHideSortTab();
+  var st = document.getElementById('inv-status'); if (st) st.textContent = '';
+  invUpdateCalc();
+}
+
+/** 月計の「計算・挿入」ボタンの前に呼ぶ。請求書を読み込み中で赤が残っていれば止める */
+function invCalcGuard() {
+  if (!invS.active || !invS.data) { alert('先に「請求書を読み込む」で、請求書と突き合わせてください。'); return false; }
+  var v = document.getElementById('price-vendor-select').value, st = document.getElementById('price-search-start').value, en = document.getElementById('price-search-end').value;
+  if (v !== invS.vendor || st !== invS.start || en !== invS.end) { alert('会社または期間が、請求書を読み込んだときと変わっています。もう一度、「請求書を読み込む」から始めるか、「請求書の読み込みをやめる」を押してください。'); return false; }
+  var n = invCounts().ng;
+  if (n > 0) { alert('請求書と合わない行（赤）が ' + n + ' 行あります。直してから月計を挿入してください。'); return false; }
+  return true;
+}
+function invUpdateCalc() {
+  var btn = document.getElementById('btn-monthly-calc'); if (!btn) return;
+  var msg = document.getElementById('inv-calcmsg');
+  if (invS.active && invS.data) {
+    var c = invCounts();
+    btn.disabled = c.ng > 0;
+    if (msg) { msg.textContent = c.ng > 0 ? '赤の行（本数・重量・単価・総額の違いなど）が ' + c.ng + ' 行あります。直すと押せるようになります' : (c.warn ? '注意の行が ' + c.warn + ' 行ありますが、このまま月計できます' : '請求書とすべて一致しました'); msg.style.color = c.ng > 0 ? '#ff9d9d' : '#8fd6ad'; }
+  } else { btn.disabled = true; if (msg) { msg.textContent = '請求書を読み込んで、突き合わせてください。読み込むまで、月計は挿入できません。'; msg.style.color = '#cfe3ff'; } }
+}
+
+/* ---------- 画面の切り替え（loadPricePage を呼ばずに切り替える） ---------- */
+function invSwitchTo(tabId) {
+  document.querySelectorAll('.tab-content').forEach(function (t) { t.style.display = 'none'; });
+  var t = document.getElementById(tabId); if (t) t.style.display = 'block';
+  document.querySelectorAll('.tab-menu button').forEach(function (b) {
+    b.classList.toggle('active', (b.getAttribute('onclick') || '').indexOf("'" + tabId + "'") >= 0);
+  });
+  window.scrollTo(0, 0);
+}
+function invHideSortTab() {
+  var b = document.getElementById('btn-tab-invsort'); if (b) b.style.display = 'none';
+  var t = document.getElementById('tab-invsort'); if (t && t.style.display !== 'none') invSwitchTo('tab-price');
+}
+
+/* ---------- 1. フォルダ・PDF選択 ---------- */
+function openInvoicePicker() {
+  var vendor = document.getElementById('price-vendor-select').value;
+  var start = document.getElementById('price-search-start').value;
+  var end = document.getElementById('price-search-end').value;
+  if (!vendor) { alert('会社を選択してください。'); return; }
+  if (!start || !end) { alert('開始日と終了日の両方を選択してください。'); return; }
+  invS.vendor = vendor; invS.start = start; invS.end = end; invS.sel = null; invS.folderStack = [];
+  invLoadFolder(null);
+}
+function invLoadFolder(folderId) {
+  invModal('<h3>請求書を読み込む</h3><div class="inv-mut">フォルダを読み込み中…</div>');
+  google.script.run
+    .withSuccessHandler(function (res) {
+      if (folderId === null) invS.folderStack = [{ id: res.id, name: '指定のフォルダ' }];
+      else {
+        var i = -1; invS.folderStack.forEach(function (f, k) { if (f.id === res.id) i = k; });
+        if (i >= 0) invS.folderStack = invS.folderStack.slice(0, i + 1); else invS.folderStack.push({ id: res.id, name: res.name });
+      }
+      invS.sel = null; invRenderPicker(res);
+    })
+    .withFailureHandler(function (err) { invModal('<h3>フォルダを開けませんでした</h3><div class="inv-ng">' + invEsc(err && err.message ? err.message : err) + '</div><div class="inv-row"><button class="inv-btn" onclick="invCloseModal()">閉じる</button></div>'); })
+    .inv_listFolder(folderId);
+}
+function invRenderPicker(res) {
+  var norm = function (s) { return String(s).normalize('NFKC').replace(/株式会社|\(株\)|㈱/g, ''); };
+  var key = norm(invS.vendor).slice(0, 3);
+  var h = '<h3>請求書を読み込む</h3><div class="inv-mut" style="margin-bottom:6px;">' + invEsc(invS.vendor) + '　' + invEsc(invS.start) + ' 〜 ' + invEsc(invS.end) + '</div>';
+  h += '<div class="inv-crumb">📂 ' + invS.folderStack.map(function (f, i) { return i === invS.folderStack.length - 1 ? '<b>' + invEsc(f.name) + '</b>' : '<a onclick="invLoadFolder(\'' + f.id + '\')">' + invEsc(f.name) + '</a>'; }).join(' ＞ ') + '</div>';
+  h += '<div style="border:1px solid #2c3246;border-radius:8px;max-height:46vh;overflow:auto;">';
+  res.folders.forEach(function (f) { h += '<div class="inv-li" onclick="invLoadFolder(\'' + f.id + '\')">📁 ' + invEsc(f.name) + '</div>'; });
+  res.files.forEach(function (f) {
+    var star = key && norm(f.name).indexOf(key) >= 0 ? '⭐ ' : '';
+    h += '<div class="inv-li" data-fid="' + f.id + '" onclick="invPickFile(this)">📄 ' + star + invEsc(f.name) + '<span class="inv-mut" style="margin-left:auto;font-size:11px;">' + invEsc(f.updated) + '</span></div>';
+  });
+  if (!res.folders.length && !res.files.length) h += '<div class="inv-li inv-mut" style="cursor:default">（このフォルダには、フォルダもPDFもありません）</div>';
+  h += '</div><div class="inv-mut" style="font-size:12px;margin-top:6px;">⭐＝会社名がファイル名に入っているPDFです。PDFを押して選び、「読み込む」を押してください。</div>';
+  h += '<div class="inv-row"><button class="inv-btn" onclick="invCloseModal()">やめる</button><button class="inv-btn or" id="inv-go" disabled onclick="invStartRead()">読み込む</button></div>';
+  invModal(h);
+}
+function invPickFile(el) {
+  document.querySelectorAll('.inv-li.sel').forEach(function (e) { e.classList.remove('sel'); });
+  el.classList.add('sel'); invS.sel = { id: el.getAttribute('data-fid'), name: el.textContent.replace(/^📄\s*(⭐\s*)?/, '').replace(/\d{4}\/\d\d\/\d\d \d\d:\d\d$/, '').trim() };
+  document.getElementById('inv-go').disabled = false;
+}
+
+/* ---------- 2. 読み取り・突き合わせ ---------- */
+function invStartRead() {
+  if (!invS.sel || invS.busy) return;
+  invS.busy = true; invS.fileId = invS.sel.id; invS.fileName = invS.sel.name;
+  invModal('<h3>請求書を読み取っています…</h3><div>' + invEsc(invS.fileName) + '</div><div class="inv-mut" style="margin-top:8px;">AI が請求書を読んで、シートと突き合わせています。30秒〜1分ほどかかります。このまま、お待ちください。</div>');
+  google.script.run
+    .withSuccessHandler(function (data) {
+      invS.busy = false; invS.data = data; invS.active = true; invS.ack = {}; invS.ed = null; invS.fixed = {}; invS.filter = 'all'; invS.items = {}; invS.onlyDiff = true;
+      var st = document.getElementById('inv-status'); if (st) st.innerHTML = '✓ 請求書を読み込み済み（' + invEsc(invS.fileName) + '／' + data.invRowCount + '行）　<a href="#" style="color:#f0d9a0;" onclick="invStop();return false;">請求書の読み込みをやめる</a>';
+      if (!data.orderOk) {
+        invModal('<h3>行の順番がずれています</h3><div>請求書の順番と違う行が <b class="inv-warn">' + data.moveIds.length + '行</b> あります。並べ替えると、突き合わせがしやすくなります。</div><div class="inv-mut" style="margin-top:6px;font-size:13px;">並べ替えは、会社別シートの行の位置を入れ替えます（確認のあとで反映します）。</div><div class="inv-row"><button class="inv-btn" onclick="invCloseModal();invRenderCompare()">並べ替えずに進む</button><button class="inv-btn or" onclick="invCloseModal();invOpenSortTab()">並べ替えの画面を開く</button></div>');
+        invRenderCompare();
+      } else { invCloseModal(); invRenderCompare(); }
+    })
+    .withFailureHandler(function (err) {
+      invS.busy = false;
+      invModal('<h3>読み込めませんでした</h3><div class="inv-ng">' + invEsc(err && err.message ? err.message : err) + '</div><div class="inv-row"><button class="inv-btn" onclick="invCloseModal()">閉じる</button></div>');
+    })
+    .inv_compare(invS.vendor, invS.start, invS.end, invS.fileId);
+}
+function invStop() { invReset(); var c = document.getElementById('price-table-container'); if (c) c.innerHTML = '<p class="no-data">請求書の読み込みをやめました。「一覧表示」で、一覧を表示してください。</p>'; }
+/** 直したあとなど、同じ請求書でもう一度サーバーから取り直して表示する */
+function invRefresh(cb) {
+  google.script.run
+    .withSuccessHandler(function (data) { invS.data = data; invS.ed = null; if (cb) cb(); else invRenderCompare(); })
+    .withFailureHandler(function (err) { alert('再読み込みに失敗しました：' + (err && err.message ? err.message : err)); })
+    .inv_compare(invS.vendor, invS.start, invS.end, invS.fileId);
+}
+
+/* ---------- 3. 突き合わせ表 ---------- */
+function invOpen(it) { return it.diffs.filter(function (k) { return !invS.ack[it.sh.id + '|' + k]; }); }
+function invSev(it) {
+  if (it.type === 'extra') return invS.ack['x|' + it.sh.id] ? 'ok' : 'ng';
+  if (it.type === 'missing') return invS.ack['m|' + it.invIdx] ? 'ok' : 'ng';
+  var o = invOpen(it); if (!o.length) return 'ok';
+  for (var i = 0; i < o.length; i++) if (INV_REQ[o[i]]) return 'ng';
+  return 'warn';
+}
+function invCounts() { var c = { ok: 0, warn: 0, ng: 0 }; if (!invS.data) return c; invS.data.items.forEach(function (it) { c[invSev(it)]++; }); return c; }
+function invItemKey(it) { return it.type === 'missing' ? 'm|' + it.invIdx : it.sh.id; }
+function invVisible(it) {
+  var s = invSev(it);
+  if (invS.filter !== 'all' && s !== invS.filter) return false;
+  if (invS.onlyDiff && invS.filter === 'all' && s === 'ok' && !invS.fixed[invItemKey(it)]) return false;
+  var ks = Object.keys(invS.items);
+  if (ks.length && (it.type !== 'pair' || !invOpen(it).some(function (k) { return invS.items[k]; }))) return false;
+  return true;
+}
+function invCell(it, k) {
+  var sh = it.sh, a = it.inv, diff = it.diffs.indexOf(k) >= 0, acked = diff && invS.ack[sh.id + '|' + k], bad = diff && !acked;
+  var cls = (k === 'm' || k === 'rem' ? 'l ' : (k === 'up' || k === 'amt' ? 'r ' : '')) + (bad ? (INV_REQ[k] ? 'bad' : 'wbad') : (invS.fixed[sh.id + '|' + k] && !diff ? 'fixd' : ''));
+  var inner;
+  if (invS.ed === sh.id && bad) inner = '<input class="inv-in' + (INV_NUMF[k] ? '' : ' tx') + '" data-k="' + k + '" value="' + invEsc(sh[k] == null ? '' : sh[k]) + '">';
+  else inner = invEsc(invShow(k, sh[k]));
+  if (bad) inner += '<span class="inv-sub' + (INV_REQ[k] ? '' : ' w') + '">請求書 ' + (invEsc(invShow(k, a[k])) || '（空）') + '</span>';
+  else if (acked) inner += '<span class="inv-sub w">（確認済み）</span>';
+  return '<td class="' + cls + '">' + inner + '</td>';
+}
+function invRenderCompare() {
+  var d = invS.data, box = document.getElementById('price-table-container'); if (!d || !box) return;
+  var c = invCounts();
+  var list = d.items.filter(invVisible);
+  var cnt = {}; d.items.forEach(function (it) { if (it.type === 'pair') invOpen(it).forEach(function (k) { cnt[k] = (cnt[k] || 0) + 1; }); });
+  var h = '';
+  if (!d.orderOk) h += '<div class="inv-note warn">行の順番が請求書と違う行が ' + d.moveIds.length + ' 行あります。　<button class="inv-btn gh sm" onclick="invOpenSortTab()">並べ替えの画面を開く</button></div>';
+  var diffAmt = d.sheetSum - d.subtotalExTax;
+  h += '<div class="inv-bar"><span>請求書 <b>' + d.invRowCount + '行</b>・税抜合計 <b>' + invNf(d.subtotalExTax) + '円</b>　一覧 <b>' + d.items.filter(function (i) { return i.sh; }).length + '行</b>・合計 <b>' + invNf(d.sheetSum) + '円</b>　' +
+    (Math.abs(diffAmt) <= d.invRowCount ? '<span class="inv-ok">合計一致</span>' : '<span class="inv-ng">合計が ' + invNf(Math.abs(diffAmt)) + '円 違います</span>') + '</span>' +
+    '<span style="display:flex;gap:8px;flex-wrap:wrap;margin-left:auto;">' + [['all', 'すべて', '', 'inv-all'], ['ok', '✓ 一致', c.ok, 'inv-ok'], ['warn', '⚠ 注意', c.warn, 'inv-warn'], ['ng', '✕ 違い', c.ng, 'inv-ng']].map(function (f) { return '<button class="inv-chip ' + f[3] + (invS.filter === f[0] ? ' on' : '') + '" onclick="invS.filter=\'' + f[0] + '\';invRenderCompare()">' + f[1] + (f[2] === '' ? '' : ' ' + f[2]) + '</button>'; }).join('') + '</span></div>';
+  h += '<div class="inv-bar" style="padding:6px 12px;"><label style="cursor:pointer;"><input type="checkbox" ' + (invS.onlyDiff ? 'checked' : '') + ' onchange="invS.onlyDiff=this.checked;invRenderCompare()"> <b>違う行だけ表示</b></label><span class="inv-mut" style="font-size:12px;">　項目で絞る：</span>' +
+    (INV_COLS.filter(function (f) { return cnt[f[0]] || invS.items[f[0]]; }).map(function (f) { return '<button class="inv-chip inv-mut ' + (invS.items[f[0]] ? 'on' : '') + '" onclick="invToggleItem(\'' + f[0] + '\')">' + f[1] + ' ' + (cnt[f[0]] || 0) + '</button>'; }).join('') || '<span class="inv-mut" style="font-size:12px;">（違う項目はありません）</span>') +
+    '<span class="inv-mut" style="margin-left:auto;font-size:12px;">表示中 ' + list.length + ' / ' + d.items.length + ' 行</span></div>';
+  h += '<div style="overflow-x:auto;"><table class="inv-table"><thead><tr>' + INV_COLS.map(function (f) { return '<th>' + f[1] + '</th>'; }).join('') + '<th>突き合わせ</th><th></th></tr></thead><tbody>';
+  list.forEach(function (it) {
+    var s = invSev(it), cls = s === 'ng' ? 'ng' : s === 'warn' ? 'warn' : '';
+    if (it.type === 'missing') {
+      var a = it.inv, ak = invS.ack['m|' + it.invIdx];
+      h += '<tr class="' + (ak ? '' : 'ng') + '"><td>' + invEsc(a.d) + '</td><td class="l"><b>' + invEsc(a.m) + '</b></td><td>' + invEsc(invShow('dia', a.dia)) + '</td><td>' + invEsc(invShow('len', a.len)) + '</td><td>' + invEsc(invShow('q', a.q)) + '</td><td>' + invEsc(invShow('kg', a.kg)) + '</td><td class="r">' + invEsc(invShow('up', a.up)) + '</td><td class="r">' + invEsc(invShow('amt', a.amt)) + '</td><td>' + invEsc(a.fl) + '</td><td class="l">' + invEsc(a.rem) + '</td>' +
+        '<td class="l">' + (ak ? '<span class="inv-st inv-warn">確認済み</span>' : '<span class="inv-st inv-ng">✕ 一覧にない</span><span class="inv-sub">請求書にだけある行です。受入操作で登録してから、もう一度読み込んでください</span>') + '</td><td>' + (ak ? '' : '<button class="inv-btn gh sm" onclick="invAckRow(\'m|' + it.invIdx + '\')">確認済み</button>') + '</td></tr>';
+      return;
+    }
+    if (it.type === 'extra') {
+      var b = it.sh, ek = invS.ack['x|' + b.id];
+      h += '<tr class="' + (ek ? '' : 'ng') + '"><td>' + invEsc(b.d) + '</td><td class="l"><b>' + invEsc(b.m) + '</b></td><td>' + invEsc(invShow('dia', b.dia)) + '</td><td>' + invEsc(invShow('len', b.len)) + '</td><td>' + invEsc(invShow('q', b.q)) + '</td><td>' + invEsc(invShow('kg', b.kg)) + '</td><td class="r">' + invEsc(invShow('up', b.up)) + '</td><td class="r">' + invEsc(invShow('amt', b.amt)) + '</td><td>' + invEsc(b.fl) + '</td><td class="l">' + invEsc(b.rem) + '</td>' +
+        '<td class="l">' + (ek ? '<span class="inv-st inv-warn">確認済み</span>' : '<span class="inv-st inv-ng">✕ 請求書にない</span><span class="inv-sub">2重登録や別の月の分でないか確認してください</span>') + '</td><td>' + (ek ? '' : '<button class="inv-btn gh sm" onclick="invAckRow(\'x|' + invEsc(b.id) + '\')">確認済み</button>') + '</td></tr>';
+      return;
+    }
+    var open = invOpen(it), id = it.sh.id, editing = invS.ed === id, btn = '';
+    if (s !== 'ok') {
+      if (editing) btn = '<div style="display:flex;flex-direction:column;gap:4px;"><button class="inv-btn blue sm" onclick="invSaveRow(\'' + invEsc(id) + '\')">保存</button><button class="inv-btn gh sm" onclick="invUseInv(\'' + invEsc(id) + '\')">請求書の値にする</button><button class="inv-btn sm" onclick="invS.ed=null;invRenderCompare()">やめる</button></div>';
+      else btn = '<button class="inv-btn gh sm" onclick="invEdit(\'' + invEsc(id) + '\')">修正</button>' + (s === 'warn' ? ' <button class="inv-btn sm" onclick="invAckWarn(\'' + invEsc(id) + '\')">確認済み</button>' : '');
+    }
+    h += '<tr class="' + cls + '">' + INV_COLS.map(function (f) { return invCell(it, f[0]); }).join('') + '<td class="l">' +
+      (s === 'ok' ? '<span class="inv-st inv-ok">✓ 一致</span>' : s === 'warn' ? '<span class="inv-st inv-warn">⚠ 注意 ' + open.length + 'か所</span><span class="inv-sub w">直さなくても月計できます</span>' : '<span class="inv-st inv-ng">✕ 違い ' + open.length + 'か所</span>') + '</td><td style="white-space:normal;min-width:120px;">' + btn + '</td></tr>';
+  });
+  if (!list.length) h += '<tr><td colspan="12" class="inv-ok" style="padding:18px;">表示する行は、ありません。</td></tr>';
+  h += '</tbody></table></div>';
+  box.innerHTML = h;
+  invUpdateCalc();
+}
+function invToggleItem(k) { if (invS.items[k]) delete invS.items[k]; else invS.items[k] = 1; invRenderCompare(); }
+function invFind(id) { var r = null; invS.data.items.forEach(function (it) { if (it.sh && it.sh.id === id) r = it; }); return r; }
+function invEdit(id) { invS.ed = id; invRenderCompare(); }
+function invAckRow(key) { invS.ack[key] = 1; invRenderCompare(); }
+function invAckWarn(id) { var it = invFind(id); it.diffs.forEach(function (k) { invS.ack[id + '|' + k] = 1; }); invRenderCompare(); }
+function invUseInv(id) {
+  var it = invFind(id);
+  document.querySelectorAll('#price-table-container input.inv-in').forEach(function (e) { var k = e.getAttribute('data-k'); e.value = it.inv[k] == null ? '' : it.inv[k]; });
+}
+function invSaveRow(id) {
+  var it = invFind(id), ch = [];
+  document.querySelectorAll('#price-table-container input.inv-in').forEach(function (e) {
+    var k = e.getAttribute('data-k'), v = e.value.trim(), old = it.sh[k] == null ? '' : String(it.sh[k]);
+    if (v !== old) {
+      if (INV_NUMF[k] && v !== '' && isNaN(Number(v.replace(/,/g, '')))) { ch = null; alert('「' + invFieldName(k) + '」は数字で入力してください。'); return; }
+      if (ch) ch.push({ id: id, field: k, value: v });
+    }
+  });
+  if (ch === null) return;
+  if (!ch.length) { invS.ed = null; invRenderCompare(); return; }
+  var h = '<h3>会社別シートを書き換えます</h3><div class="inv-mut" style="font-size:13px;margin-bottom:8px;">' + invEsc(invS.vendor) + '　' + invEsc(it.sh.d) + ' ' + invEsc(it.sh.m) + '　' + ch.length + 'か所</div>';
+  ch.forEach(function (c) { h += '<div style="padding:6px 0;border-bottom:1px solid #2c3246;font-size:13px;"><b>' + invFieldName(c.field) + '</b>　<span class="inv-ng">' + (invEsc(invShow(c.field, it.sh[c.field])) || '（空）') + '</span> → <b class="inv-ok">' + (invEsc(c.value) || '（空）') + '</b></div>'; });
+  h += '<div class="inv-row"><button class="inv-btn" onclick="invCloseModal()">やめる</button><button class="inv-btn or" id="inv-do" onclick="invDoFix()">書き換える</button></div>';
+  invS._pendingFix = ch; invModal(h);
+}
+function invDoFix() {
+  var ch = invS._pendingFix; if (!ch) return;
+  var b = document.getElementById('inv-do'); if (b) { b.disabled = true; b.textContent = '書き換え中…'; }
+  google.script.run
+    .withSuccessHandler(function (res) {
+      invCloseModal();
+      if (!res.success) { alert(res.msg); return; }
+      ch.forEach(function (c) { invS.fixed[c.id + '|' + c.field] = 1; invS.fixed[c.id] = 1; });
+      invS._pendingFix = null; invRefresh();
+    })
+    .withFailureHandler(function (err) { invCloseModal(); alert('エラー：' + (err && err.message ? err.message : err)); })
+    .inv_applyFixes(invS.vendor, invS.start, ch);
+}
+
+/* ---------- 4. 並べ替えの画面（必要なときだけ開く別タブ） ---------- */
+function invOpenSortTab() {
+  var d = invS.data; if (!d) return;
+  invS.order = d.items.filter(function (it) { return it.sh; }).map(function (it) { return it.sh.id; });
+  document.getElementById('btn-tab-invsort').style.display = '';
+  invRenderSort(); invSwitchTo('tab-invsort');
+}
+function invItemById(id) { return invFind(id); }
+function invRenderSort() {
+  var d = invS.data, box = document.getElementById('tab-invsort-body'); if (!d || !box) return;
+  var moved = {}; d.moveIds.forEach(function (i) { moved[i] = 1; });
+  // 今の並びで、請求書の順番どおりに並んでいない行（移動の目安）を、その時点の並びから計算し直す
+  var seq = invS.order.map(function (id) { var it = invItemById(id); return { id: id, inv: it.type === 'pair' ? it.invIdx : -1 }; });
+  var matched = seq.filter(function (x) { return x.inv >= 0; });
+  var keep = invLisKeep(matched.map(function (x) { return x.inv; })), mv = {};
+  matched.forEach(function (x, i) { if (!keep[i]) mv[x.id] = 1; });
+  var left = '<div class="inv-left"><div style="padding:8px 10px;font-weight:bold;color:#f0d9a0;border-bottom:1px solid #2c3246;position:sticky;top:0;background:#171b29;">請求書の明細（' + invEsc(invS.fileName) + '）</div>' +
+    d.invList.map(function (a, i) { return '<div class="li2"><b>' + (i + 1) + '</b>　' + invEsc(a.d) + '　' + invEsc(a.m) + (a.dia ? '　φ' + invEsc(a.dia) : '') + (a.len ? '×' + invNf(a.len) : '') + '　' + invNf(a.q) + '本　' + invNf(a.amt) + '円</div>'; }).join('') + '</div>';
+  var n = 0; Object.keys(mv).forEach(function () { n++; });
+  var right = '<div class="inv-right"><table class="inv-table"><thead><tr><th style="min-width:110px;"></th><th>入庫日</th><th>材質</th><th>径</th><th>長さ</th><th>本数</th><th>総額</th><th>位置の目安</th></tr></thead><tbody id="inv-sort-tb">' +
+    invS.order.map(function (id, posIdx) {
+      var it = invItemById(id), s = it.sh, hint = '';
+      if (mv[id]) hint = invSortHint(id);
+      else if (it.type === 'extra') hint = '<span class="inv-mut">請求書にない行</span>';
+      return '<tr draggable="true" data-id="' + invEsc(id) + '" class="' + (mv[id] ? 'inv-mv' : '') + '"><td style="text-align:left;white-space:nowrap;"><span class="inv-drag" title="つかんで、動かしたい位置へドラッグ">☰</span><span class="inv-pos" title="いまの並びの番号">' + (posIdx + 1) + '</span>' + (it.type === 'pair' ? '<span class="inv-matchno" title="対応する請求書の番号（左の請求書の明細の番号）">請求書 ' + (it.invIdx + 1) + '</span>' : '') + '</td><td>' + invEsc(s.d) + '</td><td class="l"><b>' + invEsc(s.m) + '</b></td><td>' + invEsc(invShow('dia', s.dia)) + '</td><td>' + invEsc(invShow('len', s.len)) + '</td><td>' + invEsc(invShow('q', s.q)) + '</td><td class="r">' + invEsc(invShow('amt', s.amt)) + '</td><td class="l" style="white-space:normal;font-size:12px;">' + hint + '</td></tr>';
+    }).join('') + '</tbody></table></div>';
+  box.innerHTML = '<div class="inv-note ' + (n ? 'warn' : 'ok') + '">' + (n ? '橙色の行（' + n + '行）が、請求書の順番と違う行です。☰をつかんで、右端の「位置の目安」の場所へ動かしてください。' : '請求書の順番に、そろいました。「シートに反映」を押してください。') + '</div><div class="inv-split">' + left + right + '</div>' +
+    '<div class="inv-row" style="justify-content:flex-start;margin-top:12px;"><button class="inv-btn or" onclick="invConfirmReorder()" ' + (invS.order.join('|') === d.items.filter(function (it) { return it.sh; }).map(function (it) { return it.sh.id; }).join('|') ? 'disabled' : '') + '>シートに反映</button><button class="inv-btn" onclick="invCancelSort()">やめる（並べ替えずに戻る）</button></div>';
+  invBindDrag();
+}
+function invLisKeep(seq) {
+  var n = seq.length, len = [], prev = [], be = 0, keep = {};
+  for (var i = 0; i < n; i++) { len[i] = 1; prev[i] = -1; for (var j = 0; j < i; j++) if (seq[j] < seq[i] && len[j] + 1 > len[i]) { len[i] = len[j] + 1; prev[i] = j; } if (len[i] > len[be]) be = i; }
+  if (n) for (var k = be; k >= 0; k = prev[k]) keep[k] = true;
+  return keep;
+}
+function invSortHint(id) {
+  // 請求書の順番で、この行の1つ前の行（動かさない行）の次、を示す
+  var it = invItemById(id), myIdx = it.invIdx, prevInv = -1, prevItem = null;
+  invS.order.forEach(function (oid) { var o = invItemById(oid); if (o.type === 'pair' && oid !== id && o.invIdx < myIdx && o.invIdx > prevInv) { prevInv = o.invIdx; prevItem = o; } });
+  if (!prevItem) return '<b class="inv-warn">いちばん上へ</b>';
+  return '<b class="inv-warn">「' + invEsc(prevItem.sh.d + ' ' + prevItem.sh.m + (prevItem.sh.dia ? ' φ' + prevItem.sh.dia : '')) + '」の次へ</b>（請求書 ' + (myIdx + 1) + '行目）';
+}
+function invBindDrag() {
+  var tb = document.getElementById('inv-sort-tb'); if (!tb) return;
+  var dragId = null;
+  tb.querySelectorAll('tr').forEach(function (tr) {
+    tr.addEventListener('dragstart', function (e) { dragId = tr.getAttribute('data-id'); tr.classList.add('inv-dragging'); e.dataTransfer.effectAllowed = 'move'; try { e.dataTransfer.setData('text/plain', dragId); } catch (x) { } });
+    tr.addEventListener('dragend', function () { tr.classList.remove('inv-dragging'); tb.querySelectorAll('tr').forEach(function (r) { r.classList.remove('inv-over-top', 'inv-over-bot'); }); });
+    tr.addEventListener('dragover', function (e) {
+      e.preventDefault(); var r = tr.getBoundingClientRect(), top = e.clientY < r.top + r.height / 2;
+      tb.querySelectorAll('tr').forEach(function (x) { x.classList.remove('inv-over-top', 'inv-over-bot'); });
+      tr.classList.add(top ? 'inv-over-top' : 'inv-over-bot');
+    });
+    tr.addEventListener('drop', function (e) {
+      e.preventDefault(); var tid = tr.getAttribute('data-id'); if (!dragId || tid === dragId) return;
+      var r = tr.getBoundingClientRect(), top = e.clientY < r.top + r.height / 2;
+      var ord = invS.order.filter(function (x) { return x !== dragId; }), at = ord.indexOf(tid) + (top ? 0 : 1);
+      ord.splice(at, 0, dragId); invS.order = ord; invRenderSort();
+    });
+  });
+}
+function invCancelSort() {
+  document.getElementById('btn-tab-invsort').style.display = 'none'; invSwitchTo('tab-price'); invRenderCompare();
+}
+function invConfirmReorder() {
+  var cur = invS.data.items.filter(function (it) { return it.sh; }).map(function (it) { return it.sh.id; });
+  var moved = 0; invS.order.forEach(function (id, i) { if (cur[i] !== id) moved++; });
+  invModal('<h3>会社別シートの行の位置を入れ替えます</h3><div>' + invEsc(invS.vendor) + '　' + invEsc(invS.start) + ' 〜 ' + invEsc(invS.end) + '</div><div style="margin:8px 0;">位置が変わる行：<b class="inv-warn">' + moved + ' 行</b></div><div class="inv-mut" style="font-size:12px;">行の中身（ID・ロットNo・金額など）は、行ごと動きます。他の月の行や月計の行は動きません。</div><div class="inv-row"><button class="inv-btn" onclick="invCloseModal()">やめる</button><button class="inv-btn or" id="inv-do" onclick="invDoReorder()">反映する</button></div>');
+}
+function invDoReorder() {
+  var b = document.getElementById('inv-do'); if (b) { b.disabled = true; b.textContent = '反映中…'; }
+  google.script.run
+    .withSuccessHandler(function (res) {
+      invCloseModal();
+      if (!res.success) { alert(res.msg); return; }
+      document.getElementById('btn-tab-invsort').style.display = 'none'; invSwitchTo('tab-price');
+      invRefresh(function () { invRenderCompare(); alert(res.msg); });
+    })
+    .withFailureHandler(function (err) { invCloseModal(); alert('エラー：' + (err && err.message ? err.message : err)); })
+    .inv_applyReorder(invS.vendor, invS.start, invS.end, invS.order);
+}
+</script>

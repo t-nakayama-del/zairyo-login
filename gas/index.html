@@ -60,6 +60,8 @@
      <button class="tab-btn" onclick="openTab('tab-price', event)">金額登録</button>
      <button class="tab-btn" onclick="openTab('tab-millsheet', event)">ミルシート登録</button>
      <button class="tab-btn" onclick="openTab('tab-latestprice', event)">最新単価取得</button>
+     <!-- 請求書の行の並べ替え画面（行の順番がずれているときだけ、js_invoice.html が表示する） -->
+     <button class="tab-btn" id="btn-tab-invsort" style="display:none;" onclick="invSwitchTo('tab-invsort')">請求書の突き合わせ</button>
      <!-- システムロック（ロック／解除の切り替え。js_lock.html） -->
      <button type="button" class="sys-lock-btn" id="sys-lock-btn" onclick="onSystemLockButton()">🔒<span>システムロック<small>棚卸しなどで入出庫を止める</small></span></button>
    </nav>
@@ -116,11 +118,23 @@
            <option value="">すべて</option>
          </select>
        </div>
+       <div style="min-width:170px;">
+         <label style="font-size:11px; font-weight:bold; display:block; margin-bottom:5px;">ロットNo</label>
+         <input type="text" id="log-search-lot" oninput="onLogLotInput()" placeholder="例: 260123（途中まででOK）" autocomplete="off"
+                style="width:100%; padding:8px; border-radius:4px; border:1px solid rgba(201,169,110,0.4); background:rgba(0,0,0,0.35); color:#e8e4d8; font-size:13px; height:38px; box-sizing:border-box;">
+       </div>
        <div style="margin-top:18px;">
          <label style="font-size:11px; font-weight:bold; display:block; margin-bottom:5px;">&nbsp;</label>
          <label style="display:flex; align-items:center; gap:6px; cursor:pointer; font-size:13px; height:38px;">
            <input type="checkbox" id="log-filter-out-only" onchange="applyOutOnlyFilter()">
            出庫中のみ
+         </label>
+       </div>
+       <div style="margin-top:18px;">
+         <label style="font-size:11px; font-weight:bold; display:block; margin-bottom:5px;">&nbsp;</label>
+         <label style="display:flex; align-items:center; gap:6px; cursor:pointer; font-size:13px; height:38px;">
+           <input type="checkbox" id="log-flow-on" onchange="onLogFlowToggle()">
+           流れ図で見る
          </label>
        </div>
        <div style="margin-top:18px;">
@@ -206,13 +220,22 @@
 
        <!-- 月計計算モード専用パネル -->
        <div id="monthly-total-panel" style="display:none; width:100%; border-top:1px solid rgba(201,169,110,0.25); padding-top:12px;">
-         <button id="btn-monthly-calc" onclick="execMonthlyTotalCalc()" class="btn-blue" style="padding:8px 20px; cursor:pointer; background:#e0893d; color:white; border:none; border-radius:4px; font-weight:bold;">計算・挿入</button>
+         <button id="btn-monthly-invoice" onclick="openInvoicePicker()" class="btn-blue" style="padding:8px 20px; cursor:pointer; background:#9a63c7; color:white; border:none; border-radius:4px; font-weight:bold;">📄 請求書を読み込む</button>
+         <button id="btn-monthly-calc" disabled onclick="execMonthlyTotalCalc()" class="btn-blue" style="padding:8px 20px; cursor:pointer; background:#e0893d; color:white; border:none; border-radius:4px; font-weight:bold; margin-left:6px;">計算・挿入</button>
          <span style="font-size:12px; color:#8a92a8; margin-left:10px;">選択した会社・期間内の「完了」データを集計し、期間内最終行の直後に月計行を挿入します。</span>
+         <div id="inv-status" style="font-size:12px; color:#8fd6ad; margin-top:6px;"></div>
+         <div id="inv-calcmsg" style="font-size:12px; margin-top:4px; color:#cfe3ff;">請求書を読み込んで、突き合わせてください。読み込むまで、月計は挿入できません。</div>
        </div>
      </div>
      <div id="price-table-container">
        <p class="no-data">会社を選択してください。</p>
      </div>
+   </div>
+
+   <!-- 請求書の突き合わせ：行の並べ替え（ずれているときだけ開く。js_invoice.html） -->
+   <div id="tab-invsort" class="tab-content">
+     <h3 class="page-title">請求書の突き合わせ（行の並べ替え）</h3>
+     <div id="tab-invsort-body"></div>
    </div>
 
    <!-- ミルシート登録タブ -->
@@ -252,6 +275,7 @@
    <?!= include('js_organize'); ?>
    <?!= include('js_log'); ?>
    <?!= include('js_price'); ?>
+   <?!= include('js_invoice'); ?>
    <?!= include('js_millsheet'); ?>
    <?!= include('js_latestprice'); ?>
    <?!= include('js_outgoing'); ?>

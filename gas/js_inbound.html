@@ -40,6 +40,10 @@ function loadInboundPage() {
 
   const mill = document.getElementById('in-millsheet');
   if (mill) mill.value = "";
+  const remarkEl = document.getElementById('in-remark');
+  if (remarkEl) remarkEl.value = "";
+  const halfEl = document.getElementById('in-halfcut');
+  if (halfEl) halfEl.checked = false;
 
   const tolMin = document.getElementById('in-tol-min');
   const tolMax = document.getElementById('in-tol-max');
@@ -233,6 +237,10 @@ async function onVendorChange(vendor) {
   refreshBreakdownRemaining();
   const mill = document.getElementById('in-millsheet');
   if (mill) mill.value = "";
+  const remarkEl = document.getElementById('in-remark');
+  if (remarkEl) remarkEl.value = "";
+  const halfEl = document.getElementById('in-halfcut');
+  if (halfEl) halfEl.checked = false;
   const thicknessCheck = document.getElementById('in-thickness-check');
   if (thicknessCheck) thicknessCheck.checked = false;
   toggleThicknessInput();
@@ -632,6 +640,10 @@ function resetInboundInputs(skipMasterRefresh) {
 
   const mill = document.getElementById('in-millsheet');
   if (mill) mill.value = "";
+  const remarkEl = document.getElementById('in-remark');
+  if (remarkEl) remarkEl.value = "";
+  const halfEl = document.getElementById('in-halfcut');
+  if (halfEl) halfEl.checked = false;
 
   // 公差入力欄を明示的にクリア
   // ★空欄のまま送信した場合は runInbound() 内で "0" として扱う
@@ -743,6 +755,22 @@ function handleDiameterInput(el) {
   resetToleranceInputs();
   resetThicknessValue();
   hideThicknessCandidates();
+}
+
+/**
+ * 備考：全角の英数字・記号・スペースを半角にする（漢字・かなはそのまま）。
+ * サーバー側（toHalfWidthRemark）でも同じ変換をして書き込む。
+ */
+function toHalfWidthRemark(str) {
+  return String(str || '')
+    .replace(/[\uFF01-\uFF5E]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0))
+    .replace(/\u3000/g, ' ')
+    .trim();
+}
+
+// 備考は自由入力なので、リスト表示（innerHTML）に入れる前に記号を無効化する
+function escapeRemarkHtml(str) {
+  return String(str || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }
 
 /**
@@ -862,10 +890,41 @@ function getBreakdownAllocated(excludeIdx) {
 }
 
 /**
- * 残り本数（入荷総数 − 内訳リストの合計）を返す。負数になる場合もそのまま返す。
+ * 半切チェックの状態。ONのとき、内訳は「切った後の本数」で入力する
+ * （長さ・入荷総数は納品書どおり。会社別シートは納品書どおり、在庫マスタは長さ半分・本数2倍）。
+ */
+function isHalfCut() {
+  const el = document.getElementById('in-halfcut');
+  return !!(el && el.checked);
+}
+
+/**
+ * 内訳で振り分けるべき本数の合計（半切なら入荷総数の2倍、そうでなければ入荷総数）
+ */
+function getInboundNeededCount() {
+  return getInboundTotalCount();
+}
+
+/**
+ * 半切チェックを付け外ししたとき：内訳の必要本数が変わるので、残り表示などを更新し直す
+ */
+function onHalfCutChange() {
+  // 入荷総数は、半切ON＝切った後の本数（納品書の2倍）、OFF＝納品書の本数。チェックに合わせて自動で2倍／半分にする
+  const el = document.getElementById('in-total-count');
+  if (el) {
+    const cur = parseInt(el.value, 10) || 0;
+    if (cur > 0) el.value = isHalfCut() ? cur * 2 : Math.max(1, Math.ceil(cur / 2));
+  }
+  onTotalCountInput();
+  refreshBreakdownRemaining();
+  refreshBreakdownAddButton();
+}
+
+/**
+ * 残り本数（内訳で振り分けるべき本数 − 内訳リストの合計）を返す。負数になる場合もそのまま返す。
  */
 function getBreakdownRemaining(excludeIdx) {
-  return getInboundTotalCount() - getBreakdownAllocated(excludeIdx);
+  return getInboundNeededCount() - getBreakdownAllocated(excludeIdx);
 }
 
 /**
@@ -894,7 +953,7 @@ function refreshBreakdownRemaining() {
   //   （総数が未入力の間は0%のまま。残り0で埋まったら緑に変える）
   const progressFill = document.getElementById('breakdown-progress-fill');
   if (progressFill) {
-    const total = getInboundTotalCount();
+    const total = getInboundNeededCount();
     const allocated = getBreakdownAllocated(breakdownEditIndex);
     const pct = total > 0 ? Math.max(0, Math.min(100, (allocated / total) * 100)) : 0;
     progressFill.style.width = pct + '%';
@@ -970,6 +1029,21 @@ function refreshBreakdownAddButton() {
  * 手配番号を入力した場合は "月.日-枚目" 形式（例: 4.21-1）であることを確認する
  * （空欄＝フリー在庫は常に許可する）。
  */
+/**
+ * 内訳のうち、手配番号が同じもの（フリー在庫どうしも）を1件にまとめる。
+ * 例：フリー1本 ＋ フリー2本 → フリー3本。順番は最初に出てきた順のまま。
+ */
+function mergeBreakdownEntries(list) {
+  const out = [];
+  (list || []).forEach(b => {
+    const key = String(b.jobNum || '').trim();
+    const found = out.find(x => String(x.jobNum || '').trim() === key);
+    if (found) found.count += Number(b.count) || 0;
+    else out.push({ count: Number(b.count) || 0, jobNum: key });
+  });
+  return out;
+}
+
 function addOrUpdateBreakdownEntry() {
   const countVal = parseInt(document.getElementById('breakdown-input-count').value, 10) || 0;
   const jobNum = document.getElementById('breakdown-input-jobnum').value.trim();
@@ -985,6 +1059,7 @@ function addOrUpdateBreakdownEntry() {
   } else {
     inboundBreakdown.push({ count: countVal, jobNum: jobNum });
   }
+  inboundBreakdown = mergeBreakdownEntries(inboundBreakdown); // 同じ手配番号（フリー含む）は1件にまとめる
   cancelBreakdownEdit(); // 入力欄のクリア・訂正モード解除（リスト再描画はrenderBreakdownList経由）
   renderBreakdownList();
   refreshBreakdownRemaining();
@@ -1113,6 +1188,7 @@ function validateForm() {
     // ★修正：公差MIN/MAXは任意入力のため必須チェックを削除
     //         空欄の場合は runInbound() 内で "0" として自動補完される
     getVal('in-length') !== "" &&
+    (!isHalfCut() || (Number(lenRaw(getVal('in-length'))) > 0 && Number(lenRaw(getVal('in-length'))) % 2 === 0 && getInboundTotalCount() % 2 === 0)) &&
     isThicknessOk &&
     isBreakdownOk;
 
@@ -1173,18 +1249,21 @@ function refreshInboundPreview() {
   setText('preview-thickness', thickness ? (/^[\d.]+$/.test(thickness) ? thickness + 'mm' : thickness) : 'なし');
 
   const totalCount = getInboundTotalCount();
-  setText('preview-total', totalCount > 0 ? totalCount + '本' : '未入力');
+  setText('preview-total', totalCount > 0
+    ? (isHalfCut() ? `切った後 ${totalCount}本（納品書 ${Math.floor(totalCount / 2)}本）` : totalCount + '本')
+    : '未入力');
 
   const listEl = document.getElementById('preview-breakdown-list');
   if (listEl) {
     // ★「残りをフリー在庫として登録する」がチェックされていれば、確定時に自動追加される
     //   残り分もプレビューに反映する（buildInboundFormData()と同じ考え方）
-    const rows = inboundBreakdown.map(b => ({ count: b.count, jobNum: b.jobNum }));
+    let rows = inboundBreakdown.map(b => ({ count: b.count, jobNum: b.jobNum }));
     const remainderCheck = document.getElementById('breakdown-remainder-free-check');
     const remaining = getBreakdownRemaining();
     if (remainderCheck && remainderCheck.checked && remaining > 0) {
       rows.push({ count: remaining, jobNum: '' });
     }
+    rows = mergeBreakdownEntries(rows);
     listEl.innerHTML = rows.length === 0
       ? '<div style="color:#6a7180;">未入力</div>'
       : rows.map(r =>
@@ -1193,6 +1272,35 @@ function refreshInboundPreview() {
   }
 
   setText('preview-millsheet', getVal('in-millsheet') || '未入力');
+  setText('preview-remark', toHalfWidthRemark(getVal('in-remark')) || 'なし');
+
+  // 半切：在庫マスタに入る長さ・内訳の数え方を知らせる
+  const halfOn = isHalfCut();
+  const lenNum = Number(lenRaw(getVal('in-length'))) || 0;
+  const halfLen = lenNum > 0 ? lenNum / 2 : 0;
+  const tcLabel = document.getElementById('total-count-label');
+  if (tcLabel) tcLabel.textContent = halfOn ? '📦 入荷総数（切った後の本数）' : '📦 入荷総数';
+  const tcNow = getInboundTotalCount();
+  const hcNote = document.getElementById('halfcut-note');
+  if (hcNote) {
+    hcNote.style.display = halfOn ? '' : 'none';
+    hcNote.textContent = (lenNum > 0 && lenNum % 2 !== 0)
+      ? '※長さが奇数です。半分にできません'
+      : (tcNow % 2 !== 0
+        ? '※切った後の本数が奇数です（納品書の本数×2 になります）'
+        : `納品書 ${tcNow / 2}本 × 2 ＝ ${tcNow}本　／　会社別シートは納品書どおり、在庫マスタは ${halfLen > 0 ? fmtLen(String(halfLen)) + 'mm' : '半分の長さ'} で登録`);
+    hcNote.style.color = ((lenNum > 0 && lenNum % 2 !== 0) || tcNow % 2 !== 0) ? '#e8766d' : '#9fd3b4';
+  }
+  const bdNote = document.getElementById('breakdown-halfcut-note');
+  if (bdNote) {
+    bdNote.style.display = halfOn ? '' : 'none';
+    bdNote.textContent = `半切のため、切った後${halfLen > 0 ? '（' + fmtLen(String(halfLen)) + 'mm）' : ''}の本数で入力`;
+  }
+  const hcRow = document.getElementById('preview-halfcut-row');
+  if (hcRow) {
+    hcRow.style.display = halfOn ? 'flex' : 'none';
+    setText('preview-halfcut', halfLen > 0 ? `在庫マスタ ${fmtLen(String(halfLen))}mm で登録` : '長さを入力してください');
+  }
 }
 
 /**
@@ -1424,12 +1532,13 @@ function buildInboundFormData() {
   // 内訳リスト：手配番号ごと／フリー在庫ごとに分けた本数の一覧。
   // 「残りをフリー在庫として登録する」がチェックされていれば、残り本数分をフリー在庫の
   // 内訳として自動的に追加する（内訳の合計が常に入荷総数と一致するようにする）。
-  const breakdown = inboundBreakdown.map(b => ({ count: b.count, jobNum: b.jobNum }));
+  let breakdown = inboundBreakdown.map(b => ({ count: b.count, jobNum: b.jobNum }));
   const remainderCheck = document.getElementById('breakdown-remainder-free-check');
   const remaining = getBreakdownRemaining();
   if (remainderCheck && remainderCheck.checked && remaining > 0) {
     breakdown.push({ count: remaining, jobNum: '' });
   }
+  breakdown = mergeBreakdownEntries(breakdown); // 既にあるフリー在庫の内訳と、残りのフリー在庫を1件に
 
   return {
     date:      document.getElementById('in-date').value,
@@ -1441,6 +1550,8 @@ function buildInboundFormData() {
     vendor:    document.getElementById('in-vendor').value,
     millSheet: document.getElementById('in-millsheet') ?
                document.getElementById('in-millsheet').value : "",
+    halfCut:   isHalfCut(),
+    remark:    toHalfWidthRemark(document.getElementById('in-remark') ? document.getElementById('in-remark').value : ""),
     breakdown: breakdown
   };
 }
@@ -1459,7 +1570,9 @@ function buildInboundConfirmSummary(data) {
   if (data.length) lines.push(`長さ：${fmtLen(data.length)}mm`);
   if (data.thickness) lines.push(`厚さ：${data.thickness}`);
   const total = (data.breakdown || []).reduce((s, b) => s + Number(b.count), 0);
-  lines.push(`入荷総数：${total}本`);
+  if (data.remark) lines.push(`備考：${data.remark}`);
+  if (data.halfCut) lines.push(`半切：在庫マスタには ${fmtLen(String(Number(data.length) / 2))}mm で登録（内訳は切った後の本数）`);
+  lines.push(data.halfCut ? `入荷総数：納品書 ${total / 2}本（切った後 ${total}本）` : `入荷総数：${total}本`);
   (data.breakdown || []).forEach(b => {
     lines.push(`　・${b.count}本　→　${b.jobNum ? '手配番号:' + b.jobNum : 'フリー在庫'}`);
   });
@@ -1564,6 +1677,14 @@ function addCurrentToInboundQueue() {
   }
 
   showInboundToast(`リストに追加しました（現在 ${inboundQueue.length} 件、予定ロット: ${data.predictedLot || '-'}）`);
+
+  // 続けて次の品目を入力できるよう、材質欄まで画面を戻してカーソルを入れる
+  // （追加ボタンは画面の下の方にあるため、毎回マウスで戻さなくて済むようにする）
+  const matInput = document.getElementById('in-material');
+  if (matInput) {
+    if (matInput.scrollIntoView) matInput.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    setTimeout(() => { try { matInput.focus({ preventScroll: true }); } catch (e) { matInput.focus(); } }, 450);
+  }
 }
 
 /**
@@ -1626,11 +1747,16 @@ function editInboundQueueEntry(idx) {
   if (lengthInput) lengthInput.value = fmtLen(item.length || '');
   const millInput = document.getElementById('in-millsheet');
   if (millInput) millInput.value = item.millSheet || '';
+  const remarkInput = document.getElementById('in-remark');
+  if (remarkInput) remarkInput.value = item.remark || '';
 
+  const halfInput = document.getElementById('in-halfcut');
+  if (halfInput) halfInput.checked = !!item.halfCut;
   inboundBreakdown = (item.breakdown || []).map(b => ({ count: b.count, jobNum: b.jobNum }));
   cancelBreakdownEdit();
   const totalCountInput = document.getElementById('in-total-count');
   if (totalCountInput) {
+    // 半切のときは、内訳の合計は切った後の本数＝入荷総数（納品書の本数）の2倍
     const total = inboundBreakdown.reduce((s, b) => s + Number(b.count), 0);
     totalCountInput.value = total > 0 ? String(total) : '';
   }
@@ -1642,8 +1768,13 @@ function editInboundQueueEntry(idx) {
   const cancelBtn = document.getElementById('btn-inbound-queue-cancel-edit');
   if (cancelBtn) cancelBtn.style.display = '';
 
+  setInboundQueueFoldOpen(false);
   renderInboundQueueList();
   validateForm();
+  // 入力欄が見える位置まで戻す（リストが画面の下の方にあるため）
+  const firstField = document.getElementById('in-date');
+  if (firstField && firstField.scrollIntoView) firstField.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  showInboundToast(`${idx + 1}件目を入力欄に戻しました。直したら「この内容でリストを更新」を押してください。`);
 }
 
 /**
@@ -1722,6 +1853,7 @@ function renderInboundQueueList() {
   const submitWrap = document.getElementById('inbound-queue-submit-wrap');
   const submitBtn = document.getElementById('btn-inbound-queue-submit');
   if (!container) return;
+  updateInboundQueueFold();
 
   if (inboundQueue.length === 0) {
     container.innerHTML = '';
@@ -1750,7 +1882,9 @@ function renderInboundQueueList() {
     if (item.diameter) lineParts.push(`φ${item.diameter}`);
     if (tolLabel) lineParts.push(`公差:${tolLabel}`);
     if (item.length) lineParts.push(`L${fmtLen(item.length)}`);
-    lineParts.push(`合計${total}本`);
+    lineParts.push(item.halfCut ? `合計${total / 2}本` : `合計${total}本`);
+    if (item.halfCut) lineParts.push(`<span style="color:#f0d9a0; font-weight:bold;">【半切】在庫 ${fmtLen(String(Number(item.length) / 2))}mm</span>`);
+    if (item.remark) lineParts.push(`<span style="color:#9fd3b4;">備考:${escapeRemarkHtml(item.remark)}</span>`);
     if (breakdownLabel) lineParts.push(`<span style="color:#8a92a8;">[${breakdownLabel}]</span>`);
     // ★予定ロット番号は、追加・削除・日付変更などのたびにrecalcQueueLotPreviews()で
     //   その時点の最新値に振り直されるため、常に今の予定値を表す
@@ -1767,6 +1901,42 @@ function renderInboundQueueList() {
 
   if (submitWrap) submitWrap.style.display = '';
   if (submitBtn) submitBtn.textContent = `リストの内容をまとめて登録する（${inboundQueue.length}件）`;
+}
+
+/**
+ * まとめて登録リストの折りたたみ帯：件数・訂正中の表示を更新する。
+ * リストが空の間は帯ごと隠す。開閉の状態は触らない（追加しても自動では開かない）。
+ */
+function updateInboundQueueFold() {
+  const fold = document.getElementById('inbound-queue-fold');
+  const hd = document.getElementById('inbound-queue-fold-hd');
+  const title = document.getElementById('inbound-queue-fold-title');
+  if (!fold || !title) return;
+  const n = inboundQueue.length;
+  fold.style.display = n > 0 ? '' : 'none';
+  if (n === 0) { setInboundQueueFoldOpen(false); return; }
+  const editing = queueEditIndex !== null;
+  if (editing) {
+    title.innerHTML = `✏️ 訂正中（${queueEditIndex + 1}件目）<span style="font-weight:normal; font-size:0.9em;"> ─ 上の入力欄で直して「この内容でリストを更新」を押してください</span>`;
+  } else {
+    title.innerHTML = `📋 まとめて登録リスト（${n}件）<span style="font-weight:normal; color:#8a92a8; font-size:0.9em;">　タップで開く</span>`;
+  }
+  if (hd) {
+    hd.style.background = editing ? '#3a2e12' : '#1c2030';
+    hd.style.color = editing ? '#f0d9a0' : '#e8e4d8';
+  }
+}
+
+function setInboundQueueFoldOpen(open) {
+  const body = document.getElementById('inbound-queue-fold-body');
+  const arrow = document.getElementById('inbound-queue-fold-arrow');
+  if (body) body.style.display = open ? '' : 'none';
+  if (arrow) arrow.style.transform = open ? 'rotate(180deg)' : '';
+}
+
+function toggleInboundQueueFold() {
+  const body = document.getElementById('inbound-queue-fold-body');
+  setInboundQueueFoldOpen(!!body && body.style.display === 'none');
 }
 
 /**
@@ -1909,7 +2079,7 @@ function hideJobNumCandidatesDelayed() {
 const INBOUND_FIELD_ORDER = [
   'in-date', 'in-vendor', 'in-material', 'in-material-new',
   'in-diameter', 'in-diameter-new', 'in-tol-min', 'in-tol-max', 'in-thickness',
-  'in-length', 'in-total-count', 'breakdown-input-count', 'breakdown-input-jobnum', 'in-millsheet'
+  'in-length', 'in-total-count', 'breakdown-input-count', 'breakdown-input-jobnum', 'in-millsheet', 'in-remark'
 ];
 
 /**

@@ -74,6 +74,16 @@ function normalizeHyphensByContext(str) {
   });
 }
 
+/**
+ * 備考：全角の英数字・記号・スペースを半角にする（漢字・かなはそのまま）。
+ */
+function toHalfWidthRemark(str) {
+  return String(str || "")
+    .replace(/[\uFF01-\uFF5E]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0))
+    .replace(/\u3000/g, " ")
+    .trim();
+}
+
 function toHalfWidthAlnum(str) {
   let result = String(str || "");
   result = result.replace(/[Ａ-Ｚａ-ｚ０-９]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0));
@@ -500,10 +510,29 @@ function execInbound(formData) {
     // ★内訳リスト：1回の物理的な入荷を、手配番号ごと／フリー在庫ごとに複数の内訳に
     //   分けて登録できる（例：60本入荷のうち10本→手配A、30本→手配B、20本→フリー）。
     //   jobNumが空欄の内訳はフリー在庫として登録する。
-    const breakdown = (formData.breakdown || [])
+    const breakdown = [];
+    // 手配番号が同じ内訳（フリー在庫どうしも）は1件にまとめて、在庫マスタに同じ手配番号の行が分かれて並ばないようにする
+    (formData.breakdown || [])
       .map(b => ({ count: Number(b.count) || 0, jobNum: String(b.jobNum || "").trim() }))
-      .filter(b => b.count > 0);
-    const rawCount = breakdown.reduce((sum, b) => sum + b.count, 0); // 会社別シートに登録する合計受入数
+      .filter(b => b.count > 0)
+      .forEach(b => {
+        const same = breakdown.find(x => x.jobNum === b.jobNum);
+        if (same) same.count += b.count; else breakdown.push(b);
+      });
+    const breakdownTotal = breakdown.reduce((sum, b) => sum + b.count, 0); // 内訳の合計本数
+
+    // ★半切：納品書どおり（例 4000mm・2本）を会社別シートに、在庫マスタには半分の長さ（2000mm）・
+    //   2倍の本数で登録する。内訳（breakdown）は「切った後の本数」で渡ってくる。
+    //   在庫マスタの各行の元ID（M列）は、会社別シートの受入行と同じ newId のまま。
+    const halfCut = formData.halfCut === true || formData.halfCut === "true";
+    const lengthNum = Number(formData.length);
+    if (halfCut) {
+      if (!(lengthNum > 0) || lengthNum % 2 !== 0) throw new Error("半切の長さが奇数です。半分にできません。");
+      if (breakdownTotal % 2 !== 0) throw new Error("半切の内訳の合計（切った後の本数）が奇数です。");
+    }
+    const stockLength = halfCut ? String(lengthNum / 2) : formData.length; // 在庫マスタの長さ
+    const rawCount = halfCut ? breakdownTotal / 2 : breakdownTotal;        // 会社別シートに登録する合計受入数（納品書の本数）
+    const remarkText = (halfCut ? "半切" : "") + ((halfCut && toHalfWidthRemark(formData.remark)) ? " " : "") + toHalfWidthRemark(formData.remark);
 
     // ── 材料マスタ（会社別シート）への登録 ──────────────────────
     // ★内訳が何件に分かれていても、1回の入荷として常に1行・1ロットだけ登録する。
@@ -524,7 +553,7 @@ function execInbound(formData) {
       "",                        // N: 総額(最終)（金額登録時に記載）
       "",                        // O: (空欄)
       "",                        // P: 本×単価チェック（金額登録時に記載）
-      "",                        // Q: 備考
+      remarkText,                // Q: 備考（半切なら先頭に「半切」。全角英数字・記号・スペースは半角に）
       formData.millSheet || "",  // R: ミルシート番号
       "受入",                    // S: 完了フラグ
       finalLot                   // T: ロットNo（在庫マスタH列と同じ番号。受入IDが無い行でもロットNoで受入元を辿れるようにする）
@@ -535,6 +564,8 @@ function execInbound(formData) {
     //   書き込み直後に書式を「プレーンテキスト」に固定したうえで値を再設定することで、
     //   数値への自動変換を防ぎ、常に文字列として左詰め表示にする。
     mSheet.getRange(mSheet.getLastRow(), 4).setNumberFormat('@').setValue(cleanMat); // D列: 材質
+    // ★備考（Q列）も文字のまま残す（"1-2" が日付に、"3.3" が数値に変わらないように）
+    if (remarkText) mSheet.getRange(mSheet.getLastRow(), 17).setNumberFormat('@').setValue(remarkText);
     // ★公差（G列）・厚さ（H列）も文字のまま残す。"+0.03-0" のような公差が数式として計算されたり、
     //   厚さ "2.0" が数値の 2 になったりしないようにする
     mSheet.getRange(mSheet.getLastRow(), 7, 1, 2).setNumberFormat('@').setValues([[tolerance, formData.thickness || ""]]);
@@ -553,7 +584,7 @@ function execInbound(formData) {
         generateRandomID(),       // A列 : ID
         stockMaterial,             // B列 : 材質（通称名）
         cleanDia,                 // C列 : 径
-        formData.length,          // D列 : 長さ
+        stockLength,              // D列 : 長さ（半切のときは半分の長さ）
         tolerance,                 // E列 : 公差（統合 例:"0-0.04"）
         formData.thickness || "", // F列 : 厚さ
         entry.count,              // G列 : 在庫数

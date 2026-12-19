@@ -360,6 +360,7 @@ function onPriceModeChange() {
  const vendorSel  = document.getElementById('price-vendor-select');
  const startInput = document.getElementById('price-search-start');
  const endInput   = document.getElementById('price-search-end');
+ if (typeof invReset === 'function') invReset(); // 請求書の突き合わせ中なら、やめて元に戻す
 
  // 会社選択をリセット
  if (vendorSel) vendorSel.value = "";
@@ -431,6 +432,7 @@ function fetchCompletedPriceListByVendor() {
  if (!vendor) { alert('会社を選択してください。'); return; }
  if (!start || !end) { alert('開始日と終了日の両方を選択してください。'); return; }
 
+ if (typeof invReset === 'function') invReset(); // 一覧表示し直したら、請求書の突き合わせはやめる
  currentPriceVendor = vendor;
  container.innerHTML = '<p class="no-data">データを取得中...</p>';
 
@@ -820,6 +822,7 @@ async function executeBulkCorrection() {
 */
 function onPriceVendorChange() {
  currentPriceVendor = document.getElementById('price-vendor-select').value;
+ if (typeof invReset === 'function') invReset(); // 会社を変えたら、請求書の突き合わせはやめる
  const mode = document.querySelector('input[name="price-mode"]:checked')?.value || 'normal';
  if (mode === 'normal') {
    loadRoundingRuleForVendor(currentPriceVendor);
@@ -891,6 +894,7 @@ function execMonthlyTotalCalc(forceUpdate) {
 
  if (!vendor) { alert('会社を選択してください。'); return; }
  if (!start || !end) { alert('開始日と終了日の両方を選択してください。'); return; }
+ if (typeof invCalcGuard === 'function' && !invCalcGuard()) return; // 請求書と合わない行（赤）が残っていれば止める
  if (!forceUpdate && !confirm(`${vendor} の ${start} 〜 ${end} で月計を計算・挿入します。よろしいですか？`)) return;
 
  const btn = document.getElementById('btn-monthly-calc');
@@ -899,8 +903,8 @@ function execMonthlyTotalCalc(forceUpdate) {
 
  google.script.run
    .withSuccessHandler(res => {
-     btn.disabled = false;
      btn.textContent = '計算・挿入';
+     if (typeof invUpdateCalc === 'function') invUpdateCalc(); else btn.disabled = false; // 請求書の突き合わせの状態に合わせる
 
      if (!res.success && res.duplicate) {
        if (confirm(res.msg + '\n更新しますか？')) {
@@ -912,8 +916,8 @@ function execMonthlyTotalCalc(forceUpdate) {
    })
    .withFailureHandler(err => {
      alert('エラー: ' + err);
-     btn.disabled = false;
      btn.textContent = '計算・挿入';
+     if (typeof invUpdateCalc === 'function') invUpdateCalc(); else btn.disabled = false; // 請求書の突き合わせの状態に合わせる
    })
    .price_insertMonthlyTotal(vendor, start, end, !!forceUpdate);
 }

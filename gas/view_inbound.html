@@ -122,7 +122,7 @@
         <div style="display: flex; gap: 40px;">
           <div style="flex-shrink: 0;">
             <label style="display: block; font-size: 0.9em; font-weight: bold; margin-bottom: 10px;">📏 長さ</label>
-            <div style="display: flex; align-items: center; gap: 10px;">
+            <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
               <input type="text" id="in-length" maxlength="7" inputmode="decimal" placeholder="500" style="width: 150px; min-width: 0; height: 45px; border: 1px solid rgba(201,169,110,0.45); border-radius: 6px; padding: 0 15px; box-sizing: border-box;" oninput="handleLengthInput(this);">
               <span style="font-weight: bold; color: #8a92a8;">mm</span>
             </div>
@@ -134,6 +134,11 @@
               <button type="button" class="quick-len-chip" onclick="applyQuickLength(this, 3000)">3000</button>
             </div>
           </div>
+          <div style="flex:1; min-width:200px;">
+            <label style="display: block; font-size: 0.9em; font-weight: bold; margin-bottom: 10px;">📝 備考（任意）</label>
+            <input type="text" id="in-remark" maxlength="60" placeholder="例: 第二工場／直送 山田センタ" autocomplete="off" style="width: 100%; max-width: 360px; height: 45px; border: 1px solid rgba(201,169,110,0.45); border-radius: 6px; padding: 0 15px; box-sizing: border-box;" oninput="validateForm();">
+            <p style="font-size: 0.8em; color: #8a92a8; margin: 8px 0 0 0;">※どの文字も入力できます。シートへは英数字・記号・スペースだけ半角にして書き込みます（漢字・かなはそのまま）。</p>
+          </div>
         </div>
       </div>
 
@@ -142,7 +147,7 @@
         <h4 style="font-size:1em; margin:0 0 18px 0; color:#f0d9a0; font-weight:bold;">数量・内訳</h4>
 
         <div id="total-count-section" style="flex-shrink: 0; margin-bottom: 22px;">
-          <label style="display: block; font-size: 0.9em; font-weight: bold; margin-bottom: 10px;">📦 入荷総数</label>
+          <label id="total-count-label" style="display: block; font-size: 0.9em; font-weight: bold; margin-bottom: 10px;">📦 入荷総数</label>
           <div style="display: flex; align-items: center; gap: 8px;">
             <button type="button" onclick="changeInTotalCount(-1)"
                     style="width:40px; height:40px; border:1px solid rgba(201,169,110,0.45); background:rgba(255,255,255,0.08); color:#e8e4d8; cursor:pointer; border-radius:8px; font-size:1.3em; font-weight:bold; line-height:40px; text-align:center; box-sizing:border-box;">－</button>
@@ -151,13 +156,18 @@
             <button type="button" onclick="changeInTotalCount(1)"
                     style="width:40px; height:40px; border:1px solid rgba(201,169,110,0.45); background:rgba(255,255,255,0.08); color:#e8e4d8; cursor:pointer; border-radius:8px; font-size:1.3em; font-weight:bold; line-height:40px; text-align:center; box-sizing:border-box;">＋</button>
             <span style="font-weight: bold; color: #8a92a8;">本</span>
+              <label style="display:flex; align-items:center; gap:6px; margin-left:14px; font-weight:bold; cursor:pointer; color:#f0d9a0; white-space:nowrap;">
+                <input type="checkbox" id="in-halfcut" onchange="onHalfCutChange()" style="width:20px; height:20px;">
+                <span>✂️ 半切</span>
+              </label>
           </div>
+          <p id="halfcut-note" style="display:none; font-size:0.85em; color:#9fd3b4; margin:8px 0 0 0; font-weight:bold;"></p>
           <p style="font-size: 0.8em; color: #e8766d; margin: 8px 0 0 0; font-weight: bold;">※この入荷全体の合計本数です。下の内訳で手配番号・フリー在庫に振り分けます</p>
         </div>
 
         <div id="breakdown-section" style="border: 1px solid rgba(201,169,110,0.3); border-radius: 10px; padding: 18px 22px; background: rgba(255,255,255,0.03);">
           <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom: 10px; flex-wrap:wrap; gap:10px;">
-            <span style="font-weight:bold; font-size:0.92em; color:#d9b76a;">🔢 内訳（手配番号 または フリー在庫）</span>
+            <span><span style="font-weight:bold; font-size:0.92em; color:#d9b76a;">🔢 内訳（手配番号 または フリー在庫）</span><span id="breakdown-halfcut-note" style="display:none; font-size:0.8em; color:#9fd3b4; font-weight:bold; margin-left:10px;"></span></span>
             <span id="breakdown-remaining-display" style="font-weight:bold; font-size:1em; color:#e8766d;">残り 0 本</span>
           </div>
 
@@ -234,6 +244,10 @@
           </div>
 
           <div style="display:flex; justify-content:space-between; gap:10px;"><span style="color:#8a92a8; flex-shrink:0;">ミルシート番号</span><span id="preview-millsheet" style="text-align:right;">未入力</span></div>
+
+          <div style="display:flex; justify-content:space-between; gap:10px;"><span style="color:#8a92a8; flex-shrink:0;">備考</span><span id="preview-remark" style="text-align:right;">なし</span></div>
+
+          <div id="preview-halfcut-row" style="display:none; justify-content:space-between; gap:10px;"><span style="color:#8a92a8; flex-shrink:0;">半切</span><span id="preview-halfcut" style="text-align:right; color:#9fd3b4; font-weight:bold;"></span></div>
         </div>
 
         <div style="margin-top:18px; background: rgba(217,83,79,0.12); padding: 10px 14px; border-radius: 8px; border: 1px solid rgba(217,83,79,0.4);">
@@ -251,16 +265,20 @@
   </div>
 
   <div id="inbound-queue-section" style="margin-top: 26px; border-top: 2px dashed rgba(201,169,110,0.3); padding-top: 20px;">
-    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom: 10px; flex-wrap: wrap; gap: 10px;">
-      <span style="font-weight:bold; font-size:0.95em; color:#d9b76a;">📋 同じ業者でまとめて登録（任意）</span>
-      <div style="display:flex; gap:10px;">
-        <button type="button" id="btn-inbound-queue-cancel-edit" onclick="cancelInboundQueueEdit()" class="btn-outline" style="display:none; padding:8px 16px; border-radius:6px; font-weight:bold; cursor:pointer;">訂正をやめる</button>
-        <button type="button" id="btn-inbound-queue-add" onclick="addCurrentToInboundQueue()" class="btn-outline" style="padding:8px 16px; border-radius:6px; font-weight:bold; cursor:pointer;">＋ この内容をリストに追加</button>
-      </div>
+    <div style="display:flex; justify-content:flex-start; align-items:center; gap:10px; flex-wrap:wrap; margin: 10px 0;">
+      <button type="button" id="btn-inbound-queue-add" onclick="addCurrentToInboundQueue()" class="btn-outline" style="padding:12px 22px; border-radius:8px; font-weight:bold; cursor:pointer;">＋ この内容をリストに追加</button>
+      <button type="button" id="btn-inbound-queue-cancel-edit" onclick="cancelInboundQueueEdit()" class="btn-outline" style="display:none; padding:12px 18px; border-radius:8px; font-weight:bold; cursor:pointer;">訂正をやめる</button>
     </div>
-    <p style="font-size: 0.8em; color: #8a92a8; margin: 0 0 10px 0;">※上の入力内容を1件のリストに積んでから、最後にまとめて登録できます（材質・径違いの複数スペックが同じ業者から届いた時用）。入力欄は追加のたびに自動でリセットされます（業者はそのまま）。<br>※リストから削除すると、ロットNo(予定)をサーバーに再確認して振り直すため数秒かかります。</p>
-    <div id="inbound-queue-list"></div>
-    <div id="inbound-queue-submit-wrap" style="display:none; margin-top:15px; text-align:center;">
-      <button type="button" id="btn-inbound-queue-submit" onclick="submitInboundQueue()" class="btn-orange" style="padding:12px 30px; border-radius:8px; font-weight:bold; font-size:1em; cursor:pointer;">リストの内容をまとめて登録する</button>
+    <p style="font-size: 0.8em; color: #8a92a8; margin: 0 0 10px 0;">※上の入力内容を1件のリストに積んでから、最後にまとめて登録できます（材質・径違いの複数スペックが同じ業者から届いた時用）。入力欄は追加のたびに自動でリセットされます（業者はそのまま）。リストは下の帯をタップすると開きます。<br>※リストから削除すると、ロットNo(予定)をサーバーに再確認して振り直すため数秒かかります。</p>
+    <div id="inbound-queue-fold" style="display:none; border:1px solid rgba(201,169,110,0.3); border-radius:10px; overflow:hidden;">
+      <button type="button" id="inbound-queue-fold-hd" onclick="toggleInboundQueueFold()" style="width:100%; display:flex; justify-content:space-between; align-items:center; padding:12px 14px; background:#1c2030; color:#e8e4d8; border:none; font-weight:bold; font-size:0.92em; cursor:pointer; text-align:left;">
+        <span id="inbound-queue-fold-title"></span><span id="inbound-queue-fold-arrow" style="transition:transform .2s;">▾</span>
+      </button>
+      <div id="inbound-queue-fold-body" style="display:none; padding:12px;">
+        <div id="inbound-queue-list"></div>
+        <div id="inbound-queue-submit-wrap" style="display:none; margin-top:15px; text-align:center;">
+          <button type="button" id="btn-inbound-queue-submit" onclick="submitInboundQueue()" class="btn-orange" style="width:100%; padding:14px 30px; border-radius:8px; font-weight:bold; font-size:1em; cursor:pointer;">リストの内容をまとめて登録する</button>
+        </div>
+      </div>
     </div>
   </div>

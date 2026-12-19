@@ -9,6 +9,7 @@ function logFilterLogs() {
     const fName     = document.getElementById('log-search-name')?.value || "";
     const fDateFrom = document.getElementById('search-log-from')?.value || "";
     const fDateTo   = document.getElementById('search-log-to')?.value   || "";
+    const fLot      = normalizeLogLot(document.getElementById('log-search-lot')?.value || "");
 
     const rows = document.querySelectorAll('#log-table-body tr');
     rows.forEach(row => {
@@ -18,9 +19,11 @@ function logFilterLogs() {
       const textOutDate = row.cells[10].textContent; // 10:出庫日
       const rowDate     = textOutDate.split(' ')[0].replace(/\//g, '-');
 
+      const textLot     = normalizeLogLot(row.cells[7].textContent); // 7:ロット
       let show = true;
       if (fMat      && textMat  !== fMat)  show = false;
       if (fName     && textName !== fName) show = false;
+      if (fLot      && textLot.indexOf(fLot) === -1) show = false;
       if (fDateFrom && rowDate  <  fDateFrom) show = false;
       if (fDateTo   && rowDate  >  fDateTo)   show = false;
       row.style.display = show ? "" : "none";
@@ -105,6 +108,8 @@ function getLogTypeInfo(row) {
 
 // 読み込んだ生データを保持（出庫中フィルター用）
 let _logData = [];
+// 出庫中フィルター適用後の、いま表示の元になっているデータ（流れ図・ロット絞り込みで使う）
+let _lastLogDisplay = [];
 
 /**
  * ログテーブルの描画（外部から呼ぶエントリポイント）
@@ -145,7 +150,8 @@ function applyOutOnlyFilter() {
     );
   }
 
-  _renderLogTableWith(displayData);
+  _lastLogDisplay = displayData;
+  _drawLog(displayData);
 }
 
 /**
@@ -242,7 +248,7 @@ function _renderLogTableWith(data) {
         `<td>${tolDisp}</td>` +
         `<td>${row[5] || ""}</td>` +
         `<td>${row[6] || ""}</td>` +
-        `<td>${row[7] || ""}</td>` +
+        `<td><span class="log-lot-link" data-lot="${String(row[7] || "").replace(/"/g, '')}">${row[7] || ""}</span></td>` +
         `<td>${row[9] || ""}</td>` +
         `<td>${row[10] || ""}</td>` +
         `<td>${row[11] || ""}</td>` +
@@ -290,10 +296,151 @@ function populateLogDropdowns(data) {
 function resetLogFilters() {
   document.getElementById('log-search-mat').value = "";
   document.getElementById('log-search-name').value = "";
+  const lotEl = document.getElementById('log-search-lot');
+  if (lotEl) lotEl.value = "";
+  const flowCb = document.getElementById('log-flow-on');
+  if (flowCb) flowCb.checked = false;
   const cb = document.getElementById('log-filter-out-only');
   if (cb) cb.checked = false;
   // applyOutOnlyFilter を呼ぶことで _logData から全件再描画する
   // （logFilterLogs だと DOM フィルターしか行われず、フィルター済み状態から戻れない）
   applyOutOnlyFilter();
+}
+
+/**
+ * ロットNoの入力・表示を比べやすい形にそろえる（全角→半角、空白を除く、英字は大文字）
+ */
+function normalizeLogLot(v) {
+  return String(v == null ? '' : v)
+    .replace(/[Ａ-Ｚａ-ｚ０-９]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0))
+    .replace(/[\s\u3000]/g, '')
+    .toUpperCase();
+}
+
+/**
+ * 表または流れ図のどちらかで描画する（「流れ図で見る」のチェックで切り替え）
+ */
+function _drawLog(data) {
+  const fl = document.getElementById('log-flow-on');
+  if (fl && fl.checked) {
+    _renderLogFlow(data);
+  } else {
+    _renderLogTableWith(data);
+    logFilterLogs(); // ロットNo・材質・担当者の絞り込みを、描き直した表にも当てる
+  }
+}
+
+function onLogFlowToggle() { _drawLog(_lastLogDisplay); }
+
+function onLogLotInput() {
+  const fl = document.getElementById('log-flow-on');
+  if (fl && fl.checked) _renderLogFlow(_lastLogDisplay);
+  else logFilterLogs();
+}
+
+function setLogLot(lot) {
+  const el = document.getElementById('log-search-lot');
+  if (el) el.value = lot;
+  onLogLotInput();
+  const top = document.getElementById('tab-log');
+  if (top && top.scrollIntoView) top.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+// 表のロット（金色の点線）・流れ図のロットをタップしたら、そのロットで絞り込む
+document.addEventListener('click', function (e) {
+  const t = e.target && e.target.closest ? e.target.closest('.log-lot-link, .lf-lot') : null;
+  if (t && t.dataset && t.dataset.lot) setLogLot(t.dataset.lot);
+});
+
+/**
+ * 流れ図（1行まとめ）：1ロットを1行で「出庫 → 返却・使い切り → 次の出庫 → …」と並べる。
+ * 1回の出庫は、ログの出庫ID（A列）でまとめる。返却→次の出庫のつなぎは、同じロットを日付順に並べたもの
+ * （ログには「どの返却がどの再出庫か」までは書かれていないため）。
+ * ロットが空のときは、絞り込みを促す。ロットが多いときは先頭50ロットまで。
+ */
+function _renderLogFlow(data) {
+  const box = document.getElementById('log-list');
+  if (!box) return;
+  const fLot  = normalizeLogLot(document.getElementById('log-search-lot')?.value || '');
+  const fMat  = document.getElementById('log-search-mat')?.value  || '';
+  const fName = document.getElementById('log-search-name')?.value || '';
+  const esc = v => String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  const md = d => String(d || '').trim().slice(5, 10);
+
+  // 古い順に並べ直す（ログは新しい順で来る。同じ日の順番を保つため、並べ替えの前にひっくり返す）
+  const rows = (data || []).slice().reverse().filter(r =>
+    (!fMat  || String(r[1] || '') === fMat) &&
+    (!fName || String(r[10] || '') === fName) &&
+    (!fLot  || normalizeLogLot(r[7]).indexOf(fLot) !== -1) &&
+    String(r[7] || '').trim() !== ''
+  );
+  if (rows.length === 0) { box.innerHTML = '<p class="no-data">該当するログはありません。</p>'; return; }
+
+  // ロットごと → 出庫IDごと
+  const lots = [];
+  const lotMap = new Map();
+  rows.forEach(r => {
+    const lot = String(r[7]).trim();
+    if (!lotMap.has(lot)) { lotMap.set(lot, []); lots.push(lot); }
+    lotMap.get(lot).push(r);
+  });
+
+  const shown = lots.slice(0, 50);
+  const html = shown.map(lot => {
+    const rs = lotMap.get(lot);
+    const f = rs[0];
+    const idOrder = [];
+    const byId = new Map();
+    rs.forEach(r => {
+      const id = String(r[0] || '').trim() + '|' + String(r[10] || '').trim();
+      if (!byId.has(id)) { byId.set(id, []); idOrder.push(id); }
+      byId.get(id).push(r);
+    });
+    const events = idOrder.map(id => {
+      const g = byId.get(id);
+      const outRow = g.find(r => String(r[11] || '').trim() !== '');
+      const rets = g.filter(r => String(r[11] || '').trim() === '' && String(r[12] || '').trim() !== '' && String(r[12]).trim() !== '使い切り');
+      const uses = g.filter(r => String(r[12] || '').trim() === '使い切り');
+      const first = outRow || g[0];
+      const date = String(outRow ? outRow[11] : (rets[0] ? rets[0][12] : first[11] || '')).trim();
+      return { outRow, rets, uses, first, date, who: String(first[10] || ''), category: String(first[13] || '').trim() };
+    });
+    events.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0)); // 同じ日は元の並び（古い順）を保つ
+    const qty = r => (String(r[8]) === '1' && !(Number(r[6]) > 0)) ? 1 : (Number(r[6]) || 0);
+
+    let h = '<div class="lf-row"><span class="lf-lot" data-lot="' + esc(lot) + '">' + esc(lot) + '</span>' +
+            '<span class="lf-spec">' + esc(f[1]) + ' φ' + esc(String(f[2]).replace('φ', '')) + '</span>';
+    events.forEach((e, i) => {
+      if (e.outRow) {
+        const label = e.category === '客先送付' ? '客先送付' : '出庫';
+        h += '<span class="lf-out">' + label + ' ' + qty(e.outRow) + '本<small>' + md(e.date) + ' ' + esc(e.who) + '</small></span>';
+      } else {
+        h += '<span class="lf-etc">' + esc(e.category || '返却') + '<small style="margin-left:4px;">' + md(e.date) + ' ' + esc(e.who) + '</small></span>';
+      }
+      const rt = e.rets.reduce((s, r) => s + qty(r), 0);
+      const us = e.uses.reduce((s, r) => s + qty(r), 0);
+      const off = e.rets.filter(r => String(r[8]) === '1').map(r => '端材' + fmtLen(r[3]) + 'mm');
+      if (e.outRow && !e.rets.length && !e.uses.length) {
+        h += '<span class="lf-now">⏳出庫中</span>';
+      } else if (e.rets.length || e.uses.length) {
+        h += '<span class="lf-arw">→</span>';
+        if (rt) h += '<i class="lf-ret">返却 ' + rt + '本' + (off.length ? '（' + esc(off.join('・')) + '）' : '') + '</i>';
+        if (us) h += '<i class="lf-use">使い切り ' + us + '本</i>';
+        if (events[i + 1]) h += '<span class="lf-arw">→</span>';
+      } else if (events[i + 1]) {
+        h += '<span class="lf-arw">→</span>';
+      }
+    });
+    return h + '</div>';
+  }).join('');
+
+  const outCnt = rows.filter(r => String(r[11] || '').trim() !== '').length;
+  const retCnt = rows.filter(r => String(r[11] || '').trim() === '' && String(r[12] || '').trim() !== '' && String(r[12]).trim() !== '使い切り').length;
+  const useCnt = rows.filter(r => String(r[12] || '').trim() === '使い切り').length;
+  const sum = '<div class="lf-sum">' + (fLot ? 'ロット <b>' + esc(shown.join('・')) + '</b> の記録：' : '') +
+              rows.length + '件（出庫 ' + outCnt + '／返却 ' + retCnt + '／使い切り ' + useCnt + '）' +
+              (lots.length > shown.length ? '　※ロットが多いため先頭' + shown.length + '件まで表示しています。ロットNoで絞り込んでください。' : '') +
+              '<br><span style="color:#8a92a8; font-size:0.9em;">「返却 → 次の出庫」のつながりは、同じロットを日付順に並べたものです。</span></div>';
+  box.innerHTML = sum + html;
 }
 </script>
