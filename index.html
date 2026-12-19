@@ -144,6 +144,7 @@
   /* ===== TYPE-F の新しい背景（一枚絵＋動き）・オープニング・タイトル ===== */
   .f-stage { position: absolute; transform-origin: 50% 50%; will-change: transform; }
   html[data-skin="f"] .f-stage img, html[data-skin="f"] .f-stage canvas { position: absolute; top: 0; left: 0; width: 100%; height: 100%; image-rendering: pixelated; image-rendering: crisp-edges; }
+  html[data-skin="f"] .f-stage.smooth img, html[data-skin="f"] .f-stage.smooth canvas { image-rendering: auto; } /* ④（なめらかな絵）はドット絵風にしない */
   .f-black, .f-flash, .f-skip { display: none; }
   html[data-skin="f"] .f-black { display: block; position: fixed; inset: 0; background: #000; z-index: 50; pointer-events: none; opacity: 0; transition: opacity 1.6s ease; }
   html[data-skin="f"] .f-flash { display: block; position: fixed; inset: 0; background: #fff; opacity: 0; z-index: 51; pointer-events: none; }
@@ -1156,7 +1157,7 @@ html[data-skin="t"] .t-bg { display: block; position: fixed; inset: 0; z-index: 
 
 <!-- TYPE-D の背景：画面全体のドット絵の景色（4種類からランダム。ログイン画面とログイン後で共通。中身は JS で描く） -->
 <div class="d-scene" id="d-scene" aria-hidden="true"><canvas id="d-scene-cv" width="128" height="128"></canvas></div>
-<!-- TYPE-F の背景：ドット絵の一枚絵（3種類からランダム。暗くして文字を読みやすく。絵と動きは JS で入れる。CSS の .f-scene 参照） -->
+<!-- TYPE-F の背景：一枚絵（4種類からランダム。暗くして文字を読みやすく。絵と動きは JS で入れる。CSS の .f-scene 参照） -->
 <div class="f-scene" id="f-scene" aria-hidden="true"><div class="f-dim"></div></div>
 <!-- TYPE-F のオープニング：最初の暗転・白い光・「タップでスキップ」（ログイン画面を開いたときだけ使う） -->
 <div class="f-black" id="f-black" aria-hidden="true"></div><div class="f-flash" id="f-flash" aria-hidden="true"></div><div class="f-skip" aria-hidden="true">― タップでスキップ ―</div>
@@ -2219,7 +2220,7 @@ document.title = CONFIG.APP_TITLE;
   document.getElementById('login-sword').innerHTML = '<svg width="60" height="84" viewBox="0 0 10 14" shape-rendering="crispEdges">' + sw + '</svg>';
 })();
 
-// TYPE-F の背景：ドット絵の一枚絵3種類（①海と飛空艇／②浮遊城と機関車／③クリスタルの塔）からランダム。前回と同じものは避ける。
+// TYPE-F の背景：一枚絵4種類（④はなめらかな絵）（①海と飛空艇／②浮遊城と機関車／③クリスタルの塔）からランダム。前回と同じものは避ける。
 // 絵の上に、雲・光・火花・髪・蒸気などの動きを重ねる。ログイン画面を開いたときだけ約7秒のオープニング（タップで飛ばせる）。
 // ログイン後は動かさない。TYPE-F のときだけ動かす（ほかのスキンでは絵も読み込まない）。絵は bg/f1〜f3.webp
 (function () {
@@ -2245,7 +2246,16 @@ document.title = CONFIG.APP_TITLE;
       cloth: [[198, 1232, 96, 105, 3, 1.4, .03], [308, 1248, 90, 100, 2, 1.3, .03],       // 赤ずきん・白ローブ
               [426, 1180, 82, 56, 2, 1.3, .04], [408, 1232, 110, 95, 5, 1.5, .03],        // 主人公の髪・マント
               [546, 1222, 88, 112, 4, 1.4, .04],                                          // 紫の髪
-              [645, 1245, 106, 92, 4, 1.5, .03], [700, 1180, 34, 50, 2, 2.0, .05, 'up']] } // 緑のマント・羽根
+              [645, 1245, 106, 92, 4, 1.5, .03], [700, 1180, 34, 50, 2, 2.0, .05, 'up']],  // 緑のマント・羽根
+      fan: true },                                                                         // 塔の先から広がる光の筋（③だけ）
+    // ④ 魔法陣の遺跡（なめらかな絵。ドット絵ではないので、ぼかして表示し、効果は細かい画面で描く）
+    { src: 'bg/f4.webp?v=20261219', w: 941, h: 1672, px: 2, smooth: true, focus: [.52, .30], sky: .55,
+      glow: [[.51, .20, .10, '150,200,255'], [.51, .285, .05, '200,150,255'], [.47, .43, .06, '120,200,255'], [.51, .155, .03, '190,230,255']],
+      falls: [[.455, 0, .40, .006], [.50, 0, .40, .007], [.185, .04, .50, .006], [.83, .12, .55, .006]],   // 光の柱
+      water: [], rings: [[.51, .15, .28, .042], [.51, .205, .20, .032]],                                  // 魔法陣の輪
+      cloth: [[165, 1170, 100, 150, 5, 1.5, .03], [295, 1215, 75, 120, 3, 1.4, .03],                       // 赤い髪・白いローブ
+              [395, 1215, 125, 120, 5, 1.5, .03], [535, 1200, 95, 130, 5, 1.5, .04],                       // 主人公のマント・紫の髪
+              [615, 1225, 125, 105, 5, 1.5, .03], [560, 560, 300, 150, 8, 1.1, .012]] }                    // 緑のマント・ボスのマント
   ];
   function shown() { return root.getAttribute('data-skin') === 'f'; }
   function appOn() { var a = document.getElementById('app-shell'); return !!(a && !a.hidden); }
@@ -2259,11 +2269,12 @@ document.title = CONFIG.APP_TITLE;
     started = true;
     var KEY = 'zairyo_f_scene_last', last = '';
     try { last = localStorage.getItem(KEY) || ''; } catch (e) {}
-    var pool = [0, 1, 2].filter(function (k) { return String(k) !== last; });
+    var pool = [0, 1, 2, 3].filter(function (k) { return String(k) !== last; });
     var sc = SC[pool[Math.floor(Math.random() * pool.length)]];
     try { localStorage.setItem(KEY, String(SC.indexOf(sc))); } catch (e) {}
 
-    var stage = document.createElement('div'); stage.className = 'f-stage';
+    var stage = document.createElement('div'); stage.className = 'f-stage' + (sc.smooth ? ' smooth' : '');
+    var U = sc.smooth ? 2 : 1; // 効果の太さ・大きさの倍率（なめらかな絵は、効果を細かい画面で描くため）
     var img = new Image(); img.alt = '';
     var sk = document.createElement('canvas'), cl = document.createElement('canvas'), fx = document.createElement('canvas');
     var SKW = 304, SKH = 744; sk.width = SKW; sk.height = SKH; sk.style.imageRendering = 'auto';
@@ -2319,7 +2330,7 @@ document.title = CONFIG.APP_TITLE;
     function drawCloth(t) {
       c2.clearRect(0, 0, cl.width, cl.height);
       if (!img.complete || !img.naturalWidth) return;
-      c2.imageSmoothingEnabled = false;
+      c2.imageSmoothingEnabled = !!sc.smooth;
       sc.cloth.forEach(function (r, ri) {
         var x = r[0], y = r[1], w = r[2], h = r[3], amp = r[4], sp = r[5], k = r[6], up = r[7] === 'up', BW = 6, BH = 3;
         for (var ry = 0; ry < h; ry += BH) {
@@ -2377,7 +2388,7 @@ document.title = CONFIG.APP_TITLE;
       clouds.forEach(function (c) { cloud((c.x + t * c.v) % (cw * 1.4) - cw * .2, c.y, c.w); });
       if (!sc.nostars) stars.forEach(function (s) {
         var a = Math.max(0, Math.sin(t * s.s * 2 + s.p)); if (a < .35) return; g.fillStyle = 'rgba(255,255,255,' + a.toFixed(2) + ')';
-        var x = Math.round(s.x), y = Math.round(s.y); g.fillRect(x, y, 1, 1); if (a > .75) { g.fillRect(x - 1, y, 3, 1); g.fillRect(x, y - 1, 1, 3); }
+        var x = Math.round(s.x), y = Math.round(s.y); g.fillRect(x, y, U, U); if (a > .75) { g.fillRect(x - U, y, 3 * U, U); g.fillRect(x, y - U, U, 3 * U); }
       });
       g.globalCompositeOperation = 'lighter';
       sc.glow.forEach(function (q, i) {
@@ -2386,15 +2397,17 @@ document.title = CONFIG.APP_TITLE;
       });
       sc.falls.forEach(function (f, i) {
         var x = f[0] * cw, y0 = f[1] * ch, y1 = f[2] * ch, wd = Math.max(1, f[3] * cw), len = y1 - y0;
-        for (var k = 0; k < 5; k++) { var y = y0 + ((t * len * .55 + k * len / 5 + i * 7) % len); g.fillStyle = 'rgba(200,240,255,.55)'; g.fillRect(Math.round(x - wd / 2), Math.round(y), Math.round(wd), 2); }
+        for (var k = 0; k < 5; k++) { var y = y0 + ((t * len * .55 + k * len / 5 + i * 7) % len); g.fillStyle = 'rgba(200,240,255,.55)'; g.fillRect(Math.round(x - wd / 2), Math.round(y), Math.round(wd), 2 * U); }
       });
       glints.forEach(function (q) {
         var a = Math.sin(t * q.s * 2.4 + q.p); if (a < 0) { if (a < -.98) nextGlint(q); return; }
         g.fillStyle = 'rgba(255,255,255,' + (a * .8).toFixed(2) + ')'; g.fillRect(Math.round(q.x), Math.round(q.y), a > .6 ? 3 : 2, 1);
       });
       if (sc.rings) {
-        g.lineWidth = 1.2;
-        sc.rings.forEach(function (r, i) { g.save(); g.strokeStyle = 'rgba(190,235,255,.85)'; g.setLineDash([4, 6]); g.lineDashOffset = -(t * (i ? 18 : -22)); g.beginPath(); g.ellipse(r[0] * cw, r[1] * ch, r[2] * cw, r[3] * ch, 0, 0, Math.PI * 2); g.stroke(); g.restore(); });
+        g.lineWidth = 1.2 * U;
+        sc.rings.forEach(function (r, i) { g.save(); g.strokeStyle = sc.smooth ? 'rgba(170,215,255,.75)' : 'rgba(190,235,255,.85)'; g.setLineDash([4 * U, 6 * U]); g.lineDashOffset = -(t * (i ? 18 : -22) * U); g.beginPath(); g.ellipse(r[0] * cw, r[1] * ch, r[2] * cw, r[3] * ch, 0, 0, Math.PI * 2); g.stroke(); g.restore(); });
+      }
+      if (sc.fan) { // 塔の先から広がる光の筋（③だけ）
         var tx = .68 * cw, ty = .07 * ch, a = .18 + .1 * Math.sin(t * 1.6); g.fillStyle = 'rgba(200,240,255,' + a.toFixed(2) + ')';
         for (var k = 0; k < 7; k++) { var ang = -Math.PI / 2 + (k - 3) * .22 + .05 * Math.sin(t + k); g.save(); g.translate(tx, ty); g.rotate(ang); g.fillRect(0, -1, ch * .2, 2); g.restore(); }
       }
