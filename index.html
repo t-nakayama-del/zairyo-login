@@ -823,7 +823,10 @@
   html[data-skin="g"] { --cur: #ffd23f; --sub: #c9d1de; }
   html[data-skin="g"] body { color: #f4f6fa; font-weight: 700;
     background: #2a2f37 linear-gradient(135deg, rgba(255,255,255,.03) 25%, transparent 25%, transparent 50%, rgba(255,255,255,.03) 50%, rgba(255,255,255,.03) 75%, transparent 75%) 0 0 / 16px 16px; }
-  html[data-skin="g"] .win { background: #1f242c; border: 2px solid #555d6c; border-radius: 4px; box-shadow: 0 4px 10px rgba(0,0,0,.35); text-shadow: none; }
+  /* 窓：光る青い枠（二重の枠＋外側のぼんやりした光）。中は背景が少し透ける濃い青 */
+  html[data-skin="g"] .win { position: relative; background: linear-gradient(180deg, rgba(8,18,70,.62), rgba(4,10,44,.72)); border: 2px solid #86dcff; border-radius: 10px;
+    box-shadow: 0 0 0 3px rgba(30,80,190,.55), 0 0 18px rgba(80,190,255,.75), inset 0 0 22px rgba(60,140,255,.38); text-shadow: none; backdrop-filter: blur(2px); }
+  html[data-skin="g"] .win::after { content: ""; position: absolute; inset: 5px; border: 1px solid rgba(130,210,255,.4); border-radius: 6px; pointer-events: none; }
   /* ログイン画面：黄色の山形、白い板のタイトル、3色の線 */
   html[data-skin="g"] .stars, html[data-skin="g"] .gem-row, html[data-skin="g"] .logo, html[data-skin="g"] .login-panel .start { display: none; }
   html[data-skin="g"] #login-screen { font-family: "Zen Kaku Gothic New", "Noto Sans JP", sans-serif; font-weight: 700; }
@@ -863,11 +866,12 @@
   /* 背景のコックピット（全天周モニター）：画面のつなぎ目の枠・地平線・手前に流れる床の格子・漂うねらいの丸を薄い線で描く。
      ログイン画面とログイン後の両方で後ろに置く（ログイン後は少し薄く）。開いたときに電源が入るように一瞬ちらついてから点く */
   .g-cockpit { display: none; }
-  html[data-skin="g"] .g-cockpit { display: block; position: fixed; inset: 0; z-index: 0; pointer-events: none; opacity: .45; }
+  html[data-skin="g"] .g-cockpit { display: none; position: fixed; inset: 0; z-index: 0; pointer-events: none; opacity: .45; }
   /* 後ろの宇宙の絵（3種類からランダム）。操縦席の線は「初代」のときだけ出す */
   .g-scene { display: none; }
   html[data-skin="g"] .g-scene { display: block; position: fixed; inset: 0; z-index: 0; pointer-events: none; overflow: hidden; }
-  .g-scene canvas { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  .g-stage { position: absolute; transform-origin: 50% 55%; will-change: transform; }
+  .g-stage img, .g-stage canvas { position: absolute; top: 0; left: 0; width: 100%; height: 100%; }
   .g-scene div { position: absolute; inset: 0; background: #03040c; opacity: .28; }
   html[data-skin="g"][data-gscene="z"] .g-cockpit, html[data-skin="g"][data-gscene="seed"] .g-cockpit { display: none; }
   html[data-skin="g"] #app-shell:not([hidden]) ~ .g-cockpit { opacity: .32; }
@@ -889,18 +893,20 @@
     .g-cockpit svg, .g-cockpit span, .g-cockpit .grid, .g-cockpit .aim { animation: none !important; opacity: 1; }
   }
   /* ヘッダー：白い板＋左に青い帯。名前の横は赤い三角 */
-  html[data-skin="g"] #app-header { background: linear-gradient(180deg, #f6f7fa, #d9dee7); color: #1a2030; border: 2px solid #9aa3b5; border-left: 10px solid #2f63d8; box-shadow: inset 0 -3px 0 rgba(0,0,0,.12), 0 4px 10px rgba(0,0,0,.35); }
+  html[data-skin="g"] #app-header { background: linear-gradient(180deg, #eef6ff, #a9c7ee); color: #12224a; border: 1px solid #fff;
+    box-shadow: 0 0 0 5px rgba(120,170,240,.6), 0 0 0 7px #86dcff, 0 0 18px 4px rgba(80,190,255,.7), inset 0 -3px 0 rgba(30,60,140,.25); margin-top: 16px; }
+  html[data-skin="g"] #app-header::after { display: none; }
   html[data-skin="g"] #app-avatar { width: 36px; height: 36px; }
   html[data-skin="g"] #app-role, html[data-skin="g"] #app-name-row .caret { color: #5a6478; }
-  html[data-skin="g"] #logout-link { color: #2f63d8; }
+  html[data-skin="g"] #logout-link { color: #1d5fe0; }
   /* 一覧の窓（濃い板） */
   html[data-skin="g"] .panel-head .ttl { color: #f4f6fa; letter-spacing: .04em; font-size: 15px; }
   html[data-skin="g"] .panel-head .cnt { color: #ffd23f; }
   html[data-skin="g"] .group-title, html[data-skin="g"] .lg-month { color: #ffd23f; letter-spacing: .03em; }
   /* 材料のカード：白い板に濃い文字、左に青い帯。選んだものは黄色の枠 */
   html[data-skin="g"] .item-row, html[data-skin="g"] .lg-item { margin-bottom: 6px; padding: 9px 10px 10px 14px; color: #1a2030; border-radius: 3px;
-    background: linear-gradient(180deg, #f6f7fa, #dde2ea); border-left: 6px solid #2f63d8; box-shadow: none; }
-  html[data-skin="g"] .item-row.cur, html[data-skin="g"] .lg-item.open { background: linear-gradient(180deg, #f6f7fa, #dde2ea); border-left-color: #ffd23f; box-shadow: 0 0 0 3px #ffd23f; }
+    background: linear-gradient(180deg, #f7f8ff, #dfe6f6); border: 1px solid #aebfdc; border-left: 6px solid #3a74f0; box-shadow: 0 2px 6px rgba(0,0,30,.35); }
+  html[data-skin="g"] .item-row.cur, html[data-skin="g"] .lg-item.open { background: linear-gradient(180deg, #f7f8ff, #dfe6f6); border-left-color: #ffd23f; box-shadow: 0 0 0 3px #ffd23f; }
   html[data-skin="g"] .item-row.cur::before, html[data-skin="g"] .lg-item.open::before { display: none; }
   html[data-skin="g"] .item-row .s, html[data-skin="g"] .lg-flow { color: #364056; }
   html[data-skin="g"] .pill { border-radius: 2px; }
@@ -913,16 +919,20 @@
   html[data-skin="g"] #year-select { background: #f6f7fa; color: #1a2030; border: 2px solid #9aa3b5; border-radius: 3px; }
   /* 右のメニュー：押しボタンのような青い板。選択中は黄、終了は赤 */
   html[data-skin="g"] #cmd-bar { gap: 6px; }
-  html[data-skin="g"] #cmd-bar button { text-align: center; padding: 11px 4px; color: #fff; background: #2f63d8; border-bottom: 3px solid #1d3f91; border-radius: 3px; }
-  html[data-skin="g"] #cmd-bar button.active { background: #ffd23f; color: #1a2030; border-bottom-color: #b8901a; box-shadow: none; }
+  html[data-skin="g"] #cmd-bar button { text-align: center; padding: 11px 4px; color: #fff; border-radius: 10px; border: 2px solid #cfe6ff;
+    background: linear-gradient(180deg, #5b8cff 0%, #2a58d8 48%, #173fa8 52%, #2a5ad8 100%);
+    box-shadow: 0 0 0 2px #0a1a5c, 0 3px 0 2px #0a1a5c, inset 0 1px 0 rgba(255,255,255,.7), 0 0 8px rgba(80,160,255,.6); text-shadow: 0 1px 2px rgba(0,0,40,.7); }
+  html[data-skin="g"] #cmd-bar button.active { background: linear-gradient(180deg, #fff08a 0%, #ffd23f 48%, #e0a000 52%, #ffc928 100%); color: #2a2000; border-color: #fff6c0; text-shadow: 0 1px 0 rgba(255,255,255,.6);
+    box-shadow: 0 0 0 2px #5a4200, 0 3px 0 2px #5a4200, inset 0 1px 0 #fff, 0 0 10px rgba(255,210,63,.7); }
   html[data-skin="g"] #cmd-bar button.active::before { display: none; }
-  html[data-skin="g"] #cmd-bar .sep { border-top: 2px solid #555d6c; }
-  html[data-skin="g"] #cmd-bar .sep + button { background: #e23b3b; border-bottom-color: #9c1f1f; }
+  html[data-skin="g"] #cmd-bar .sep { border-top: 2px solid rgba(134,220,255,.5); }
+  html[data-skin="g"] #cmd-bar .sep + button { background: linear-gradient(180deg, #ff8080 0%, #e23b3b 48%, #b01818 52%, #d92c2c 100%); border-color: #ffd0d0;
+    box-shadow: 0 0 0 2px #4a0a0a, 0 3px 0 2px #4a0a0a, inset 0 1px 0 rgba(255,255,255,.7), 0 0 8px rgba(255,90,90,.6); }
   html[data-skin="g"] #cmd-bar button:disabled { opacity: .5; }
   /* 確認・再ログイン・スキンの窓：白い板＋上に青い帯 */
   html[data-skin="g"] #confirm-overlay, html[data-skin="g"] #relogin-overlay, html[data-skin="g"] #skin-overlay, html[data-skin="g"] #lock-overlay { background: rgba(10,12,18,.6); }
   html[data-skin="g"] #confirm-card, html[data-skin="g"] #relogin-card, html[data-skin="g"] #skin-card, html[data-skin="g"] #lock-card {
-    background: linear-gradient(180deg, #f6f7fa, #d9dee7); color: #1a2030; border: 2px solid #9aa3b5; border-top: 10px solid #2f63d8; border-radius: 4px; text-shadow: none; box-shadow: 0 14px 30px rgba(0,0,0,.5); }
+    background: linear-gradient(180deg, #f6f7fa, #d9dee7); color: #1a2030; border: 2px solid #86dcff; border-top: 10px solid #3a74f0; border-radius: 8px; text-shadow: none; box-shadow: 0 0 18px rgba(80,190,255,.7), 0 14px 30px rgba(0,0,0,.5); }
   html[data-skin="g"] #confirm-line, html[data-skin="g"] #relogin-card p, html[data-skin="g"] #skin-card .note, html[data-skin="g"] #lock-card p { color: #364056; }
   html[data-skin="g"] #confirm-card button { padding: 13px 0; border-radius: 3px; text-shadow: none; }
   html[data-skin="g"] #confirm-ok { background: #2f63d8 !important; border: 0 !important; border-bottom: 4px solid #1d3f91 !important; color: #fff !important; }
@@ -1227,7 +1237,7 @@ html[data-skin="t"] .t-bg { display: block; position: fixed; inset: 0; z-index: 
   <!-- TYPE-E の背景 B・C（一枚絵＋光の動き。中身は JS で描く）。CSS の .e-scene 参照 -->
   <canvas class="e-scene" id="e-scene-cv" width="360" height="640" aria-hidden="true"></canvas>
   <canvas class="k-scene" id="k-scene-cv" width="360" height="640" aria-hidden="true"></canvas>
-  <div class="g-scene" id="g-scene" aria-hidden="true"><canvas id="g-scene-cv" width="360" height="640"></canvas><div></div></div>
+  <div class="g-scene" id="g-scene" aria-hidden="true"><div></div></div>
   <div class="g-cockpit" aria-hidden="true"><svg viewBox="0 0 360 640" preserveAspectRatio="none"><path class="ln" d="M0 120 Q180 70 360 120 M0 520 Q180 570 360 520 M70 0 Q50 320 70 640 M290 0 Q310 320 290 640"/><path class="ln2" d="M0 132 Q180 84 360 132 M0 508 Q180 556 360 508"/><line class="gr" x1="0" y1="400" x2="360" y2="400"/><clipPath id="g-cp-floor"><rect x="0" y="400" width="360" height="240"/></clipPath><g clip-path="url(#g-cp-floor)"><g class="grid"><line class="ln2" x1="0" y1="400" x2="360" y2="400"/><line class="ln2" x1="0" y1="428" x2="360" y2="428"/><line class="ln2" x1="0" y1="456" x2="360" y2="456"/><line class="ln2" x1="0" y1="484" x2="360" y2="484"/><line class="ln2" x1="0" y1="512" x2="360" y2="512"/><line class="ln2" x1="0" y1="540" x2="360" y2="540"/><line class="ln2" x1="0" y1="568" x2="360" y2="568"/><line class="ln2" x1="0" y1="596" x2="360" y2="596"/><line class="ln2" x1="0" y1="624" x2="360" y2="624"/></g><line class="ln2" x1="108" y1="400" x2="-300" y2="640"/><line class="ln2" x1="126" y1="400" x2="-180" y2="640"/><line class="ln2" x1="144" y1="400" x2="-60" y2="640"/><line class="ln2" x1="162" y1="400" x2="60" y2="640"/><line class="ln2" x1="180" y1="400" x2="180" y2="640"/><line class="ln2" x1="198" y1="400" x2="300" y2="640"/><line class="ln2" x1="216" y1="400" x2="420" y2="640"/><line class="ln2" x1="234" y1="400" x2="540" y2="640"/><line class="ln2" x1="252" y1="400" x2="660" y2="640"/></g><g class="aim"><circle class="gr" cx="180" cy="318" r="120" stroke-dasharray="6 10"/><path class="gr" d="M40 318 H80 M280 318 H320 M180 178 V210 M180 426 V458"/></g></svg><span class="c1">CAM-L</span><span class="c2">CAM-R</span><span class="c3">ALT 0120</span><span class="c4">SPD 000</span></div>
   <!-- TYPE-E のログイン後の背景：中央の橙の光。CSS の .e-glow 参照 -->
   <div class="e-glow" aria-hidden="true"></div>
@@ -2420,7 +2430,7 @@ document.title = CONFIG.APP_TITLE;
         }
       }
       if (ts - lastSky > 80) { drawSky(t); lastSky = ts; }
-      if (ts - lastCloth > 50) { drawCloth(t); lastCloth = ts; } // 揺れは1秒に20回だけ描き直す（軽くするため）
+      // 人物の髪・マントの揺れは止めた（2026-12-19）。drawCloth は使わない。絵のまま動かさない
       var inOp = opening && !skipped && t < 5.6, z;
       if (inOp) { var e = 1 - Math.pow(1 - t / 5.6, 3); z = 1.75 - .75 * e; } else z = 1 + .015 * Math.sin(t * .5);
       stage.style.transformOrigin = inOp ? sc.focus[0] * 100 + '% ' + sc.focus[1] * 100 + '%' : '50% 60%';
@@ -2436,106 +2446,98 @@ document.title = CONFIG.APP_TITLE;
   else setInterval(function () { if (!started && shown()) start(false); }, 400);
 })();
 
-// TYPE-G の背景：宇宙（3種類からランダム。前回と同じものは避ける）。どれもオリジナルの絵で、TYPE-G のときだけ動かす
+// TYPE-G の背景：一枚絵3種類（①戦闘／②操縦席／③月面基地）からランダム。前回と同じものは避ける
+// 絵の上に、光・点滅する灯り・光線・火花・レーダー・星のまたたきを重ねる。ログイン後は動かさない（絵だけ）。
+// TYPE-G のときだけ動かす（ほかのスキンでは絵も読み込まない）。絵は bg/g1〜g3.webp（941×1672）
 (function () {
-  var cv = document.getElementById('g-scene-cv');
-  var ctx = cv && cv.getContext && cv.getContext('2d');
-  if (!ctx) return;
-  // ===== TYPE-G の背景（360×640）。機体や艦はすべてオリジナルの形 =====
-  function rnd(i, j) { var h = (i * 374761393 + j * 668265263) | 0; h = (h ^ (h >>> 13)) * 1274126177 | 0; return ((h ^ (h >>> 16)) >>> 0) / 4294967296; }
-  function P(c, pts, fill, stroke) { c.beginPath(); c.moveTo(pts[0], pts[1]); for (var i = 2; i < pts.length; i += 2) c.lineTo(pts[i], pts[i + 1]); c.closePath(); if (fill) { c.fillStyle = fill; c.fill(); } if (stroke) { c.strokeStyle = stroke; c.lineWidth = 1; c.stroke(); } }
-  function E(c, x, y, rx, ry, fill) { c.beginPath(); c.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2); c.fillStyle = fill; c.fill(); }
-  function G(c, x, y, r, col) { var g = c.createRadialGradient(x, y, 0, x, y, r); g.addColorStop(0, col); g.addColorStop(1, 'rgba(0,0,0,0)'); E(c, x, y, r, r, g); }
-  function V(c, stops) { var g = c.createLinearGradient(0, 0, 0, 640); stops.forEach(function (s, i) { g.addColorStop(i / (stops.length - 1), s); }); c.fillStyle = g; c.fillRect(0, 0, 360, 640); }
-  function L(c, x1, y1, x2, y2, col, w) { c.beginPath(); c.moveTo(x1, y1); c.lineTo(x2, y2); c.strokeStyle = col; c.lineWidth = w; c.stroke(); }
-  function stars(c, t, n) { for (var i = 0; i < n; i++) { c.globalAlpha = 0.35 + 0.65 * Math.abs(Math.sin(t / 18 + i)); c.fillStyle = i % 7 ? '#dfe8ff' : '#ffe2b0'; var s = i % 11 ? 1.3 : 2.4; c.fillRect(rnd(i, 1) * 360, rnd(i, 2) * 640, s, s); } c.globalAlpha = 1; }
-  // オリジナルの人型メカ（角ばった肩・横長の目。s は大きさ）
-  function mech(c, x, y, s, col, dark, eye, rot, o) {
-    o = o || {};
-    c.save(); c.translate(x, y); c.rotate(rot || 0); c.scale(s, s);
-    P(c, [-14, -18, 14, -18, 18, 6, 8, 20, -8, 20, -18, 6], col);
-    P(c, [0, -18, 14, -18, 18, 6, 8, 20, 0, 20], dark);
-    if (o.tri) { P(c, [-13, -17, 13, -17, 10, -2, -10, -2], '#2f54b8'); c.fillStyle = '#ffd23f'; c.fillRect(-9, -13, 5, 4); c.fillRect(4, -13, 5, 4); P(c, [-9, 4, 9, 4, 5, 19, -5, 19], '#c8343a'); }
-    P(c, [-8, -32, 8, -32, 10, -22, 5, -18, -5, -18, -10, -22], col); P(c, [-2, -40, 2, -40, 2, -32, -2, -32], dark);
-    if (o.mono) { c.fillStyle = '#10140c'; c.fillRect(-8, -28, 16, 5); G(c, 2, -25.5, 9, eye); c.fillStyle = '#fff'; c.fillRect(1, -27, 2, 3); } else { c.fillStyle = eye; c.fillRect(-7, -27, 14, 3); }
-    P(c, [-18, -20, -34, -16, -32, -2, -17, -4], col); P(c, [18, -20, 34, -16, 32, -2, 17, -4], dark);
-    P(c, [-31, -2, -23, -2, -25, 24, -34, 22], col); P(c, [31, -2, 23, -2, 25, 24, 34, 22], dark);
-    P(c, [-10, 20, -2, 20, -6, 46, -16, 46], col); P(c, [10, 20, 2, 20, 6, 46, 16, 46], dark);
-    P(c, [-16, 46, -6, 46, -8, 62, -22, 62], col); P(c, [16, 46, 6, 46, 8, 62, 22, 62], dark);
-    if (o.tri) { P(c, [-16, 57, -6, 57, -8, 63, -23, 63], '#c8343a'); P(c, [16, 57, 6, 57, 8, 63, 23, 63], '#8e2a2a'); } else { c.fillStyle = '#ffd23f'; c.fillRect(-4, -12, 8, 5); }
-    if (o.shield) { P(c, [-44, -6, -24, -10, -20, 34, -32, 52, -46, 32], '#c8343a', '#f0f0f0'); P(c, [-34, 0, -30, 0, -30, 36, -34, 36], '#ffd23f'); P(c, [-40, 14, -24, 12, -24, 17, -40, 19], '#ffd23f'); }
-    if (o.saber) { L(c, 29, 16, 74, -40, o.saber, 9); L(c, 29, 16, 74, -40, '#ffffff', 3); G(c, 29, 16, 12, o.saber); }
-    c.restore();
-  }
-  function flame(c, x, y, len, w, col, t) { var l = len * (0.85 + 0.15 * Math.sin(t * 1.7)); G(c, x, y, w * 2.2, col); P(c, [x - w, y, x + w, y, x, y + l], col); P(c, [x - w / 2, y, x + w / 2, y, x, y + l * 0.6], '#ffffff'); }
-
-
-  // 1 初代：今の操縦席の線の向こうに宇宙（星・星雲・地球・遠くの推進の光）
-  function s1(c, t) {
-    V(c, ['#03040b', '#081027', '#101a3a']); G(c, 90, 180, 190, 'rgba(60,90,190,.30)'); G(c, 300, 430, 210, 'rgba(110,60,150,.22)'); stars(c, t, 170);
-    G(c, 312, 92, 108, 'rgba(110,190,255,.55)'); E(c, 312, 92, 76, 76, '#1e579e');
-    c.save(); c.beginPath(); c.arc(312, 92, 76, 0, 7); c.clip(); E(c, 290, 70, 34, 16, '#3f8a5a'); E(c, 336, 124, 40, 18, '#3f8a5a'); for (var i = 0; i < 5; i++) E(c, 270 + rnd(i, 5) * 80 + Math.sin(t / 50 + i) * 5, 34 + i * 27, 26, 5, 'rgba(255,255,255,.5)'); E(c, 355, 70, 66, 90, 'rgba(0,4,20,.55)'); c.restore();
-    for (i = 0; i < 4; i++) { var p = (t * (1 + i * 0.4) + i * 120) % 460 - 50, y = 180 + i * 105; L(c, p - 26, y + 8, p, y, 'rgba(120,200,255,.45)', 2); G(c, p, y, 6, 'rgba(190,230,255,.95)'); }
-  }
-  // 2 Z：大気圏への突入。可変機が炎の膜をまとって地球へ降りる
-  function s2(c, t) {
-    V(c, ['#02030a', '#0a0c24', '#231433']); stars(c, t, 120);
-    for (var i = 5; i >= 0; i--) E(c, 430, 900, 500 + i * 10, 500 + i * 10, 'rgba(120,200,255,' + (0.07 + (5 - i) * 0.05) + ')');
-    E(c, 430, 900, 500, 500, '#15508f');
-    c.save(); c.beginPath(); c.arc(430, 900, 500, 0, 7); c.clip(); E(c, 260, 560, 90, 34, '#3d7f55'); E(c, 350, 660, 120, 46, '#4c7a4a'); for (i = 0; i < 34; i++) { var cx = ((rnd(i, 9) * 480 + t * (0.3 + rnd(i, 3) * 0.4)) % 480) - 60; E(c, cx, 420 + rnd(i, 4) * 230, 22 + rnd(i, 6) * 56, 4 + rnd(i, 7) * 9, 'rgba(255,255,255,' + (0.18 + rnd(i, 8) * 0.4) + ')'); } c.restore();
-    var x = 176 + Math.sin(t / 3) * 1.6, y = 352 + Math.sin(t / 19) * 7;
-    c.save(); c.translate(x, y); c.rotate(-0.66); // 機首は右下（地球の方）
-    for (i = 0; i < 26; i++) { var o = (i - 12.5) * 7.4, len = 90 + rnd(i, Math.floor(t / 2)) * 170; var g = c.createLinearGradient(0, 20, 0, -len - 60); g.addColorStop(0, 'rgba(255,190,90,.85)'); g.addColorStop(0.5, 'rgba(255,90,60,.45)'); g.addColorStop(1, 'rgba(255,60,90,0)'); L(c, o * 0.8, 56 - Math.abs(o) * 0.8, o * 1.7, -len, g, 4); }
-    G(c, 0, 92, 130, 'rgba(255,150,60,.85)');
-    // 可変機（オリジナル：長い機首・前進した翼・2基の推進器）
-    P(c, [0, 118, -15, 66, -24, -20, -14, -56, 0, -44, 14, -56, 24, -20, 15, 66], '#d7dde9'); P(c, [0, 118, 15, 66, 24, -20, 14, -56, 0, -44], '#8b96ae');
-    P(c, [-22, 22, -112, -44, -96, -60, -22, -18], '#31488f'); P(c, [22, 22, 112, -44, 96, -60, 22, -18], '#22336c');
-    P(c, [-112, -44, -120, -80, -96, -60], '#c23b3b'); P(c, [112, -44, 120, -80, 96, -60], '#8e2a2a');
-    P(c, [-8, 54, 0, 92, 8, 54, 0, 34], '#ffd23f'); P(c, [-6, 30, 0, 44, 6, 30, 0, 4], '#1c2440');
-    P(c, [-26, -10, -40, -52, -18, -56, -14, -18], '#31488f'); P(c, [26, -10, 40, -52, 18, -56, 14, -18], '#22336c');
-    flame(c, -28, -54, -74, 8, 'rgba(120,210,255,.95)', t); flame(c, 28, -54, -74, 8, 'rgba(120,210,255,.95)', t + 2);
-    c.beginPath(); c.arc(0, 62, 66, 0.12, Math.PI - 0.12); c.strokeStyle = 'rgba(255,205,130,.95)'; c.lineWidth = 7; c.stroke(); c.beginPath(); c.arc(0, 58, 80, 0.3, Math.PI - 0.3); c.strokeStyle = 'rgba(255,120,70,.6)'; c.lineWidth = 5; c.stroke();
-    c.restore();
-    for (i = 0; i < 2; i++) { var q = (t * 1.3 + i * 190) % 420, mx = 370 - q * 0.55, my = 60 + i * 80 + q * 0.5; var tg = c.createLinearGradient(mx, my, mx + 44, my - 40); tg.addColorStop(0, 'rgba(255,170,90,.9)'); tg.addColorStop(1, 'rgba(255,100,60,0)'); L(c, mx, my, mx + 44, my - 40, tg, 4); G(c, mx, my, 10, 'rgba(255,220,160,.95)'); }
-    for (i = 0; i < 40; i++) { var ex = (rnd(i, 21) * 420 + t * 9) % 420 - 30, ey = 640 - ((rnd(i, 22) * 640 + t * 11) % 640); c.fillStyle = 'rgba(255,' + (140 + Math.floor(rnd(i, 23) * 90)) + ',80,.7)'; c.fillRect(ex, ey, 2, 2); }
-  }
-  // 3 SEED：大きな月を背に、10枚の光の翼を広げる機体
-  function s3(c, t) {
-    V(c, ['#050512', '#0d1030', '#072a34']); G(c, 300, 560, 260, 'rgba(30,190,180,.28)'); G(c, 40, 80, 230, 'rgba(120,60,200,.35)'); stars(c, t, 150);
-    E(c, 180, 250, 150, 150, '#8a98b8'); E(c, 205, 235, 142, 142, '#6e7ba0'); [[120, 200, 22], [240, 300, 30], [215, 170, 14], [130, 310, 16], [265, 220, 10]].forEach(function (m) { E(c, m[0], m[1], m[2], m[2] * 0.85, 'rgba(90,100,140,.35)'); }); G(c, 180, 250, 230, 'rgba(180,210,255,.28)');
-    var x = 180, y = 300 + Math.sin(t / 16) * 7, open = 1 + Math.sin(t / 23) * 0.04, pul = 0.75 + 0.25 * Math.sin(t / 6);
-    [-1, 1].forEach(function (d) {
-      for (var i = 0; i < 5; i++) {
-        var a = (-1.22 + i * 0.4) * open, len = 196 - i * 17, ca = Math.cos(a), sa = Math.sin(a), bx = x + d * 18, by = y - 26 + i * 7;
-        var ex = bx + d * ca * len, ey = by + sa * len;
-        var g = c.createLinearGradient(bx, by, ex, ey); g.addColorStop(0, 'rgba(235,255,255,' + pul + ')'); g.addColorStop(0.55, 'rgba(70,200,255,.75)'); g.addColorStop(1, 'rgba(120,90,255,0)');
-        P(c, [bx, by - 4, ex, ey, bx + d * Math.cos(a + 0.19) * len * 0.66, by + Math.sin(a + 0.19) * len * 0.66, bx, by + 12], g);
-        P(c, [bx, by - 4, bx + d * ca * len * 0.56, by + sa * len * 0.56, bx + d * Math.cos(a + 0.12) * len * 0.34, by + Math.sin(a + 0.12) * len * 0.34, bx, by + 8], '#1d2450', '#8fa0d8');
-      }
-    });
-    mech(c, x, y, 2.05, '#f0f3fa', '#8f9ab8', '#7fffd0', 0);
-    P(c, [x - 36, y - 6, x - 13, y - 4, x - 17, y + 24, x - 34, y + 20], '#26326a'); P(c, [x + 36, y - 6, x + 13, y - 4, x + 17, y + 24, x + 34, y + 20], '#1b2450');
-    P(c, [x - 62, y + 40, x - 50, y + 36, x - 108, y + 196, x - 120, y + 190], '#4a5274'); P(c, [x + 62, y + 40, x + 50, y + 36, x + 108, y + 196, x + 120, y + 190], '#3a4060');
-    var fb = t % 56; if (fb >= 34 && fb < 48) { var al = 1 - (fb - 34) / 14; [[-114, 193, -200, 430], [114, 193, 200, 430], [-64, -10, -240, -80], [64, -10, 240, -80], [-24, 30, -60, 420], [24, 30, 60, 420]].forEach(function (z, k) { var col = ['255,90,160', '255,90,160', '90,220,255', '90,220,255', '255,210,90', '255,210,90'][k]; L(c, x + z[0], y + z[1], x + z[2], y + z[3], 'rgba(' + col + ',' + al + ')', 9); L(c, x + z[0], y + z[1], x + z[2], y + z[3], 'rgba(255,255,255,' + al + ')', 3); G(c, x + z[0], y + z[1], 18, 'rgba(255,255,255,' + al + ')'); }); }
-    for (var i = 0; i < 46; i++) { var fy = (rnd(i, 31) * 640 + t * (1 + rnd(i, 32) * 2)) % 640, fx = rnd(i, 33) * 360 + Math.sin(t / 14 + i) * 8; c.save(); c.translate(fx, fy); c.rotate(t / 18 + i); c.fillStyle = 'rgba(190,240,255,' + (0.35 + rnd(i, 34) * 0.5) + ')'; c.fillRect(-3, -1, 6, 2); c.restore(); }
-  }
-  var GS = { one: { name: '1 初代（操縦席＋宇宙）', draw: s1, cock: true }, z: { name: '2 Z の雰囲気（大気圏突入）', draw: s2 }, seed: { name: '3 SEED の雰囲気（光の翼）', draw: s3 } };
-
-
-  var keys = Object.keys(GS), KEY = 'zairyo_g_scene_last', last = '';
+  var box = document.getElementById('g-scene');
+  if (!box) return;
+  var reduced = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+  function shown() { return document.documentElement.getAttribute('data-skin') === 'g'; }
+  function appOn() { var a = document.getElementById('app-shell'); return !!a && !a.hidden; }
+  // 場面：光の玉(glow)・点滅する灯り(blink)・光線(beams)・火花(embers)・レーダー(radar)・星のまたたき(stars の範囲)。座標は絵に対する割合
+  var SC = [
+    { src: 'bg/g1.webp?v=20261219',
+      glow: [[.84, .63, .10, '255,170,80', 1.6], [.18, .77, .09, '255,140,70', 1.9], [.12, .45, .07, '255,90,110', 1.3], [.64, .40, .05, '255,140,255', 2.2]],
+      beams: [[.33, .227, .48, .266, '120,255,170', 2.6], [.47, .377, .66, .413, '255,120,230', 2.2], [.77, .25, .96, .218, '230,140,255', 3.0], [.50, .51, .80, .62, '150,255,170', 2.4], [.50, .60, .58, .66, '120,220,255', 3.4]],
+      embers: [[.84, .63, .17, '255,170,80'], [.17, .77, .14, '255,130,70']], stars: [0, 0, 1, .45] },
+    { src: 'bg/g2.webp?v=20261219',
+      glow: [[.50, .715, .07, '80,230,255', 1.8], [.20, .74, .04, '110,170,255', 2.2], [.76, .74, .04, '110,170,255', 2.0], [.38, .52, .15, '120,180,255', 3.5]],
+      blink: [[.115, .033, .03, '255,70,70', 1.6, 0], [.905, .027, .03, '255,70,70', 1.6, .5], [.525, .077, .05, '255,70,70', 2.2, .2], [.03, .49, .02, '255,70,70', 1.4, .1], [.965, .52, .02, '255,70,70', 1.4, .6], [.31, .755, .03, '255,200,80', 2.0, 0], [.66, .75, .03, '255,200,80', 2.0, .7]],
+      radar: [.50, .715, .085, .045], stars: [.04, .10, .96, .55] },
+    { src: 'bg/g3.webp?v=20261219',
+      glow: [[.62, .45, .20, '80,160,255', 4.0], [.86, .435, .06, '110,200,255', 1.6]],
+      blink: [[.095, .416, .025, '255,70,70', 1.5, 0], [.213, .52, .025, '255,70,70', 1.5, .4], [.618, .67, .02, '255,70,70', 1.8, .2], [.309, .836, .02, '255,70,70', 1.3, .7], [.935, .848, .02, '255,70,70', 1.3, .1], [.10, .108, .03, '255,255,255', 2.5, 0], [.01, .23, .03, '255,255,255', 2.5, 1.2], [.07, .64, .02, '255,255,200', 2.0, .3]],
+      beams: [[.70, .43, .98, .415, '110,190,255', 3.2]], stars: [.05, .03, .95, .45] }
+  ];
+  var KEY = 'zairyo_g_scene_last', last = '';
   try { last = localStorage.getItem(KEY) || ''; } catch (e) {}
-  var pool = keys.filter(function (k) { return k !== last; });
+  var pool = [0, 1, 2].filter(function (k) { return String(k) !== last; });
   var pick = pool[Math.floor(Math.random() * pool.length)];
-  try { localStorage.setItem(KEY, pick); } catch (e) {}
-  document.documentElement.setAttribute('data-gscene', pick);
-  var frame = 0;
-  function draw() { ctx.clearRect(0, 0, 360, 640); GS[pick].draw(ctx, frame); }
-  var still = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  draw();
-  setInterval(function () {
-    if (still || document.hidden || document.documentElement.getAttribute('data-skin') !== 'g') return;
-    frame++; draw();
-  }, 125);
+  try { localStorage.setItem(KEY, String(pick)); } catch (e) {}
+  var sc = SC[pick], started = false;
+
+  function start() {
+    started = true;
+    var stage = document.createElement('div'); stage.className = 'g-stage';
+    var img = new Image(); img.src = sc.src;
+    var cw = 470, ch = 836, fx = document.createElement('canvas'); fx.width = cw; fx.height = ch;
+    stage.appendChild(img); stage.appendChild(fx); box.insertBefore(stage, box.firstChild);
+    var g = fx.getContext('2d');
+    // 画面いっぱいに（縦横の比を保ったまま、はみ出す分は切る）
+    function layout() {
+      var W = window.innerWidth, H = window.innerHeight, k = Math.max(W / 941, H / 1672), sw = 941 * k, sh = 1672 * k;
+      stage.style.width = sw + 'px'; stage.style.height = sh + 'px'; stage.style.left = (W - sw) / 2 + 'px'; stage.style.top = (H - sh) / 2 + 'px';
+    }
+    layout(); window.addEventListener('resize', layout);
+    function rnd(a, b) { return a + Math.random() * (b - a); }
+    var st = [], em = [], i;
+    if (sc.stars) for (i = 0; i < 34; i++) st.push({ x: rnd(sc.stars[0], sc.stars[2]) * cw, y: rnd(sc.stars[1], sc.stars[3]) * ch, p: rnd(0, 6.3), s: rnd(.6, 1.6) });
+    (sc.embers || []).forEach(function (e) { for (var j = 0; j < 18; j++) em.push({ e: e, ph: Math.random(), v: rnd(.12, .3), dx: rnd(-1, 1) }); });
+    var t0 = performance.now(), cleared = false;
+    function radial(x, y, r, col, a) { var gr = g.createRadialGradient(x, y, 0, x, y, r); gr.addColorStop(0, 'rgba(' + col + ',' + a.toFixed(2) + ')'); gr.addColorStop(1, 'rgba(' + col + ',0)'); g.fillStyle = gr; g.fillRect(x - r, y - r, r * 2, r * 2); }
+    function draw(ts) {
+      if (!shown() || appOn() || document.hidden || reduced) { // ログイン後・ほかのスキン：動かさず、絵だけ出す
+        if (!cleared) { g.clearRect(0, 0, cw, ch); stage.style.transform = 'none'; cleared = true; }
+        setTimeout(function () { requestAnimationFrame(draw); }, 400);
+        return;
+      }
+      cleared = false;
+      var t = (ts - t0) / 1000; g.clearRect(0, 0, cw, ch);
+      st.forEach(function (s) {
+        var a = Math.max(0, Math.sin(t * s.s * 2 + s.p)); if (a < .4) return; g.fillStyle = 'rgba(255,255,255,' + (a * .9).toFixed(2) + ')';
+        var x = Math.round(s.x), y = Math.round(s.y); g.fillRect(x, y, 2, 2); if (a > .8) { g.fillRect(x - 2, y, 6, 2); g.fillRect(x, y - 2, 2, 6); }
+      });
+      g.globalCompositeOperation = 'lighter';
+      (sc.glow || []).forEach(function (q, i) { radial(q[0] * cw, q[1] * ch, q[2] * cw * (1 + .14 * Math.sin(t * q[4] * 1.4 + i)), q[3], .34 + .2 * Math.sin(t * q[4] * 1.4 + i)); });
+      (sc.blink || []).forEach(function (q) { var ph = ((t / q[4]) + q[5]) % 1, a = ph < .5 ? 1 : ph < .6 ? .35 : 0; if (a > 0) radial(q[0] * cw, q[1] * ch, q[2] * cw, q[3], .8 * a); });
+      (sc.beams || []).forEach(function (b, i) {
+        var x1 = b[0] * cw, y1 = b[1] * ch, x2 = b[2] * cw, y2 = b[3] * ch, ph = ((t / b[5]) + i * .37) % 1, a = Math.sin(Math.PI * ph);
+        var hx = x1 + (x2 - x1) * ph, hy = y1 + (y2 - y1) * ph, tx = x1 + (x2 - x1) * Math.max(0, ph - .35), ty = y1 + (y2 - y1) * Math.max(0, ph - .35);
+        var gr = g.createLinearGradient(tx, ty, hx, hy); gr.addColorStop(0, 'rgba(' + b[4] + ',0)'); gr.addColorStop(1, 'rgba(' + b[4] + ',' + (.85 * a).toFixed(2) + ')');
+        g.strokeStyle = gr; g.lineWidth = 3; g.lineCap = 'round'; g.beginPath(); g.moveTo(tx, ty); g.lineTo(hx, hy); g.stroke();
+        g.fillStyle = 'rgba(255,255,255,' + (.9 * a).toFixed(2) + ')'; g.beginPath(); g.arc(hx, hy, 2.2, 0, 6.3); g.fill();
+      });
+      em.forEach(function (p) {
+        var ph = (t * p.v + p.ph) % 1, x = p.e[0] * cw + p.dx * ph * cw * .04 + Math.sin(t * 2 + p.ph * 9) * 2, y = p.e[1] * ch - ph * ch * .16, a = (1 - ph) * Math.min(1, ph * 8);
+        g.fillStyle = 'rgba(' + p.e[3] + ',' + (.8 * a).toFixed(2) + ')'; g.fillRect(Math.round(x), Math.round(y), 2, 2);
+      });
+      if (sc.radar) { // 中央のモニターのレーダー
+        var r = sc.radar, cx = r[0] * cw, cy = r[1] * ch, rx = r[2] * cw, ry = r[3] * ch, ang = t * 1.6;
+        g.save(); g.beginPath(); g.ellipse(cx, cy, rx, ry, 0, 0, 6.3); g.clip();
+        var gr2 = g.createRadialGradient(cx, cy, 0, cx, cy, rx); gr2.addColorStop(0, 'rgba(120,255,230,.55)'); gr2.addColorStop(1, 'rgba(120,255,230,0)');
+        g.translate(cx, cy); g.scale(1, ry / rx); g.fillStyle = gr2; g.beginPath(); g.moveTo(0, 0); g.arc(0, 0, rx, ang - .5, ang); g.closePath(); g.fill();
+        g.strokeStyle = 'rgba(190,255,245,.9)'; g.lineWidth = 1.6; g.beginPath(); g.moveTo(0, 0); g.lineTo(Math.cos(ang) * rx, Math.sin(ang) * rx); g.stroke(); g.restore();
+        var pa = .5 + .5 * Math.sin(t * 3); g.fillStyle = 'rgba(120,255,230,' + (.5 * pa).toFixed(2) + ')'; g.fillRect(cx - rx * .3, cy - ry * .2, 3, 3); g.fillRect(cx + rx * .4, cy + ry * .3, 3, 3);
+      }
+      g.globalCompositeOperation = 'source-over';
+      stage.style.transform = 'scale(' + (1 + .015 * Math.sin(t * .5)).toFixed(4) + ')'; // ゆっくり、わずかにズーム
+      requestAnimationFrame(draw);
+    }
+    requestAnimationFrame(draw);
+  }
+  // 起動：TYPE-G のときに始める。あとから TYPE-G に切り替えたときも始める
+  if (shown()) start(); else setInterval(function () { if (!started && shown()) start(); }, 400);
 })();
 
 // TYPE-E の背景：3種類からランダム（前回と同じものは避ける）。A は今の六角形の模様（CSS だけ）。
