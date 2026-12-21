@@ -913,6 +913,7 @@ function execMonthlyTotalCalc(forceUpdate) {
        return;
      }
      alert(res.msg);
+     if (res.success) onPriceModeChange(); // 挿入できたら、会社・期間・一覧・請求書の突き合わせを最初の状態に戻す
    })
    .withFailureHandler(err => {
      alert('エラー: ' + err);

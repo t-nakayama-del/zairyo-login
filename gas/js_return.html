@@ -8,6 +8,8 @@
  *     ① 手配番号で検索 → getCompletedStockByJob()
  *     ② 担当者名で検索 → getCompletedStockByName()
  *   記録なし返却: 材料の情報を入れてフリー在庫に戻す → execUnrecordedReturn()（js_outgoing.html）
+ *   客先返却: 客先送付シートの「送付済」から、戻ってきた分だけを入れる → getCustomerSentList() / execCustomerReturnBatch()（Outgoing.gs）
+ *     ロットは送付時のまま。戻らなかった残りはサーバー側で自動的に使い切りにする。カードは通常返却と同じ形（使い切りのチェックだけ無い）
  *   ※出庫中の材料は「出庫中」シートから探す（Outgoing.gs）。カードのIDは出庫ID。
  *
  * 【列構成（在庫マスタ・長さ⇔公差入替、厚さ列追加後）】
@@ -81,6 +83,7 @@ function onReturnModeChange() {
   const container = document.getElementById('return-list');
   const btn       = document.getElementById('btn-exec-return');
   applyReturnModeAreas_(mode);
+  if (mode === 'customer') { loadCustomerReturn_(); return; }
   if (mode === 'unrecorded') {
     if (typeof loadUnrecordedInit === 'function') loadUnrecordedInit();
     return;
@@ -100,7 +103,11 @@ function onReturnModeChange() {
 function applyReturnModeAreas_(mode) {
   const show = (id, on) => { const el = document.getElementById(id); if (el) el.style.display = on ? '' : 'none'; };
   const ur = mode === 'unrecorded';
-  show('normal-return-controls', !ur);
+  const cu = mode === 'customer';
+  show('normal-return-controls', !ur && !cu);
+  show('customer-return-controls', cu);
+  const ttl = document.getElementById('return-list-title');
+  if (ttl) ttl.textContent = cu ? '【返却対象】客先送付中の材料' : '【返却対象】出庫中の材料';
   show('suspend-return-fields', mode === 'suspend');
   show('return-tables-area', !ur);
   show('return-action-area', !ur);
@@ -208,7 +215,7 @@ function toggleReturnButton() {
   // 中断保管返却も、出庫中の材料を探す部分は通常返却と同じプルダウンを使う
   const jobSel  = document.getElementById('return-job-select');
   const nameSel = document.getElementById('return-name-select');
-  const hasSelection = (jobSel ? jobSel.value : "") !== "" || (nameSel ? nameSel.value : "") !== "";
+  const hasSelection = mode === 'customer' || (jobSel ? jobSel.value : "") !== "" || (nameSel ? nameSel.value : "") !== "";
 
   // 中断保管返却：加工依頼元は必須（後で誰のための材料か分からなくなるのを防ぐため）
   const isSuspendOk = mode !== 'suspend' ||
@@ -346,7 +353,7 @@ async function runReturn() {
   } : null;
 
   const confirmLines = [];
-  if (returnItems.length  > 0) confirmLines.push(`返却：${returnedCards}件（定尺${stdTotal}本・端材${offTotal}本）`);
+  if (returnItems.length  > 0) confirmLines.push(`${mode === 'customer' ? '客先返却（ロットは送付時のまま）' : '返却'}：${returnedCards}件（定尺${stdTotal}本・端材${offTotal}本）`);
   if (consumedItems.length > 0) confirmLines.push(`使い切り：${consumedItems.length}件`);
   if (restTotal > 0) confirmLines.push(`返却しない残り：${restTotal}本（使い切りとして記録します）`);
   if (mode === 'suspend' && pauseInfo) {
@@ -359,6 +366,7 @@ async function runReturn() {
     btn.innerText = "処理中...";
   }
 
+  let customerMsg = '';
   try {
     if (mode === 'suspend') {
       // 中断保管返却: 手配番号を維持したまま在庫マスタへ戻し、依頼元・図番・理由を記録する
@@ -376,6 +384,16 @@ async function runReturn() {
             .withSuccessHandler(resolve)
             .withFailureHandler(reject)
             .execConsumed(consumedItems, jobNumber);
+        });
+      }
+    } else if (mode === 'customer') {
+      // 客先返却: 戻ってきた分だけ在庫に戻す（ロットは送付時のまま）。戻らなかった残りは、サーバー側で使い切りとして記録する
+      if (returnItems.length > 0) {
+        customerMsg = await new Promise((resolve, reject) => {
+          google.script.run
+            .withSuccessHandler(resolve)
+            .withFailureHandler(reject)
+            .execCustomerReturnBatch(returnItems, batchId);
         });
       }
     } else {
@@ -398,10 +416,14 @@ async function runReturn() {
       }
     }
 
-    alert("処理を完了しました");
+    alert(mode === 'customer' ? (customerMsg || "処理を完了しました") : "処理を完了しました");
 
-    loadReturnData(true);
-    resetReturnInputs();
+    if (mode === 'customer') {
+      loadCustomerReturn_(); // 客先返却のまま、一覧を最新にする
+    } else {
+      loadReturnData(true);
+      resetReturnInputs();
+    }
 
     // ★中断保管返却を行うと共通お知らせ欄に新しい「中断中」項目が増えるため、
     //   どのタブからでも最新状態に更新する
@@ -418,6 +440,74 @@ async function runReturn() {
       btn.classList.remove('active');
     }
   }
+}
+
+/**
+ * 5b. 【客先返却】客先送付シートの「送付済」を読み込んで、通常返却と同じカードで出す
+ *   ・送付先ごとに枠でまとめる（上のプルダウンで送付先を絞れる）
+ *   ・カードは通常返却と同じ。使い切りのチェックだけ無い（戻らなかった残りは、返却を実行したときに自動で使い切りにする）
+ */
+let CUSTOMER_SENT = [];
+
+function loadCustomerReturn_() {
+  const container = document.getElementById('return-list');
+  const btn = document.getElementById('btn-exec-return');
+  if (btn) { btn.disabled = true; btn.classList.remove('active'); btn.innerText = "返却をする"; }
+  if (container) container.innerHTML = "最新情報を取得中...";
+  google.script.run.withSuccessHandler(list => {
+    CUSTOMER_SENT = list || [];
+    const sel = document.getElementById('return-dest-select');
+    if (sel) {
+      const keep = sel.value;
+      const dests = [...new Set(CUSTOMER_SENT.map(r => r.destination || '').filter(d => d))].sort();
+      sel.innerHTML = '<option value="">すべて</option>' + dests.map(d => `<option value="${String(d).replace(/"/g, '&quot;')}">${d}</option>`).join('');
+      if (dests.indexOf(keep) >= 0) sel.value = keep;
+    }
+    renderCustomerReturnList_();
+  }).withFailureHandler(err => {
+    if (container) container.innerHTML = `<p class='error'>読み込み失敗: ${err}</p>`;
+  }).getCustomerSentList();
+}
+
+function renderCustomerReturnList_() {
+  const container = document.getElementById('return-list');
+  if (!container) return;
+  RETURN_OFFCUTS = {};
+  const dest = document.getElementById('return-dest-select')?.value || '';
+  const list = CUSTOMER_SENT.filter(r => !dest || (r.destination || '') === dest);
+  if (list.length === 0) {
+    container.innerHTML = "<p class='no-data'>客先送付中（送付済）の材料はありません</p>";
+    toggleReturnButton();
+    return;
+  }
+  const groups = new Map();
+  list.forEach(r => {
+    const key = r.destination || '';
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(r);
+  });
+  let idx = 0, colorIdx = 0, html = '';
+  groups.forEach((rows, key) => {
+    const color = key ? RETURN_GROUP_COLORS[colorIdx++ % RETURN_GROUP_COLORS.length] : RETURN_GROUP_COLOR_NONE;
+    html += `<div class="return-group" style="--g: ${color};">
+      <div class="return-group-head"><span>送付先：${key || '（なし）'}</span><span class="cnt">${rows.length}件</span><span class="return-group-done" hidden></span></div>`;
+    rows.forEach(r => {
+      const off = r.isOffcut === '1';
+      const item = {
+        id: r.sendId, material: r.material, diameter: r.diameter, length: r.length,
+        tolerance: r.tolerance, thickness: r.thickness, lot: r.lot,
+        count: off ? 1 : r.count, isOffcut: off ? '1' : '0', type: off ? '端材' : '定尺',
+        jobNum: '', userName: r.userName, checkoutCategory: '',
+        customerSent: true, sendDest: r.destination, sendDate: r.sendDate
+      };
+      html += returnCardHtml_(item, `ret_${idx}`, '', false);
+      idx++;
+    });
+    html += `</div>`;
+  });
+  container.innerHTML = html;
+  updateReturnAccBadges();
+  toggleReturnButton();
 }
 
 /**
@@ -561,7 +651,8 @@ function returnCardHtml_(item, idSuffix, consumedDesc, locked) {
   // ★出庫時に専用在庫／フリー在庫／手配番号なしのどれだったかで、バッジの文言・カードの色を分ける
   //   （出庫中シートK列「出庫区分」。Outgoing.gs の execCheckOut 参照）
   const cardClass = item.checkoutCategory === '専用在庫' ? 'allocated-item' : 'free-item';
-  const badgeText = item.checkoutCategory === '専用在庫' ? '引当品'
+  const badgeText = item.customerSent ? '客先送付'
+                   : item.checkoutCategory === '専用在庫' ? '引当品'
                    : item.checkoutCategory === 'フリー'   ? 'フリー'
                    : item.checkoutCategory === '手配番号なし' ? '手配番号なし' : '';
 
@@ -570,13 +661,19 @@ function returnCardHtml_(item, idSuffix, consumedDesc, locked) {
 
   // ★手配番号・出庫者・元サイズ・公差・厚さ・ロットを同じ「ラベル薄色＋値だけ金色太字」で統一表示
   const metaParts = [];
-  if (item.jobNum)    metaParts.push(`手配番号：<strong>${item.jobNum}</strong>`);
-  if (item.userName)  metaParts.push(`出庫者：<strong>${item.userName}</strong>`);
+  if (item.customerSent) {
+    if (item.sendDest) metaParts.push(`送付先：<strong>${item.sendDest}</strong>`);
+    if (item.sendDate) metaParts.push(`送付日：<strong>${item.sendDate}</strong>`);
+    if (item.userName) metaParts.push(`処理者：<strong>${item.userName}</strong>`);
+  } else {
+    if (item.jobNum)    metaParts.push(`手配番号：<strong>${item.jobNum}</strong>`);
+    if (item.userName)  metaParts.push(`出庫者：<strong>${item.userName}</strong>`);
+  }
   metaParts.push(`元サイズ：<strong>${fmtLen(item.length)}mm</strong>`);
   if (tolFormatted)   metaParts.push(`公差：<strong>${tolFormatted}</strong>`);
   if (item.thickness) metaParts.push(`厚さ：<strong>${item.thickness}${/^[\d.]+$/.test(String(item.thickness)) ? 'mm' : ''}</strong>`);
-  metaParts.push(`ロット：<strong>${item.lot || '---'}</strong>`);
-  metaParts.push(`持ち出し：<strong>${isOriginallyOffcut ? '端材1本' : actualOutCount + '本'}</strong>`);
+  metaParts.push(`ロット：<strong>${item.lot || '---'}</strong>${item.customerSent ? '（送付時のまま）' : ''}`);
+  metaParts.push(`${item.customerSent ? '送付' : '持ち出し'}：<strong>${isOriginallyOffcut ? '端材1本' : actualOutCount + '本'}</strong>`);
   const metaHtml = metaParts.join('<span class="sep">／</span>');
 
   return `
@@ -631,14 +728,14 @@ function returnCardHtml_(item, idSuffix, consumedDesc, locked) {
           </div>
         </div>
 
-        <div class="return-row consumed">
+        ${item.customerSent ? '' : `<div class="return-row consumed">
           <label class="return-label">
             <input type="checkbox" class="check-consumed" id="chk_consumed_${idSuffix}" ${dis}
               data-item='${itemJson}' onchange="handleExclusiveCheck('${idSuffix}', 'consumed')">
             使い切り
           </label>
           ${consumedDesc ? `<span class="return-consumed-desc">${consumedDesc}</span>` : ''}
-        </div>
+        </div>`}
 
         <div class="return-meter" id="meter_${idSuffix}" hidden></div>
       </div>`;
@@ -884,6 +981,7 @@ function refreshReturnCard_(suffix) {
       if (p.chkOff.checked && offs.length === 0) txt += `<span class="return-meter-warn">端材の長さを入れてください</span>`;
       else if (canAddMore) txt += `<span class="return-meter-hint">端材がほかにもあるときは「追加」を押して、次の長さを入れてください</span>`;
       else if (chips.length && !pend && !full) txt += `<span class="return-meter-hint">次の端材があれば長さを入れてください（無ければこのまま返却できます）</span>`;
+      if (p.item.customerSent && p.max - offs.length - std > 0) txt += `<span class="return-meter-hint">戻らなかった残り ${p.max - offs.length - std}本は、自動で使い切りとして記録します</span>`;
       p.meter.innerHTML = txt;
       p.meter.hidden = false;
     } else {

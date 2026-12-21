@@ -13,14 +13,14 @@
  *                         他の月の行・月計行・ID・ロットNoは動かさない）
  *   それ以外（フォルダ一覧・読み取り・突き合わせ）は、シートに一切書き込まない。
  *
- * 赤（修正必須）＝本数・重量・単価・総額。黄（注意）＝入庫日・材質・径・長さ・員数✓・備考。
+ * 赤（修正必須）＝入庫日・本数・重量・単価・総額。黄（注意）＝材質・径・長さ・員数✓・備考。
  */
 
 /** 請求書のPDFを置いてある「指定のフォルダ」（この下の 請求書 ＞ 年度 ＞ 月 をたどる） */
 const INVOICE_ROOT_FOLDER_ID = '1QnGXNesnvDDbALHFWy1BkWiTlN2Gbvcq';
 
 /** 修正必須（赤）の項目 */
-const INV_REQUIRED_FIELDS = ['q', 'kg', 'up', 'amt'];
+const INV_REQUIRED_FIELDS = ['d', 'q', 'kg', 'up', 'amt']; // 入庫日・本数も修正必須（2026-12-21）
 /** 突き合わせる全項目（表示順）。ミルシート番号は含めない */
 const INV_FIELDS = ['d', 'm', 'dia', 'len', 'q', 'kg', 'up', 'amt', 'fl', 'rem'];
 /** 諸経費の行を見分ける言葉 */
@@ -254,7 +254,7 @@ function invDiffFields_(a, b) {
   return d;
 }
 
-/** 違いの重さ：赤(ng)＝本数・重量・単価・総額のどれかが違う／黄(warn)＝それ以外だけ／一致(ok) */
+/** 違いの重さ：赤(ng)＝入庫日・本数・重量・単価・総額のどれかが違う／黄(warn)＝それ以外だけ／一致(ok) */
 function invSeverity_(diffs) {
   if (!diffs.length) return 'ok';
   for (let i = 0; i < diffs.length; i++) if (INV_REQUIRED_FIELDS.indexOf(diffs[i]) >= 0) return 'ng';

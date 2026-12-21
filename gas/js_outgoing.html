@@ -63,9 +63,6 @@
 .ur-aoff{border-color:#e0893d;color:#f0c08f}
 .ur-chl{font-size:13px;color:#aeb6c8;margin-left:8px}
 .ur-sum{margin-top:10px;font-weight:bold;color:#f0d9a0}
-/* 客先返却（受入操作） */
-.cr-table tr.sel td{background:rgba(201,169,110,0.2)}
-.cr-table td,.cr-table th{white-space:nowrap}
 </style>
 <script>
 /**
@@ -73,7 +70,7 @@
  * js_outgoing.html — 出庫中シート方式で足した画面の処理
  *   ① 出庫操作「手配番号なし」：材質・径でフリー在庫を出し、選んだものをまとめて出庫（execCheckOut を手配番号なしで呼ぶ）
  *   ② 返却操作「記録なし返却」：材料の情報だけを入れてフリー在庫に戻す（execUnrecordedReturn）
- *   ③ 受入操作「客先返却」：客先送付シートの送付済から選んで在庫に戻す（execCustomerReturn）
+ *   ③ 返却操作「客先返却」は js_return.html（getCustomerSentList / execCustomerReturnBatch）
  * ============================================================
  */
 const ogEsc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -630,97 +627,5 @@ function runUnrecordedReturn() {
     rows: UR.rows.map(r => ({ offcut: r.off, length: r.len, count: r.cnt, lot: r.lotx ? '' : r.lot }))
   });
   btn.innerText = '返却する';
-}
-
-// =========================================================
-// ③ 受入操作：客先返却（客先送付した材料が戻ってきたとき。ロットを付け直せる）
-// =========================================================
-let CR = { list: [], sel: null };
-
-function openCustomerReturnModal() {
-  document.getElementById('cr-modal-overlay')?.remove();
-  const ov = document.createElement('div');
-  ov.id = 'cr-modal-overlay';
-  ov.className = 'modal-overlay';
-  ov.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,0.6);display:flex;align-items:center;justify-content:center;z-index:1000;padding:16px;';
-  ov.innerHTML = `<div style="background:#1b2030;border:1px solid rgba(201,169,110,0.5);border-radius:12px;max-width:900px;width:100%;max-height:90vh;overflow:auto;">
-    <div style="padding:12px 18px;background:rgba(201,169,110,0.16);font-weight:bold;color:#f0d9a0;font-size:17px;">客先返却（客先送付した材料が戻ってきたとき）</div>
-    <div style="padding:16px 18px;">
-      <div id="cr-list" class="table-container">読み込み中...</div>
-      <div id="cr-form" style="display:none;margin-top:14px;padding:12px 15px;background:rgba(255,255,255,0.05);border:1px solid rgba(201,169,110,0.3);border-radius:8px;">
-        <div id="cr-sel-info" style="font-weight:bold;color:#f0d9a0;margin-bottom:10px;"></div>
-        <div style="display:flex;gap:24px;flex-wrap:wrap;align-items:flex-end;">
-          <div><span class="og-lb" id="cr-qty-label">戻った本数</span><br>
-            <input type="text" id="cr-qty" inputmode="numeric" style="width:110px;min-height:38px;" oninput="ogDigits(this);crCheck()"> <span id="cr-qty-max" style="color:#8a92a8;font-size:13px;"></span></div>
-          <div><span class="og-lb">ロットNo</span><br>
-            <label style="margin-right:14px;cursor:pointer;"><input type="radio" name="cr-lot" value="new" checked> 新しいロットを付ける</label>
-            <label style="cursor:pointer;"><input type="radio" name="cr-lot" value="same"> 送ったときと同じロット（<span id="cr-old-lot"></span>）</label></div>
-        </div>
-      </div>
-      <div style="display:flex;gap:12px;justify-content:flex-end;margin-top:16px;">
-        <button type="button" class="btn-gray" onclick="document.getElementById('cr-modal-overlay').remove()">閉じる</button>
-        <button type="button" id="cr-go" class="btn-disabled" disabled style="padding:10px 22px;" onclick="runCustomerReturn()">在庫に戻す</button>
-      </div>
-    </div></div>`;
-  document.body.appendChild(ov);
-  CR.sel = null;
-  google.script.run.withSuccessHandler(list => {
-    CR.list = list || [];
-    const el = document.getElementById('cr-list');
-    if (!el) return;
-    if (!CR.list.length) { el.innerHTML = "<p class='no-data'>客先送付中（送付済）の材料はありません</p>"; return; }
-    el.innerHTML = '<table class="cr-table"><thead><tr><th>選択</th><th>送付日</th><th>材質</th><th>径</th><th>長さ</th><th>公差</th><th>厚さ</th><th>ロット</th><th>送付</th><th>処理者</th><th>送付先</th></tr></thead><tbody>' +
-      CR.list.map((r, i) => `<tr data-i="${i}">
-        <td style="text-align:center;"><input type="radio" name="cr-pick" value="${i}" onchange="crPick(${i})"></td>
-        <td>${ogEsc(r.sendDate)}</td><td>${ogEsc(r.material)}</td><td>φ${ogEsc(r.diameter)}</td><td>${ogEsc(fmtLen(r.length))}</td>
-        <td>${ogEsc(displayTolerance(r.tolerance))}</td><td>${ogEsc(r.thickness)}</td><td>${ogEsc(r.lot)}</td>
-        <td>${r.isOffcut === '1' ? '端材' : ogEsc(r.count) + '本'}</td><td>${ogEsc(r.userName)}</td><td>${ogEsc(r.destination)}</td></tr>`).join('') +
-      '</tbody></table>';
-  }).withFailureHandler(err => {
-    const el = document.getElementById('cr-list');
-    if (el) el.innerHTML = `<p class='error'>読み込み失敗: ${ogEsc(err)}</p>`;
-  }).getCustomerSentList();
-}
-
-function crPick(i) {
-  CR.sel = CR.list[i];
-  document.querySelectorAll('#cr-list tr[data-i]').forEach(tr => tr.classList.toggle('sel', Number(tr.dataset.i) === i));
-  const r = CR.sel, off = r.isOffcut === '1';
-  document.getElementById('cr-form').style.display = '';
-  document.getElementById('cr-sel-info').textContent = `${r.material} φ${r.diameter}×${fmtLen(r.length)}mm ロット${r.lot || '---'}（${r.sendDate} 送付）`;
-  document.getElementById('cr-qty-label').textContent = off ? '戻った長さ（mm）' : '戻った本数';
-  document.getElementById('cr-qty-max').textContent = off ? `/ ${fmtLen(r.length)}mm まで` : `/ ${r.count}本 まで`;
-  document.getElementById('cr-qty').value = off ? String(r.length) : String(r.count);
-  document.getElementById('cr-old-lot').textContent = r.lot || 'なし';
-  crCheck();
-}
-
-function crCheck() {
-  const btn = document.getElementById('cr-go');
-  if (!btn) return;
-  const r = CR.sel;
-  const q = Number(document.getElementById('cr-qty')?.value || 0);
-  const ok = !!r && q >= 1 && q <= (r.isOffcut === '1' ? Number(r.length) : Number(r.count));
-  btn.disabled = !ok;
-  btn.className = ok ? 'btn-orange' : 'btn-disabled';
-  btn.style.cssText = `padding:10px 22px; ${ok ? 'background:#fd7e14; color:white; cursor:pointer;' : 'background:rgba(255,255,255,0.08); color:#6a7180; cursor:not-allowed;'}`;
-}
-
-function runCustomerReturn() {
-  const r = CR.sel; if (!r) return;
-  const off = r.isOffcut === '1';
-  const q = document.getElementById('cr-qty').value;
-  const lotMode = document.querySelector('input[name="cr-lot"]:checked')?.value || 'new';
-  if (!confirm(`客先返却しますか？\n${r.material} φ${r.diameter} ${off ? fmtLen(q) + 'mm（端材）' : fmtLen(r.length) + 'mm ' + q + '本'}\nロット：${lotMode === 'new' ? '新しいロットを付ける' : '同じロット（' + (r.lot || 'なし') + '）'}`)) return;
-  const btn = document.getElementById('cr-go');
-  btn.disabled = true; btn.textContent = '処理中...';
-  google.script.run.withSuccessHandler(res => {
-    alert(res.msg);
-    document.getElementById('cr-modal-overlay')?.remove();
-  }).withFailureHandler(err => {
-    alert('エラー: ' + err);
-    btn.textContent = '在庫に戻す';
-    crCheck();
-  }).execCustomerReturn({ sendId: r.sendId, count: off ? '' : q, length: off ? q : '', lotMode: lotMode });
 }
 </script>

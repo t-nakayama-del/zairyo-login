@@ -2121,4 +2121,36 @@ document.addEventListener('keydown', function(e) {
   }
   focusNextInboundField(id);
 });
+/* ---------- 受入操作のヘルプ（入力の注意の一覧。画面の右上の「ヘルプ」から開く） ---------- */
+function openInboundHelp() {
+  const old = document.getElementById('inbound-help-overlay'); if (old) old.remove();
+  const rows = [
+    ['🛠 材質', '先頭一致で絞り込みます。一覧に無い材質を登録する場合は「新規」ボタンを押して入力してください。'],
+    ['径 (φ)', '一覧に無い場合は「新規」ボタンを押して入力してください。'],
+    ['公差', 'マイナス（ー）公差で登録されます。プラスの場合はボタンで切り替えてください。'],
+    ['厚さ', '厚さがある場合、チェックを入れてください。候補にない場合は、入力してください。'],
+    ['📏 長さ', '半角数字4桁で入力してください。'],
+    ['📝 備考', 'どの文字も入力できます。シートへは英数字・記号・スペースだけ半角にして書き込みます（漢字・かなはそのまま）。'],
+    ['📦 入荷総数', 'この入荷全体の合計本数です。下の内訳で手配番号・フリー在庫に振り分けます。'],
+    ['手配番号', '半角数字・ハイフン・ドットのみ入力してください（クリックすると未解消の手配不足から候補を選べます）。手配番号を空欄にすると、その本数はフリー在庫として登録されます。'],
+    ['📜 ミルシート番号', '半角英数字のみ。不明な場合は空欄で構いません。'],
+    ['登録を確定', 'この材質の入荷をここで確定します。内訳を分けても、会社別シートの記録は1回の入荷です。'],
+    ['リストに追加', '上の入力内容を1件のリストに積んでから、最後にまとめて登録できます（材質・径違いの複数スペックが同じ業者から届いた時用）。入力欄は追加のたびに自動でリセットされます（業者はそのまま）。リストから削除すると、ロットNo(予定)をサーバーに再確認して振り直します。']
+  ];
+  const ov = document.createElement('div');
+  ov.id = 'inbound-help-overlay';
+  ov.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,0.6);display:flex;align-items:center;justify-content:center;z-index:1000;padding:16px;';
+  ov.innerHTML = '<div style="background:#1c2030;border:1px solid #c9a96e;border-top:6px solid #e8766d;border-radius:10px;width:min(660px,100%);max-height:88vh;overflow:auto;padding:18px 22px;box-shadow:0 16px 40px rgba(0,0,0,0.6);">'
+    + '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;"><span style="font-weight:bold;font-size:1.1em;color:#f0d9a0;">入力の注意（ヘルプ）</span>'
+    + '<button type="button" id="inbound-help-close" style="padding:6px 14px;border-radius:6px;border:1px solid rgba(201,169,110,0.5);background:transparent;color:#e8e4d8;cursor:pointer;font-weight:bold;">✕ 閉じる</button></div>'
+    + '<dl style="display:grid;grid-template-columns:140px 1fr;gap:8px 14px;margin:0;font-size:0.9em;line-height:1.55;">'
+    + rows.map(function (r) { return '<dt style="color:#f0d9a0;font-weight:bold;">' + r[0] + '</dt><dd style="margin:0;color:#e8e4d8;">' + r[1] + '</dd>'; }).join('')
+    + '</dl></div>';
+  const close = function () { ov.remove(); document.removeEventListener('keydown', onKey); };
+  const onKey = function (e) { if (e.key === 'Escape') close(); };
+  ov.addEventListener('click', function (e) { if (e.target === ov) close(); });
+  document.body.appendChild(ov);
+  document.getElementById('inbound-help-close').onclick = close;
+  document.addEventListener('keydown', onKey);
+}
 </script>

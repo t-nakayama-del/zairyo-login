@@ -546,7 +546,8 @@
   @keyframes gScan { from { top: -60px; } to { top: 100%; } }
   .g-boot, .g-scan { display: none; }
   html[data-skin="g"] .g-boot { display: block; position: absolute; left: 16px; top: calc(16px + env(safe-area-inset-top, 0px)); z-index: 2; text-align: left;
-    font: 12px/1.5 "Orbitron", monospace; letter-spacing: .04em; color: #7fffb0; animation: gFade .4s 2.4s both; }
+    font: 18px/1.45 "Orbitron", monospace; letter-spacing: .04em; color: #7fffb0; text-shadow: 0 0 4px #000, 0 1px 2px #000;
+    padding: 8px 14px; background: rgba(0,10,20,.55); border-left: 3px solid #7fffb0; border-radius: 6px; animation: gFade .4s 2.4s both; } /* 18px。明るい背景でも読めるよう、薄い黒の板を敷く */
   html[data-skin="g"] .g-boot div { opacity: 0; animation: appearNow .01s both; }
   html[data-skin="g"] .g-boot b { color: #ffd23f; font-weight: 700; }
   html[data-skin="g"] .g-scan { display: block; position: absolute; left: 0; right: 0; height: 60px; top: -60px; pointer-events: none;
@@ -832,12 +833,16 @@
   html[data-skin="g"] #login-screen { font-family: "Zen Kaku Gothic New", "Noto Sans JP", sans-serif; font-weight: 700; }
   html[data-skin="g"] .g-chev { display: block; width: 120px; height: 46px; margin-bottom: 6px; background: #ffd23f;
     clip-path: polygon(0 0, 50% 60%, 100% 0, 100% 30%, 50% 100%, 0 30%); filter: drop-shadow(0 3px 0 #b8901a); }
-  html[data-skin="g"] #login-screen h1 { font-family: inherit; font-weight: 900; color: #1a2030; letter-spacing: .02em; font-size: clamp(22px, 7.6vw, 30px); text-shadow: none;
-    width: 100%; max-width: 340px; padding: 14px 10px 4px; background: linear-gradient(180deg, #f6f7fa, #d9dee7); border: 2px solid #9aa3b5; border-bottom: 0; border-radius: 4px 4px 0 0; }
-  html[data-skin="g"] #login-subtitle { width: 100%; max-width: 340px; margin: -10px 0 0; padding: 0 10px 8px; background: #d9dee7; border: 2px solid #9aa3b5; border-top: 0; border-bottom: 0;
-    font-family: "Orbitron", sans-serif; font-size: 12.5px; letter-spacing: .14em; color: #2f63d8; text-shadow: none; }
+  html[data-skin="g"] #login-screen h1 { font-family: inherit; font-weight: 900; color: #1a2030; letter-spacing: .02em; font-size: clamp(22px, 7.6vw, 30px);
+    text-shadow: 0 1px 0 #fff, 0 2px 0 #b3bccb, 0 3px 0 #98a3b8, 0 4px 0 #7d889f, 0 6px 7px rgba(10,20,50,.4); /* 文字の厚み（手前に出る感じ） */
+    width: 100%; max-width: 340px; padding: 14px 10px 4px; background: linear-gradient(180deg, #ffffff 0%, #eef1f7 30%, #d3d9e4 100%); border: 2px solid #9aa3b5; border-bottom: 0; border-radius: 4px 4px 0 0;
+    box-shadow: inset 0 2px 0 #fff, inset 3px 0 0 rgba(255,255,255,.75), inset -3px 0 0 rgba(90,105,135,.18); /* 板の縁の光と影 */ }
+  html[data-skin="g"] #login-subtitle { width: 100%; max-width: 340px; margin: -10px 0 0; padding: 0 10px 8px; background: linear-gradient(180deg, #d3d9e4, #d9dee7); border: 2px solid #9aa3b5; border-top: 0; border-bottom: 0;
+    box-shadow: inset 3px 0 0 rgba(255,255,255,.75), inset -3px 0 0 rgba(90,105,135,.18);
+    font-family: "Orbitron", sans-serif; font-size: 12.5px; letter-spacing: .14em; color: #2f63d8; text-shadow: 0 1px 0 #fff, 0 2px 2px rgba(20,40,100,.25); }
   html[data-skin="g"] .g-stripes { display: flex; gap: 4px; justify-content: center; width: 100%; max-width: 340px; margin-top: -10px; padding: 0 10px 12px;
-    background: #d9dee7; border: 2px solid #9aa3b5; border-top: 0; border-radius: 0 0 4px 4px; box-shadow: inset 0 -3px 0 rgba(0,0,0,.12), 0 4px 10px rgba(0,0,0,.35); }
+    background: #d9dee7; border: 2px solid #9aa3b5; border-top: 0; border-radius: 0 0 4px 4px;
+    box-shadow: inset 0 -3px 0 rgba(0,0,0,.14), inset 3px 0 0 rgba(255,255,255,.75), inset -3px 0 0 rgba(90,105,135,.18), 0 3px 0 #8a94a8, 0 6px 0 #5f697d, 0 12px 18px rgba(0,0,0,.5); } /* 板の厚み（下に段）と落ちる影 */
   html[data-skin="g"] .g-stripes i { width: 40px; height: 6px; background: #2f63d8; }
   html[data-skin="g"] .g-stripes i:nth-child(2) { background: #e23b3b; }
   html[data-skin="g"] .g-stripes i:nth-child(3) { background: #ffd23f; }
@@ -872,7 +877,8 @@
   html[data-skin="g"] .g-scene { display: block; position: fixed; inset: 0; z-index: 0; pointer-events: none; overflow: hidden; }
   .g-stage { position: absolute; transform-origin: 50% 55%; will-change: transform; }
   .g-stage img, .g-stage canvas { position: absolute; top: 0; left: 0; width: 100%; height: 100%; }
-  .g-scene div { position: absolute; inset: 0; background: #03040c; opacity: .28; }
+  .g-scene .g-dim { position: absolute; inset: 0; background: #03040c; opacity: 0; } /* ログイン画面は暗くしない */
+  html[data-skin="g"] #app-shell:not([hidden]) ~ .g-scene .g-dim { opacity: .28; } /* ログイン後は少し暗く（窓の文字を読みやすく） */
   html[data-skin="g"][data-gscene="z"] .g-cockpit, html[data-skin="g"][data-gscene="seed"] .g-cockpit { display: none; }
   html[data-skin="g"] #app-shell:not([hidden]) ~ .g-cockpit { opacity: .32; }
   html[data-skin="g"] #login-screen, html[data-skin="g"] #app-shell { position: relative; z-index: 1; }
@@ -1237,7 +1243,7 @@ html[data-skin="t"] .t-bg { display: block; position: fixed; inset: 0; z-index: 
   <!-- TYPE-E の背景 B・C（一枚絵＋光の動き。中身は JS で描く）。CSS の .e-scene 参照 -->
   <canvas class="e-scene" id="e-scene-cv" width="360" height="640" aria-hidden="true"></canvas>
   <canvas class="k-scene" id="k-scene-cv" width="360" height="640" aria-hidden="true"></canvas>
-  <div class="g-scene" id="g-scene" aria-hidden="true"><div></div></div>
+  <div class="g-scene" id="g-scene" aria-hidden="true"><div class="g-dim"></div></div>
   <div class="g-cockpit" aria-hidden="true"><svg viewBox="0 0 360 640" preserveAspectRatio="none"><path class="ln" d="M0 120 Q180 70 360 120 M0 520 Q180 570 360 520 M70 0 Q50 320 70 640 M290 0 Q310 320 290 640"/><path class="ln2" d="M0 132 Q180 84 360 132 M0 508 Q180 556 360 508"/><line class="gr" x1="0" y1="400" x2="360" y2="400"/><clipPath id="g-cp-floor"><rect x="0" y="400" width="360" height="240"/></clipPath><g clip-path="url(#g-cp-floor)"><g class="grid"><line class="ln2" x1="0" y1="400" x2="360" y2="400"/><line class="ln2" x1="0" y1="428" x2="360" y2="428"/><line class="ln2" x1="0" y1="456" x2="360" y2="456"/><line class="ln2" x1="0" y1="484" x2="360" y2="484"/><line class="ln2" x1="0" y1="512" x2="360" y2="512"/><line class="ln2" x1="0" y1="540" x2="360" y2="540"/><line class="ln2" x1="0" y1="568" x2="360" y2="568"/><line class="ln2" x1="0" y1="596" x2="360" y2="596"/><line class="ln2" x1="0" y1="624" x2="360" y2="624"/></g><line class="ln2" x1="108" y1="400" x2="-300" y2="640"/><line class="ln2" x1="126" y1="400" x2="-180" y2="640"/><line class="ln2" x1="144" y1="400" x2="-60" y2="640"/><line class="ln2" x1="162" y1="400" x2="60" y2="640"/><line class="ln2" x1="180" y1="400" x2="180" y2="640"/><line class="ln2" x1="198" y1="400" x2="300" y2="640"/><line class="ln2" x1="216" y1="400" x2="420" y2="640"/><line class="ln2" x1="234" y1="400" x2="540" y2="640"/><line class="ln2" x1="252" y1="400" x2="660" y2="640"/></g><g class="aim"><circle class="gr" cx="180" cy="318" r="120" stroke-dasharray="6 10"/><path class="gr" d="M40 318 H80 M280 318 H320 M180 178 V210 M180 426 V458"/></g></svg><span class="c1">CAM-L</span><span class="c2">CAM-R</span><span class="c3">ALT 0120</span><span class="c4">SPD 000</span></div>
   <!-- TYPE-E のログイン後の背景：中央の橙の光。CSS の .e-glow 参照 -->
   <div class="e-glow" aria-hidden="true"></div>
@@ -2457,10 +2463,11 @@ document.title = CONFIG.APP_TITLE;
   function appOn() { var a = document.getElementById('app-shell'); return !!a && !a.hidden; }
   // 場面：光の玉(glow)・点滅する灯り(blink)・光線(beams)・火花(embers)・レーダー(radar)・星のまたたき(stars の範囲)。座標は絵に対する割合
   var SC = [
-    { src: 'bg/g1.webp?v=20261219',
-      glow: [[.84, .63, .10, '255,170,80', 1.6], [.18, .77, .09, '255,140,70', 1.9], [.12, .45, .07, '255,90,110', 1.3], [.64, .40, .05, '255,140,255', 2.2]],
-      beams: [[.33, .227, .48, .266, '120,255,170', 2.6], [.47, .377, .66, .413, '255,120,230', 2.2], [.77, .25, .96, .218, '230,140,255', 3.0], [.50, .51, .80, .62, '150,255,170', 2.4], [.50, .60, .58, .66, '120,220,255', 3.4]],
-      embers: [[.84, .63, .17, '255,170,80'], [.17, .77, .14, '255,130,70']], stars: [0, 0, 1, .45] },
+    { src: 'bg/g1.webp?v=20261221', // 2026-12-21：添付の絵に差し替え。光線・爆発・推進・赤い灯りを、絵に合わせて置き直した
+      glow: [[.07, .28, .12, '255,170,80', 1.7], [.20, .78, .10, '255,150,70', 2.0], [.97, .66, .08, '255,170,90', 1.5], [.90, .50, .08, '255,210,120', 1.4], [.12, .46, .08, '225,100,255', 2.1], [.90, .08, .13, '130,175,255', 3.2]],
+      blink: [[.017, .11, .03, '255,60,60', 1.6, 0], [.053, .592, .03, '255,60,60', 1.6, .4], [.207, .727, .03, '255,60,60', 1.8, .2], [.324, .80, .03, '255,60,60', 1.5, .7], [.276, .017, .03, '255,60,60', 2.0, .1]],
+      beams: [[.67, .426, .44, .464, '255,190,80', 2.4], [.425, .487, .72, .547, '230,100,255', 2.2], [.32, .32, .69, .395, '180,220,255', 3.2], [.32, .23, .68, .06, '200,230,255', 3.6]],
+      embers: [[.07, .28, .17, '255,170,80'], [.97, .66, .14, '255,150,70']], stars: [.05, .02, .70, .50] },
     { src: 'bg/g2.webp?v=20261219',
       glow: [[.50, .715, .07, '80,230,255', 1.8], [.20, .74, .04, '110,170,255', 2.2], [.76, .74, .04, '110,170,255', 2.0], [.38, .52, .15, '120,180,255', 3.5]],
       blink: [[.115, .033, .03, '255,70,70', 1.6, 0], [.905, .027, .03, '255,70,70', 1.6, .5], [.525, .077, .05, '255,70,70', 2.2, .2], [.03, .49, .02, '255,70,70', 1.4, .1], [.965, .52, .02, '255,70,70', 1.4, .6], [.31, .755, .03, '255,200,80', 2.0, 0], [.66, .75, .03, '255,200,80', 2.0, .7]],
@@ -2476,6 +2483,14 @@ document.title = CONFIG.APP_TITLE;
   var pick = pool[Math.floor(Math.random() * pool.length)];
   try { localStorage.setItem(KEY, String(pick)); } catch (e) {}
   var sc = SC[pick], started = false;
+  // 左上の起動の文字：背景ごとに変える（①戦闘／②操縦席／③月面基地）
+  var BOOT = [
+    ['SORTIE ...', 'WEAPON ....... <b>OK</b>', 'RADAR ........ <b>ENEMY 03</b>', 'SHIELD ....... <b>OK</b>', 'LAUNCH READY'],
+    ['COCKPIT LINK ...', 'POWER ........ <b>OK</b>', 'SENSOR ....... <b>OK</b>', 'MATERIAL DB .. <b>OK</b>', 'ALL GREEN'],
+    ['BASE CONTACT ...', 'COMM ......... <b>OK</b>', 'BEACON ....... <b>OK</b>', 'DOCK 02 ...... <b>OPEN</b>', 'STANDBY']
+  ];
+  var bootBox = document.querySelector('.g-boot');
+  if (bootBox) bootBox.innerHTML = BOOT[pick].map(function (t, i) { return '<div style="animation-delay:' + (i * .22).toFixed(2) + 's">' + t + '</div>'; }).join('');
 
   function start() {
     started = true;

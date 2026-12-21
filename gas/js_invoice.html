@@ -60,7 +60,7 @@
  *       → 順番がずれていれば「請求書の突き合わせ」タブで並べ替え → 全項目を突き合わせ → 直す → 月計
  * サーバー側は InvoiceCompare.gs / InvoiceRead.gs
  * ============================================================ */
-var INV_REQ = { q: 1, kg: 1, up: 1, amt: 1 };
+var INV_REQ = { d: 1, q: 1, kg: 1, up: 1, amt: 1 }; // 入庫日・本数・重量・単価・総額は修正必須（赤）
 var INV_COLS = [['d', '入庫日'], ['m', '材質'], ['dia', '径'], ['len', '長さ'], ['q', '本数'], ['kg', '重量 (kg)'], ['up', '単価'], ['amt', '総額'], ['fl', '員数✓'], ['rem', '備考']];
 var INV_NUMF = { dia: 1, len: 1, q: 1, kg: 1, up: 1, amt: 1 };
 var invS = { active: false, vendor: '', start: '', end: '', fileId: '', fileName: '', data: null, ack: {}, ed: null, filter: 'all', onlyDiff: true, items: {}, fixed: {}, order: null, folderStack: [], sel: null, busy: false };
@@ -101,7 +101,7 @@ function invUpdateCalc() {
   if (invS.active && invS.data) {
     var c = invCounts();
     btn.disabled = c.ng > 0;
-    if (msg) { msg.textContent = c.ng > 0 ? '赤の行（本数・重量・単価・総額の違いなど）が ' + c.ng + ' 行あります。直すと押せるようになります' : (c.warn ? '注意の行が ' + c.warn + ' 行ありますが、このまま月計できます' : '請求書とすべて一致しました'); msg.style.color = c.ng > 0 ? '#ff9d9d' : '#8fd6ad'; }
+    if (msg) { msg.textContent = c.ng > 0 ? '赤の行（入庫日・本数・重量・単価・総額の違いなど）が ' + c.ng + ' 行あります。直すと押せるようになります' : (c.warn ? '注意の行が ' + c.warn + ' 行ありますが、このまま月計できます' : '請求書とすべて一致しました'); msg.style.color = c.ng > 0 ? '#ff9d9d' : '#8fd6ad'; }
   } else { btn.disabled = true; if (msg) { msg.textContent = '請求書を読み込んで、突き合わせてください。読み込むまで、月計は挿入できません。'; msg.style.color = '#cfe3ff'; } }
 }
 

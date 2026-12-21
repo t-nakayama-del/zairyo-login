@@ -1,9 +1,10 @@
 <div id="inbound-toast" class="inbound-toast"></div>
 
-<div style="display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap;">
+<div style="display:flex; align-items:center; gap:14px; flex-wrap:wrap;">
   <h3 class="page-title">受入操作</h3>
-  <button type="button" onclick="openCustomerReturnModal()" title="客先送付した材料が戻ってきたときに、在庫に戻します（ロットを付け直せます）"
-          style="padding:8px 16px; border:1px solid #7ec8e3; background:rgba(0,0,0,0.3); color:#7ec8e3; border-radius:6px; cursor:pointer; font-weight:bold;">客先返却</button>
+  <span style="flex:1;"></span>
+  <button type="button" onclick="openInboundHelp()" title="入力のときの注意を表示します"
+          style="display:inline-flex; align-items:center; gap:6px; padding:8px 14px; border-radius:20px; border:1px solid #e8766d; background:rgba(232,118,109,0.12); color:#ffb3ac; cursor:pointer; font-weight:bold; font-size:inherit;"><span style="width:20px; height:20px; border-radius:50%; background:#e8766d; color:#1b0f0e; display:inline-grid; place-items:center; font-size:13px;">？</span>ヘルプ</button>
 </div>
 
 <div id="inbound-card" style="display: flex; gap: 28px; flex-wrap: wrap; align-items: stretch; max-width: 1400px;">
@@ -51,7 +52,6 @@
               <input type="text" id="in-material-new" style="display: none; width: 100%; height: 45px; border: 1px solid rgba(201,169,110,0.45); border-radius: 6px; padding: 0 15px; box-sizing: border-box; margin-top: 8px;" placeholder="新規材質を入力" oninput="normalizeMaterialInput(this, event);" oncompositionend="normalizeMaterialInput(this);">
             </div>
             <div id="material-alias-display" style="display: none; font-size: 0.85em; margin: 8px 0 0 2px;"></div>
-            <p style="font-size: 0.8em; color: #e8766d; margin: 8px 0 0 0; font-weight: bold;">※先頭一致で絞り込みます。一覧に無い材質を登録する場合は「新規」ボタンを押して入力してください。</p>
           </div>
 
           <div style="flex-shrink: 0;">
@@ -65,7 +65,6 @@
               </select>
               <input type="text" id="in-diameter-new" style="display: none; width: 100%; height: 45px; border: 1px solid rgba(201,169,110,0.45); border-radius: 6px; padding: 0 10px; box-sizing: border-box;" placeholder="φを入力" oninput="handleDiameterInput(this);">
             </div>
-            <p style="font-size: 0.8em; color: #e8766d; margin: 12px 0 0 0; font-weight: bold; width: 200px; line-height: 1.4;">※一覧に無い場合は「新規」ボタンを押して入力してください。</p>
           </div>
         </div>
 
@@ -95,9 +94,6 @@
                 <input type="text" id="in-tol-max" placeholder="0.0" style="width: 80px; min-width: 0; height: 45px; padding: 0 10px; border: 1px solid rgba(201,169,110,0.45); border-radius: 6px; box-sizing: border-box; flex-shrink: 0;" oninput="handleToleranceInput(this);">
               </div>
             </div>
-            <p style="font-size: 0.8em; color: #e8766d; margin: 12px 0 0 0; font-weight: bold; line-height: 1.4;">
-              ※マイナス（ー）交差で登録されます。<br>プラスの場合はボタンで切り替えてください。
-            </p>
           </div>
 
           <div style="flex-shrink: 0;">
@@ -115,7 +111,6 @@
                      style="width: 100%; min-width: 0; height: 45px; padding: 0 10px; border: 1px solid rgba(201,169,110,0.45); border-radius: 6px; box-sizing: border-box; opacity: 0.5; background: rgba(255,255,255,0.05);"
                      oninput="onThicknessInput(this);">
             </div>
-            <p style="font-size: 0.8em; color: #e8766d; margin: 8px 0 0 0; font-weight: bold; width: 220px; line-height: 1.4;">※厚さがある場合、チェックを入れてください。<br>候補にない場合は、入力してください。</p>
           </div>
         </div>
 
@@ -126,7 +121,6 @@
               <input type="text" id="in-length" maxlength="7" inputmode="decimal" placeholder="500" style="width: 150px; min-width: 0; height: 45px; border: 1px solid rgba(201,169,110,0.45); border-radius: 6px; padding: 0 15px; box-sizing: border-box;" oninput="handleLengthInput(this);">
               <span style="font-weight: bold; color: #8a92a8;">mm</span>
             </div>
-            <p style="font-size: 0.8em; color: #e8766d; margin: 8px 0 0 0; font-weight: bold;">※半角数字4桁で入力してください</p>
             <div class="quick-len-row" id="quick-len-row">
               <button type="button" class="quick-len-chip" onclick="applyQuickLength(this, 2000)">2000</button>
               <button type="button" class="quick-len-chip" onclick="applyQuickLength(this, 2200)">2200</button>
@@ -137,7 +131,6 @@
           <div style="flex:1; min-width:200px;">
             <label style="display: block; font-size: 0.9em; font-weight: bold; margin-bottom: 10px;">📝 備考（任意）</label>
             <input type="text" id="in-remark" maxlength="60" placeholder="例: 第二工場／直送 山田センタ" autocomplete="off" style="width: 100%; max-width: 360px; height: 45px; border: 1px solid rgba(201,169,110,0.45); border-radius: 6px; padding: 0 15px; box-sizing: border-box;" oninput="validateForm();">
-            <p style="font-size: 0.8em; color: #8a92a8; margin: 8px 0 0 0;">※どの文字も入力できます。シートへは英数字・記号・スペースだけ半角にして書き込みます（漢字・かなはそのまま）。</p>
           </div>
         </div>
       </div>
@@ -162,7 +155,6 @@
               </label>
           </div>
           <p id="halfcut-note" style="display:none; font-size:0.85em; color:#9fd3b4; margin:8px 0 0 0; font-weight:bold;"></p>
-          <p style="font-size: 0.8em; color: #e8766d; margin: 8px 0 0 0; font-weight: bold;">※この入荷全体の合計本数です。下の内訳で手配番号・フリー在庫に振り分けます</p>
         </div>
 
         <div id="breakdown-section" style="border: 1px solid rgba(201,169,110,0.3); border-radius: 10px; padding: 18px 22px; background: rgba(255,255,255,0.03);">
@@ -203,7 +195,6 @@
                     style="height:40px; padding:0 18px; border-radius:6px; border:1px solid #4ca97a; background:#4ca97a; color:#102018; font-weight:bold; cursor:pointer;">＋ 内訳に追加</button>
             <button type="button" id="btn-breakdown-cancel-edit" onclick="cancelBreakdownEdit()" style="display:none; height:40px; padding:0 16px; border-radius:6px; border:1px solid rgba(201,169,110,0.4); background:rgba(255,255,255,0.05); color:#e8e4d8; cursor:pointer;">キャンセル</button>
           </div>
-          <p style="font-size: 0.8em; color: #e8766d; margin: 10px 0 0 0; font-weight: bold;">※半角数字・ハイフン・ドットのみ入力してください（クリックすると未解消の手配不足から候補を選べます）。手配番号を空欄にすると、その本数はフリー在庫として登録されます</p>
 
           <div id="breakdown-remainder-free-wrap" style="display:none; margin-top:15px; padding-top:12px; border-top: 1px dashed rgba(201,169,110,0.25);">
             <label style="display:flex; align-items:center; gap:8px; cursor:pointer; font-weight:bold;">
@@ -218,7 +209,6 @@
       <div style="background: rgba(255,255,255,0.03); border: 1px solid rgba(201,169,110,0.2); border-radius: 10px; padding: 18px 26px;">
         <label style="display: block; font-size: 0.88em; font-weight: bold; margin-bottom: 10px; color: #c7cbd6;">📜 ミルシート番号（任意）</label>
         <input type="text" id="in-millsheet" placeholder="不明な場合は空欄" style="width: 100%; max-width: 420px; height: 45px; border: 1px solid rgba(201,169,110,0.45); border-radius: 6px; padding: 0 15px; box-sizing: border-box;" oninput="handleMillSheetNumberInput(this);">
-        <p style="font-size: 0.8em; color: #e8766d; margin: 8px 0 0 0; font-weight: bold;">※半角英数字のみ。不明な場合は空欄で構いません</p>
       </div>
 
     </div>
@@ -227,7 +217,6 @@
     <div style="flex: 0 0 360px; min-width: 300px;">
       <div style="position: sticky; top: 20px; background:linear-gradient(135deg, rgba(40,32,20,0.9), rgba(20,16,10,0.95)); border:1px solid rgba(217,184,106,0.5); border-radius:12px; padding:24px; box-shadow:0 6px 20px rgba(0,0,0,0.4);">
         <h4 style="font-size:1.05em; margin:0 0 4px 0; color:#f0d9a0; font-weight:bold;">登録内容プレビュー</h4>
-        <p style="font-size:0.78em; color:#8a92a8; margin:0 0 14px 0; font-weight:bold; border-bottom:1px solid rgba(201,169,110,0.3); padding-bottom:10px;">※この材質の入荷をここで確定します。内訳を分けても、会社別シートの記録は1回の入荷です。別の材質をまとめて登録する場合は下記の「同じ業者でまとめて登録」をご利用ください。</p>
 
         <div style="display:flex; flex-direction:column; gap:10px; font-size:0.88em;">
           <div style="display:flex; justify-content:space-between; gap:10px;"><span style="color:#8a92a8; flex-shrink:0;">業者</span><span id="preview-vendor" style="font-weight:bold; text-align:right;">未選択</span></div>
@@ -269,7 +258,6 @@
       <button type="button" id="btn-inbound-queue-add" onclick="addCurrentToInboundQueue()" class="btn-outline" style="padding:12px 22px; border-radius:8px; font-weight:bold; cursor:pointer;">＋ この内容をリストに追加</button>
       <button type="button" id="btn-inbound-queue-cancel-edit" onclick="cancelInboundQueueEdit()" class="btn-outline" style="display:none; padding:12px 18px; border-radius:8px; font-weight:bold; cursor:pointer;">訂正をやめる</button>
     </div>
-    <p style="font-size: 0.8em; color: #8a92a8; margin: 0 0 10px 0;">※上の入力内容を1件のリストに積んでから、最後にまとめて登録できます（材質・径違いの複数スペックが同じ業者から届いた時用）。入力欄は追加のたびに自動でリセットされます（業者はそのまま）。リストは下の帯をタップすると開きます。<br>※リストから削除すると、ロットNo(予定)をサーバーに再確認して振り直すため数秒かかります。</p>
     <div id="inbound-queue-fold" style="display:none; border:1px solid rgba(201,169,110,0.3); border-radius:10px; overflow:hidden;">
       <button type="button" id="inbound-queue-fold-hd" onclick="toggleInboundQueueFold()" style="width:100%; display:flex; justify-content:space-between; align-items:center; padding:12px 14px; background:#1c2030; color:#e8e4d8; border:none; font-weight:bold; font-size:0.92em; cursor:pointer; text-align:left;">
         <span id="inbound-queue-fold-title"></span><span id="inbound-queue-fold-arrow" style="transition:transform .2s;">▾</span>

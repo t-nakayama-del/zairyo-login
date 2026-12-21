@@ -6,7 +6,7 @@
  *   ・在庫マスタには「倉庫にある材料」だけを置く。出庫で0本になった行は消す（使い切りシートには入れない）。
  *     「済」の行・CO/DM の分割行は作らない。
  *   ・持ち出し中の材料は「出庫中」シートに1出庫＝1行で入れる。返却・使い切りで行を消す。
- *   ・客先送付は「客先送付」シートに残す（出庫中には入れない）。まれな戻りは受入操作の「客先返却」で入れる。
+ *   ・客先送付は「客先送付」シートに残す（出庫中には入れない）。戻りは返却操作の「客先返却」で入れる。
  *   ・持ち出しログは履歴。出庫の行は A列＝出庫ID。返却の行も A列＝出庫ID（記録なし返却は在庫ID）。
  *
  * 【列構成】
@@ -1153,7 +1153,7 @@ function getSendDestinations() {
 }
 
 // ---------------------------------------------------------
-// 客先返却（受入操作から）
+// 客先返却（返却操作の「客先返却」から）
 // ---------------------------------------------------------
 
 /** 客先返却の候補：客先送付シートで状態が「送付済」の行（新しい順） */
@@ -1173,49 +1173,113 @@ function getCustomerSentList() {
 }
 
 /**
- * 客先返却：客先から戻った材料をフリー在庫に入れる。受入IDは引き継ぐ。
- * @param {Object} p - { sendId, count (定尺), length (端材の長さ), lotMode: "new" | "same" }
+ * 客先返却（返却操作の「客先返却」から）。通常返却と同じ形で、戻ってきた分だけを入力する。
+ *   ・定尺はフリー在庫に戻す（同じ規格・ロット・受入IDのフリー在庫の行があれば本数を足す）。端材は新しい行
+ *   ・ロットNoは、客先に送ったときのまま
+ *   ・戻らなかった残り（送った本数 − 戻った定尺 − 戻った端材）は、自動で使い切りとして記録する
+ *   ・客先送付シートの行は、1回の処理で閉じる（状態：戻りあり。1本も戻らなければ「使い切り」）
+ * @param {Array<Object>} items - 返却カード1件ごと。{ id(送付ID), isReturnOffcut, returnCount, returnLength }
+ *   （端材は1本ずつ別のitem、定尺は1件のitem。通常返却の execReturnToStock と同じ形）
+ * @param {string} batchId - 1回の操作で共通のバッチID
  */
-function execCustomerReturn(p) {
+function execCustomerReturnBatch(items, batchId) {
   assertSystemUnlocked_();
-  // 新しいロットNoは先に発行する（issueNextLotNumber は自分でロックを取るため、書き込みロックの外で呼ぶ）
-  const pre = getCustomerSentList().find(x => x.sendId === String(p.sendId));
-  if (!pre) throw new Error("客先送付の記録が見つからないか、既に戻りの処理がされています。");
-  const newLot = p.lotMode === "same" ? null : issueNextLotNumber();
+  if (!items || items.length === 0) return "返却するものがありません。";
+
   return withWriteLock_(() => {
-    const sh = getSendSheet_();
-    const values = sh.getDataRange().getValues();
-    const i = findRowIndexById_(values, p.sendId);
-    if (i === -1) throw new Error("客先送付の記録が見つかりません。");
-    const r = values[i];
-    if (String(r[10] || "").trim() !== "送付済") throw new Error("この材料は既に戻りの処理がされています。");
-    const isOffcut = String(r[8]) === "1";
+    const sendSheet  = getSendSheet_();
+    const stockSheet = getTargetSheet("在庫マスタ");
+    const today      = todayStr_();
 
-    let count = "", length = r[3], backCount;
-    if (isOffcut) {
-      length = Math.floor(Number(p.length) || 0);
-      if (!(length > 0) || length > Number(r[3])) throw new Error(`長さが不正です（送った長さ ${r[3]}mm まで）。`);
-      backCount = 1;
-    } else {
-      count = Math.floor(Number(p.count) || 0);
-      if (count < 1 || count > (Number(r[6]) || 0)) throw new Error(`本数が不正です（送った本数 ${r[6]}本 まで）。`);
-      backCount = count;
-    }
-    const lot = newLot === null ? String(r[7] || "") : newLot;
-    const newId = generateRandomID();
-    const today = todayStr_();
+    const grouped = {};
+    items.forEach(it => { (grouped[it.id] = grouped[it.id] || []).push(it); });
 
-    appendRowsAsText_(getTargetSheet("在庫マスタ"), [[
-      newId, r[1], r[2], length, r[4], r[5], count, lot, isOffcut ? "1" : "", "", "未", "", r[12], r[13], r[14]
-    ]], TEXT_COLS_STOCK);
+    const skipped = [];
+    let backTotal = 0, consumedTotal = 0;
+    Object.keys(grouped).forEach(sendId => {
+      const group = grouped[sendId];
+      const values = sendSheet.getDataRange().getValues();
+      const si = findRowIndexById_(values, sendId);
+      if (si === -1 || String(values[si][10] || "").trim() !== "送付済") { skipped.push(sendId); return; }
+      const o = values[si];
 
-    sh.getRange(i + 1, 11).setValue("戻りあり");
-    sh.getRange(i + 1, 19, 1, 3).setNumberFormat('@').setValues([[today, String(backCount), lot]]);
+      const isOffcut  = String(o[8]) === "1";
+      const sentCount = isOffcut ? 1 : (Number(o[6]) || 0);
+      const stdCount  = group.filter(g => g.isReturnOffcut === false)
+        .reduce((s, g) => s + Math.max(0, Math.floor(Number(g.returnCount) || 0)), 0);
+      const offLens   = group.filter(g => g.isReturnOffcut === true).map(g => Number(g.returnLength) || 0);
+      if (isOffcut && stdCount > 0) throw new Error(`${o[1]}：端材は定尺として返却できません。`);
+      if (offLens.some(l => !(l > 0) || (Number(o[3]) > 0 && l > Number(o[3])))) {
+        throw new Error(`${o[1]}：端材の長さが不正です（送った長さ ${o[3]}mm まで）。`);
+      }
+      if (stdCount + offLens.length > sentCount) {
+        throw new Error(`${o[1]}：返却合計本数が送付数（${sentCount}本）を超えています。`);
+      }
+      if (stdCount + offLens.length < 1) { skipped.push(sendId); return; }
 
-    appendLogRows_([[p.sendId, r[1], String(r[2]).replace("φ", ""), length, r[4], r[5], count, lot, isOffcut ? "1" : "",
-                     "", "", "", today, "客先返却", ""]]);
+      const lot = String(o[7] || ""); // ロットは送付時のまま
+      const logRows = [];
+      const newStockRows = [];
+
+      // 定尺：同じ規格・ロット・受入IDのフリー在庫の行に足す。無ければ新しい行
+      if (stdCount > 0) {
+        const sData = stockSheet.getDataRange().getValues();
+        let target = -1;
+        for (let i = 1; i < sData.length; i++) {
+          const r = sData[i];
+          if (!String(r[0] || "").trim()) continue;
+          if (String(r[8]) === "1") continue;
+          if (String(r[9] || "").trim() !== "") continue;
+          if (String(r[12] || "").trim() !== String(o[12] || "").trim()) continue;
+          if (!sameSpecLot_(r, o)) continue;
+          target = i; break;
+        }
+        if (target !== -1) {
+          stockSheet.getRange(target + 1, 7).setValue((Number(sData[target][6]) || 0) + stdCount);
+        } else {
+          newStockRows.push([generateRandomID(), o[1], o[2], o[3], o[4], o[5], stdCount, lot, "", "", "未", "", o[12], o[13], o[14]]);
+        }
+        logRows.push([sendId, o[1], String(o[2]).replace("φ", ""), o[3], o[4], o[5], stdCount, lot, "",
+                      "", "", "", today, "客先返却", batchId || ""]);
+      }
+      // 端材：1本ずつ新しい行
+      offLens.forEach(len => {
+        newStockRows.push([generateRandomID(), o[1], o[2], len, o[4], o[5], "", lot, "1", "", "未", "", o[12], o[13], o[14]]);
+        logRows.push([sendId, o[1], String(o[2]).replace("φ", ""), len, o[4], o[5], "", lot, "1",
+                      "", "", "", today, "客先返却", batchId || ""]);
+      });
+      appendRowsAsText_(stockSheet, newStockRows, TEXT_COLS_STOCK);
+
+      // 戻らなかった残り → 使い切り（1回で完結）
+      const back   = stdCount + offLens.length;
+      const remain = sentCount - back;
+      if (remain > 0) {
+        appendConsumedRows_([[
+          sendId, o[1], o[2], o[3], o[4], o[5], isOffcut ? "" : remain, lot, o[8], o[9],
+          "客先送付", o[11], o[12], o[13], o[14], today, "客先返却（戻らなかった分）"
+        ]]);
+        logRows.push([sendId, o[1], String(o[2]).replace("φ", ""), o[3], o[4], o[5], isOffcut ? "" : remain, lot, o[8],
+                      "", "", "", "使い切り", "客先返却", batchId || ""]);
+        consumedTotal += remain;
+      }
+      appendLogRows_(logRows);
+      backTotal += back;
+
+      // 客先送付シートの行を閉じる（書き込みの間に行がずれていないか確かめてから）
+      const again = sendSheet.getDataRange().getValues();
+      const ri = findRowIndexById_(again, sendId);
+      if (ri !== -1) {
+        sendSheet.getRange(ri + 1, 11).setValue("戻りあり");
+        sendSheet.getRange(ri + 1, 19, 1, 3).setNumberFormat('@').setValues([[today, String(back), lot]]);
+      }
+    });
+
     CacheService.getScriptCache().remove("inboundSelectors");
-    return { success: true, lot: lot, msg: `客先返却を登録しました（ロットNo ${lot || "なし"}）。` };
+    clearCheckoutReturnCaches_();
+    if (backTotal === 0 && consumedTotal === 0) return `処理した材料はありません。\n（${skipped.length}件は、既に処理済みか、返却する本数が入っていません）`;
+    let msg = `客先返却を登録しました（在庫に戻した ${backTotal}本${consumedTotal ? '、戻らなかった ' + consumedTotal + '本は使い切りとして記録' : ''}）。`;
+    if (skipped.length) msg += `\n（${skipped.length}件は処理していません。既に処理済みか、返却する本数が入っていません）`;
+    return msg;
   });
 }
 

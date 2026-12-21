@@ -37,6 +37,10 @@
       <input type="radio" name="return-mode" value="unrecorded" id="radio-return-unrecorded" onchange="onReturnModeChange()">
       記録なし返却
     </label>
+    <label style="display: flex; align-items: center; gap: 6px; cursor: pointer; font-weight: bold; font-size: 14px;">
+      <input type="radio" name="return-mode" value="customer" id="radio-return-customer" onchange="onReturnModeChange()">
+      客先返却
+    </label>
   </div>
 </div>
 
@@ -80,6 +84,26 @@
     <div>
       <button type="button" onclick="loadReturnData(true)"
               title="手配番号・担当者一覧を今すぐ最新の状態に更新します"
+              style="padding:8px 16px; border:1px solid rgba(201,169,110,0.6); background:rgba(0,0,0,0.3); color:#d9b76a; border-radius:6px; cursor:pointer; font-weight:bold;">再読み込み</button>
+    </div>
+  </div>
+</div>
+
+<!-- 客先返却コントロール：客先に送った材料（客先送付シートの「送付済」）が戻ってきたとき。送付先で絞り込める -->
+<div id="customer-return-controls" style="display:none;">
+  <div style="margin-bottom: 14px; padding: 12px 16px; border-radius: 8px; background: rgba(224,137,61,0.12); border: 1px solid rgba(224,137,61,0.5); border-left: 4px solid #e0893d; color: #f0c08f; font-size: 13px; line-height: 1.6;">
+    客先に送った材料が戻ってきたときの返却です。<strong>ロットは、送ったときのまま</strong>戻ります。返し方は通常返却と同じで、<strong>戻ってきた分だけ</strong>入力してください（端材と定尺は一緒に選べます）。<strong>戻らなかった残りは、自動で「使い切り」として記録されます</strong>（例：80本送って、定尺40本と端材1本が戻ったら、残り39本は使い切り）。
+  </div>
+  <div class="controls">
+    <div>
+      <label>送付先:</label>
+      <select id="return-dest-select" onchange="renderCustomerReturnList_()">
+        <option value="">すべて</option>
+      </select>
+    </div>
+    <div>
+      <button type="button" onclick="loadCustomerReturn_()"
+              title="客先に送付中の材料を最新の状態に更新します"
               style="padding:8px 16px; border:1px solid rgba(201,169,110,0.6); background:rgba(0,0,0,0.3); color:#d9b76a; border-radius:6px; cursor:pointer; font-weight:bold;">再読み込み</button>
     </div>
   </div>
@@ -140,7 +164,7 @@
 
 <!-- 返却対象リスト -->
 <div id="return-tables-area">
-  <h4>【返却対象】出庫中の材料</h4>
+  <h4 id="return-list-title">【返却対象】出庫中の材料</h4>
   <div id="return-list" class="table-container">手配番号または担当者を選んでください</div>
 </div>
 
