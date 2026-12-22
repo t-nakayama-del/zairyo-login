@@ -833,34 +833,13 @@ function markSent(id, v) {
 window.addEventListener('online', function () { scheduleFlush(500); });
 
 /* ============================================================
- * 同時入力の制御：入力中の規格をサーバーで押さえる（ほかの台では開けない）
+ * 同時入力：規格の排他はしない。保存するときに、ほかの端末に同じ規格・ロットNo・手配番号の入力があれば、ポップアップで知らせる（checkDup）
+ * （claim は昔の排他の名残。画面の判定が参照しているので、空のまま残している）
  * ========================================================== */
-var claim = { key: '', state: '', by: '', others: [] }, claimTimer = null, claimedKey = '';
-function wantClaim(key) {
-  if (key === claim.key) return;
-  claim = { key: key, state: key ? 'checking' : '', by: '', others: [] };
-  // サーバーで実際に押さえていた規格だけ外す（打っている途中の規格は押さえていないので送らない）
-  if (claimedKey && claimedKey !== key) { callGas('tanaRelease', [device.id, [claimedKey]]).catch(function () {}); claimedKey = ''; }
-  clearTimeout(claimTimer);
-  if (!key) { revalidate(); return; }
-  claimTimer = setTimeout(function () { doClaim(key); }, 500);
-  revalidate();
-}
-function doClaim(key) {
-  callGas('tanaClaim', [device.id, device.label, key]).then(function (r) {
-    if (r.ok) claimedKey = key;
-    if (claim.key !== key) return;
-    claim.state = r.ok ? 'ok' : 'taken'; claim.by = r.by || ''; claim.others = r.others || [];
-    revalidate();
-  }).catch(function () {
-    if (claim.key !== key) return;
-    claim.state = 'unknown'; // 通信できないときは止めない（保存時にサーバーで確かめる）
-    revalidate();
-  });
-}
-// 保存したら、サーバー側（tanaSave）で押さえが外れるので、手元の記録も消す
-function resetClaimAfterSave() { clearTimeout(claimTimer); claim = { key: '', state: '', by: '', others: [] }; claimedKey = ''; }
-function heartbeat() { if (claim.key && claim.state === 'ok') doClaim(claim.key); }
+var claim = { key: '', state: '', by: '', others: [] }, claimedKey = '';
+function wantClaim() {}
+function resetClaimAfterSave() {}
+function heartbeat() {}
 function revalidate() { if (curTab === 'off') validateOff(); else validate(); }
 
 /* ============================================================
@@ -1196,19 +1175,43 @@ $('save').addEventListener('click', function () {
     lines: finalLines(),
     isNewMat: mode === 'new' && !HIST[matNorm($('mat').value)], sent: false
   };
-  // 編集で規格を変えて、同じ規格の別の入力と重なった場合は、そちらを消してまとめる
-  S.entries = S.entries.filter(function (x) {
-    if (x.id === e.id) return false;
-    if (x.key === key && x.mode === mode) { deleted[x.id] = x.key; queue(x.id); return false; }
-    return true;
+  var was = !!editingId, total = finalTotal();
+  checkDup(e, { id: e.id, kind: e.mode, key: key, lines: e.lines }, function () {
+    // 編集で規格を変えて、同じ規格の別の入力と重なった場合は、そちらを消してまとめる
+    S.entries = S.entries.filter(function (x) {
+      if (x.id === e.id) return false;
+      if (x.key === key && x.mode === mode) { deleted[x.id] = x.key; queue(x.id); return false; }
+      return true;
+    });
+    S.entries.unshift(e);
+    toast((was ? '直しました：' : '保存しました：') + specText(e) + ' ' + total + '本');
+    queue(e.id);
+    addRecent(e.mat);
+    clearForm(); window.scrollTo({ top: 0 });
   });
-  S.entries.unshift(e);
-  toast((editingId ? '直しました：' : '保存しました：') + specText(e) + ' ' + finalTotal() + '本');
-  queue(e.id);
-  addRecent(e.mat);
-  resetClaimAfterSave();
-  clearForm(); window.scrollTo({ top: 0 });
 });
+// 保存の前に、ほかの端末に「同じ規格・ロットNo・手配番号」の入力がないかをサーバーで調べる。あればポップアップ（追加する／戻る）。
+// 通信できないときは調べられないので、そのまま保存する
+var dupBusy = false;
+function checkDup(e, item, go) {
+  if (dupBusy) return;
+  dupBusy = true; $('save').disabled = true;
+  callGas('tanaDupCheck', [device.id, device.label, item]).then(function (r) {
+    dupBusy = false; revalidate();
+    var m = (r && r.matches) || [];
+    if (!m.length) { go(); return; }
+    var mine = item.kind === 'off'
+      ? (item.rows || []).map(function (x) { return '　端材 ' + x.len + 'mm' + (x.lot ? '・ロット' + x.lot : ''); })
+      : (item.lines || []).map(function (l) { return '　ロット' + (l.lot || 'なし') + '・手配' + (l.job || 'なし') + '　' + l.count + '本'; });
+    var theirs = m.map(function (x) {
+      return '　' + (x.label || '') + '（' + x.name + '）' + String(x.at || '').slice(11) + '　'
+        + (item.kind === 'off' ? '端材 ' + x.len + 'mm' + (x.lot ? '・ロット' + x.lot : '') : 'ロット' + (x.lot || 'なし') + '・手配' + (x.job || 'なし') + '　' + x.count + '本');
+    });
+    confirmDialog('⚠ 同じ規格・ロットNoが入力されています',
+      specText(e) + '\n\n今から保存する内容：\n' + mine.join('\n') + '\n\nほかの端末の入力：\n' + theirs.join('\n')
+      + '\n\n同じ材料を二重に数えていないか確認してください。別の場所の分なら「追加する」を押すと、確定のときに1行にまとめて合計されます。', '追加する', go);
+  }).catch(function () { dupBusy = false; revalidate(); go(); });
+}
 $('delEntry').addEventListener('click', function () {
   var e = S.entries.filter(function (x) { return x.id === editingId; })[0];
   if (!e) return;
@@ -1466,12 +1469,13 @@ function saveOff() {
     thk: $('oThkOn').checked ? alnum($('oThk').value) : '', rows: offRows.filter(function (r) { return r.len; }).map(function (r) { return { len: r.len, lot: r.lot }; }), sent: false
   };
   var was = !!offEditingId;
-  S.offEntries = S.offEntries.filter(function (x) { return x.id !== e.id; });
-  S.offEntries.unshift(e);
-  toast((was ? '直しました：' : '端材を保存しました：') + specText(e) + ' ' + e.rows.length + '本');
-  queue(e.id);
-  resetClaimAfterSave();
-  clearOff();
+  checkDup(e, { id: e.id, kind: 'off', key: e.key, rows: e.rows }, function () {
+    S.offEntries = S.offEntries.filter(function (x) { return x.id !== e.id; });
+    S.offEntries.unshift(e);
+    toast((was ? '直しました：' : '端材を保存しました：') + specText(e) + ' ' + e.rows.length + '本');
+    queue(e.id);
+    clearOff();
+  });
 }
 $('delOff').addEventListener('click', function () {
   var e = S.offEntries.filter(function (x) { return x.id === offEditingId; })[0];

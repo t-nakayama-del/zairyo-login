@@ -690,72 +690,105 @@
     html[data-skin="e"] .e-wave { display: none; }
     html[data-skin="e"] .e-glow::before { animation: none; opacity: .6; }
   }
-  /* 変身ベルトなどの飾りは TYPE-K だけ */
-  .k-rays, .k-flash, .k-henshin, .k-belt { display: none; }
-
   /* ==========================================================================
    * スキン：TYPE-K（変身ベルト風）
-   *   黒と赤の地に銀の金属の板。ログイン画面は、ベルトがせり上がって風車が回り「変身」
+   *   黒と赤の地に銀の金属の板・赤いネオンの窓。ログイン画面は3枚の絵（A 変身ベルト／B 夜の工場のバイク／C 月の前の戦士）からランダム。ログイン後は絵を暗くして止める
    * ======================================================================== */
   @keyframes kSpin { to { transform: rotate(360deg); } }
-  @keyframes kSpinUp { 0% { transform: rotate(0); } 100% { transform: rotate(1080deg); } }
-  @keyframes kBeltUp { 0% { transform: translateY(380px); } 100% { transform: none; } }
-  @keyframes kRaysIn { 0% { opacity: 0; transform: scale(.2); } 100% { opacity: .6; transform: scale(1); } }
-  @keyframes kFlash { 0% { opacity: .95; } 100% { opacity: 0; } }
-  @keyframes kSlam { 0% { opacity: 0; transform: scale(3); } 25% { opacity: 1; transform: scale(1); } 75% { opacity: 1; transform: scale(1); } 100% { opacity: 0; transform: scale(.9); } }
   html[data-skin="k"] { --cur: #e0262b; --sub: #e2c9ca; }
   html[data-skin="k"] body { color: #fff; font-weight: 700; background: #050101 radial-gradient(120% 70% at 50% 30%, #3a0608 0%, #120203 55%, #050101 100%) fixed; }
   html[data-skin="k"] .win { background: rgba(10,2,3,.85); border: 2px solid #e0262b; border-radius: 6px; box-shadow: none; text-shadow: none; }
   /* ログイン画面 */
   html[data-skin="k"] .stars, html[data-skin="k"] .gem-row, html[data-skin="k"] .logo, html[data-skin="k"] .login-panel .start { display: none; }
   html[data-skin="k"] #login-screen { font-family: "Zen Kaku Gothic New", "Noto Sans JP", sans-serif; font-weight: 700; }
-  html[data-skin="k"] .k-rays { display: block; position: fixed; left: 50%; top: 38%; width: max(900px, 200vmax); height: max(900px, 200vmax); margin: calc(-1 * max(450px, 100vmax)) 0 0 calc(-1 * max(450px, 100vmax)); pointer-events: none; /* 画面全体に広げる（タブレットでも縁が切れない） */
-    background: repeating-conic-gradient(rgba(224,38,43,.35) 0 6deg, transparent 6deg 18deg); opacity: 0; animation: kRaysIn .6s 1.1s ease-out both, kSpin 30s 1.7s linear infinite; }
-  /* 後ろの絵（3種類からランダム。A は今の赤い光と放射線で、ログイン画面は上の .k-rays のまま） */
-  .k-scene { display: none; }
-  html[data-skin="k"] .k-scene { display: block; position: fixed; inset: 0; width: 100%; height: 100%; object-fit: cover; z-index: 0; pointer-events: none; }
-  html[data-skin="k"][data-kscene="a"] #app-shell[hidden] ~ .k-scene { display: none; }
-  html[data-skin="k"][data-kscene="b"] .k-rays, html[data-skin="k"][data-kscene="c"] .k-rays { display: none; }
+  /* 後ろの絵：3枚からランダム（前回と同じものは避ける）。絵と動きは JS が .k-scene に入れる。ログイン後は暗くして止める */
+  .k-scene, .k-title { display: none; }
+  html[data-skin="k"] .k-scene { display: block; position: fixed; inset: 0; z-index: 0; pointer-events: none; overflow: hidden; background: #050101; }
+  html[data-skin="k"] .k-dim { position: absolute; inset: 0; z-index: 9; background: #050101; opacity: 0; transition: opacity .4s; }
+  html[data-skin="k"] #app-shell:not([hidden]) ~ .k-scene .k-dim { opacity: .4; }
+  html[data-skin="k"] #app-shell:not([hidden]) ~ .k-scene * { animation-play-state: paused !important; }
+  html[data-skin="k"] #app-shell:not([hidden]) ~ .k-scene .kx-embers { display: none; }
   html[data-skin="k"] #login-screen, html[data-skin="k"] #app-shell { position: relative; z-index: 1; }
-  html[data-skin="k"] .k-flash { display: block; position: fixed; inset: 0; background: #fff; opacity: 0; pointer-events: none; z-index: 4; animation: kFlash .5s 1.05s both; }
-  html[data-skin="k"] .k-henshin { display: block; position: absolute; z-index: 3; top: 30%; left: 0; right: 0; pointer-events: none;
-    font: 84px "Dela Gothic One", sans-serif; color: #fff; text-shadow: 0 0 20px #e0262b, 4px 4px 0 #e0262b; opacity: 0; animation: kSlam .9s 1.05s both; }
-  html[data-skin="k"] .k-belt { display: grid; place-items: center; position: relative; z-index: 2; width: 100%; max-width: 360px; height: 104px; animation: kBeltUp .5s cubic-bezier(.2,.9,.3,1.2) both; }
-  html[data-skin="k"] .k-belt::before { content: ""; position: absolute; left: 0; right: 0; top: 41px; height: 22px; background: linear-gradient(180deg, #555, #1b1b1b 50%, #444); border-top: 2px solid #888; border-bottom: 2px solid #222; }
-  html[data-skin="k"] .k-buckle { position: relative; width: 96px; height: 96px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #fff, #b8b8c0 30%, #5c5c66 75%);
-    border: 4px solid #1c1c1f; display: grid; place-items: center; box-shadow: 0 0 0 3px #888, 0 8px 18px rgba(0,0,0,.6); }
-  html[data-skin="k"] .k-core { width: 62px; height: 62px; border-radius: 50%; border: 3px solid #1c1c1f; box-shadow: 0 0 18px rgba(224,38,43,.9);
-    background: conic-gradient(#e0262b 0 45deg, #6b0a0d 45deg 90deg, #e0262b 90deg 135deg, #6b0a0d 135deg 180deg, #e0262b 180deg 225deg, #6b0a0d 225deg 270deg, #e0262b 270deg 315deg, #6b0a0d 315deg);
-    animation: kSpinUp 1.1s .4s cubic-bezier(.5,0,1,1) both, kSpin .5s 1.5s linear infinite; }
-  html[data-skin="k"] #login-screen h1 { position: relative; z-index: 2; margin-top: 14px; font: 400 clamp(28px, 10vw, 38px) "Dela Gothic One", sans-serif; color: #fff; letter-spacing: .06em;
-    text-shadow: 3px 3px 0 #e0262b; opacity: 0; animation: appearNow .01s 1.9s both; }
-  html[data-skin="k"] #login-subtitle { position: relative; z-index: 2; font: 13px "Share Tech Mono", monospace; letter-spacing: .25em; color: #ff6a6e; text-shadow: none; opacity: 0; animation: appearNow .01s 1.9s both; }
-  html[data-skin="k"] #login-screen p { position: relative; z-index: 2; margin-top: 8px; font-size: 15px; color: #fff; text-shadow: none; opacity: 0; animation: appearNow .01s 2.1s both; }
-  html[data-skin="k"] .login-panel { position: relative; z-index: 2; margin-top: 12px; background: none; border: 0; }
+  /* タイトル：A の絵に入っている「材料仮面 ZAIRYO KAMEN」を、B・C にも同じ文字で出す */
+  @keyframes kTglow { 0%, 100% { filter: drop-shadow(0 0 5px rgba(255,30,30,.65)) drop-shadow(0 2px 3px rgba(0,0,0,.8)); } 50% { filter: drop-shadow(0 0 13px rgba(255,70,70,.95)) drop-shadow(0 2px 3px rgba(0,0,0,.8)); } }
+  html[data-skin="k"][data-kscene="b"] .k-title, html[data-skin="k"][data-kscene="c"] .k-title { display: block; position: absolute; left: 50%; top: 12%; z-index: 2; width: min(76%, 560px); height: auto; transform: translateX(-50%); animation: kTglow 3.2s ease-in-out infinite; pointer-events: none; }
+  html[data-skin="k"] #login-screen h1, html[data-skin="k"] #login-subtitle { display: none; }
+  /* 文字とログインは下にまとめる（絵のじゃまをしない） */
+  html[data-skin="k"] #login-screen { justify-content: flex-end; padding-bottom: calc(22px + env(safe-area-inset-bottom, 0px)); }
+  html[data-skin="k"] #login-screen p { position: relative; z-index: 2; margin-top: 0; font-size: 15px; color: #fff; text-shadow: 0 0 4px #000, 0 1px 3px #000; }
+  html[data-skin="k"] .login-panel { position: relative; z-index: 2; margin-top: 8px; background: none; border: 0; }
+  /* B・C は、説明の文字をタイトルのすぐ下に出す（下は絵の人物があるので） */
+  html[data-skin="k"][data-kscene="b"] #login-screen p, html[data-skin="k"][data-kscene="c"] #login-screen p { position: absolute; left: 5%; right: 5%; top: calc(12% + min(76vw, 560px) * .3704 + 12px); margin: 0; }
+  /* 絵の上の光と動き（位置は絵の中の割合） */
+  .kx-cv { position: absolute; }
+  .kx-cv img.kx-img { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  .kx-cv > *, .kx-zoom > * { position: absolute; }
+  .kx-zoom { position: absolute; inset: 0; animation: kxZoom 26s ease-in-out infinite; transform-origin: 50% 45%; }
+  .kx-pos { transform: translate(-50%, -50%); }
+  @keyframes kxSpin { to { transform: translate(-50%, -50%) rotate(360deg); } }
+  @keyframes kxPulse { 0%, 100% { opacity: .25; transform: translate(-50%, -50%) scale(.94); } 50% { opacity: .95; transform: translate(-50%, -50%) scale(1.06); } }
+  @keyframes kxZoom { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.045); } }
+  @keyframes kxBlink { 0%, 45% { opacity: 1; } 55%, 100% { opacity: .08; } }
+  @keyframes kxRise { 0% { transform: translateY(0); opacity: 0; } 15% { opacity: .9; } 100% { transform: translateY(-110vh); opacity: 0; } }
+  @keyframes kxDrift { 0% { transform: translateX(-12%); } 100% { transform: translateX(12%); } }
+  @keyframes kxFlick { 0%, 100% { opacity: .55; } 8% { opacity: .9; } 14% { opacity: .4; } 40% { opacity: .8; } 70% { opacity: .6; } }
+  @keyframes kxRing { 0% { transform: translate(-50%, -50%) scale(.3); opacity: .9; } 100% { transform: translate(-50%, -50%) scale(2.2); opacity: 0; } }
+  @keyframes kxTw { 0%, 100% { opacity: .15; transform: translate(-50%, -50%) scale(.6); } 50% { opacity: 1; transform: translate(-50%, -50%) scale(1.15); } }
+  @keyframes kxPuff { 0% { transform: translate(-50%, 0) scale(.5); opacity: 0; } 15% { opacity: .55; } 100% { transform: translate(-20%, -420%) scale(2.6); opacity: 0; } }
+  @keyframes kxSheen { 0% { transform: translateX(-60%); opacity: 0; } 30% { opacity: .8; } 100% { transform: translateX(60%); opacity: 0; } }
+  /* A：変身ベルト */
+  .kx-turb { left: 50%; top: 25.35%; width: 26%; aspect-ratio: 1; border-radius: 50%; background-position: 50% 19.4%; background-size: 384.6% auto; animation: kxSpin 3.2s linear infinite; }
+  .kx-core { left: 50%; top: 25.35%; width: 11%; aspect-ratio: 1; border-radius: 50%; background: radial-gradient(circle, rgba(255,60,60,.95), rgba(255,30,30,.35) 45%, transparent 70%); mix-blend-mode: screen; animation: kxPulse 1.4s ease-in-out infinite; }
+  .kx-halo { left: 50%; top: 25.35%; width: 50%; aspect-ratio: 1; border-radius: 50%; background: radial-gradient(circle, rgba(255,40,40,0) 40%, rgba(255,40,40,.55) 62%, transparent 72%); mix-blend-mode: screen; animation: kxPulse 2.4s ease-in-out infinite; }
+  .kx-rays { left: 50%; top: 46.9%; width: 230%; aspect-ratio: 1; border-radius: 50%; background: repeating-conic-gradient(rgba(255,70,70,.22) 0 6deg, transparent 6deg 18deg); mix-blend-mode: screen; animation: kxSpin 60s linear infinite;
+    -webkit-mask: radial-gradient(circle, transparent 3%, #000 9%, #000 40%, transparent 50%); mask: radial-gradient(circle, transparent 3%, #000 9%, #000 40%, transparent 50%); }
+  .kx-sweep { left: 0; right: 0; top: 46%; height: 54%; background: radial-gradient(ellipse at 50% 0, rgba(255,60,60,.35), transparent 60%); mix-blend-mode: screen; animation: kxFlick 3s ease-in-out infinite; }
+  /* B・C：月・ランプ・光・煙 */
+  .kx-moon { width: 70%; aspect-ratio: 1; border-radius: 50%; background: radial-gradient(circle, rgba(255,150,90,.55), rgba(255,60,50,.25) 45%, transparent 68%); mix-blend-mode: screen; animation: kxPulse 5s ease-in-out infinite; }
+  .kx-lamp { width: 3.2%; aspect-ratio: 1; border-radius: 50%; background: radial-gradient(circle, #ff6a6a, rgba(255,30,30,.5) 45%, transparent 70%); mix-blend-mode: screen; animation: kxBlink 1.2s steps(1) infinite; }
+  .kx-head { width: 46%; height: 16%; background: radial-gradient(ellipse at 0 50%, rgba(255,244,214,.75), rgba(255,230,170,.25) 40%, transparent 75%); transform: translate(-4%, -50%); mix-blend-mode: screen; animation: kxFlick 1.6s linear infinite; -webkit-mask: linear-gradient(90deg, #000, transparent); mask: linear-gradient(90deg, #000, transparent); }
+  .kx-eye { aspect-ratio: 1; border-radius: 50%; background: radial-gradient(circle, rgba(255,80,60,.95), rgba(255,40,30,.3) 50%, transparent 72%); mix-blend-mode: screen; animation: kxPulse 1.8s ease-in-out infinite; }
+  .kx-belt { aspect-ratio: 1; border-radius: 50%; background: radial-gradient(circle, rgba(255,170,80,.95), rgba(255,70,30,.35) 50%, transparent 72%); mix-blend-mode: screen; animation: kxPulse 1.5s ease-in-out infinite; }
+  .kx-ring { width: 9%; aspect-ratio: 1; border-radius: 50%; border: 2px solid rgba(255,130,70,.9); animation: kxRing 2.4s ease-out infinite; }
+  .kx-smoke { left: -15%; right: -15%; bottom: 0; height: 24%; background: radial-gradient(ellipse at 30% 70%, rgba(255,200,200,.28), transparent 60%), radial-gradient(ellipse at 75% 80%, rgba(255,190,190,.22), transparent 55%); animation: kxDrift 9s ease-in-out infinite alternate; mix-blend-mode: screen; filter: blur(3px); }
+  .kx-smoke.s2 { height: 16%; animation-duration: 13s; animation-direction: alternate-reverse; opacity: .8; }
+  .kx-star { width: 2.4%; aspect-ratio: 1; border-radius: 50%; background: radial-gradient(circle, #fff, rgba(160,200,255,.6) 35%, transparent 70%); animation: kxTw 3s ease-in-out infinite; }
+  .kx-puff { width: 7%; aspect-ratio: 1; border-radius: 50%; background: radial-gradient(circle, rgba(235,240,255,.75), rgba(200,210,240,.25) 55%, transparent 72%); filter: blur(2px); animation: kxPuff 9s ease-out infinite; }
+  .kx-road { left: 0; right: 0; top: 76%; height: 24%; overflow: hidden; mix-blend-mode: screen; }
+  .kx-road i { position: absolute; top: 0; bottom: 0; width: 30%; background: linear-gradient(100deg, transparent, rgba(255,120,120,.38), rgba(130,160,255,.34), transparent); animation: kxSheen 5s ease-in-out infinite; }
+  .kx-fact { left: 30%; right: 0; top: 48%; height: 20%; background: radial-gradient(ellipse at 60% 50%, rgba(255,210,130,.34), transparent 70%); mix-blend-mode: screen; animation: kxFlick 2.4s linear infinite; }
+  .kx-embers { position: absolute; inset: 0; z-index: 8; overflow: hidden; pointer-events: none; }
+  .kx-embers i { position: absolute; bottom: -6px; width: 5px; height: 5px; border-radius: 50%; background: #ff7a3a; box-shadow: 0 0 8px 2px rgba(255,90,40,.8); opacity: 0; animation: kxRise linear infinite; }
+  /* 窓：赤いネオンの枠＋ガンメタル。四隅に金属板のような角の飾り。ゆっくり明るさが脈打つ（ヘッダーと一覧の窓だけ。上のタブの帯は別） */
+  @keyframes kNeon { 0%, 100% { box-shadow: 0 0 0 1px #3a0a0c, 0 0 12px rgba(255,50,50,.55), inset 0 0 14px rgba(255,40,40,.18); } 50% { box-shadow: 0 0 0 1px #3a0a0c, 0 0 20px rgba(255,70,70,.85), inset 0 0 22px rgba(255,40,40,.3); } }
+  html[data-skin="k"] #app-header, html[data-skin="k"] #panel-current, html[data-skin="k"] #panel-log { position: relative; background: linear-gradient(180deg, rgba(30,20,22,.84), rgba(9,4,6,.9)); border: 2px solid #ff4a4a; border-radius: 6px; animation: kNeon 3.4s ease-in-out infinite; -webkit-backdrop-filter: blur(2px); backdrop-filter: blur(2px); }
+  html[data-skin="k"] #app-header::after, html[data-skin="k"] #panel-current::after, html[data-skin="k"] #panel-log::after { content: ""; position: absolute; inset: 5px; pointer-events: none;
+    background: linear-gradient(#ff9a9a,#ff9a9a) 0 0/16px 2px no-repeat, linear-gradient(#ff9a9a,#ff9a9a) 0 0/2px 16px no-repeat, linear-gradient(#ff9a9a,#ff9a9a) 100% 0/16px 2px no-repeat, linear-gradient(#ff9a9a,#ff9a9a) 100% 0/2px 16px no-repeat,
+      linear-gradient(#ff9a9a,#ff9a9a) 0 100%/16px 2px no-repeat, linear-gradient(#ff9a9a,#ff9a9a) 0 100%/2px 16px no-repeat, linear-gradient(#ff9a9a,#ff9a9a) 100% 100%/16px 2px no-repeat, linear-gradient(#ff9a9a,#ff9a9a) 100% 100%/2px 16px no-repeat; }
   /* ヘッダー：銀の金属の板、左に赤い帯。名前の横は回るバックル */
-  html[data-skin="k"] #app-header { background: linear-gradient(180deg, #e9e9ee, #a9a9b2 45%, #d6d6dc 55%, #8d8d96); color: #111; border: 2px solid #1c1c1f; border-left: 8px solid #e0262b; }
+  html[data-skin="k"] #app-shell #app-header { background: linear-gradient(180deg, #f3f3f7, #a9a9b4 45%, #d6d6dc 55%, #85858f); color: #111; border: 2px solid #1c1c1f; border-left: 10px solid #e0262b; animation: none; box-shadow: 0 0 12px rgba(255,50,50,.55); }
   html[data-skin="k"] #app-avatar { width: 38px; height: 38px; }
   html[data-skin="k"] #app-avatar .k-fan { transform-origin: 20px 20px; animation: kSpin 2.4s linear infinite; }
   html[data-skin="k"] #app-role, html[data-skin="k"] #app-name-row .caret { color: #333; }
   html[data-skin="k"] #logout-link { color: #9c1014; }
   /* 一覧とメニュー */
-  html[data-skin="k"] .panel-head .ttl { color: #fff; letter-spacing: .04em; font-size: 15px; }
-  html[data-skin="k"] .panel-head .cnt { color: #ff6a6e; }
-  html[data-skin="k"] .group-title, html[data-skin="k"] .lg-month { color: #ff6a6e; letter-spacing: .03em; }
-  html[data-skin="k"] .item-row, html[data-skin="k"] .lg-item { margin-bottom: 6px; padding: 9px 10px 10px 12px; border-radius: 3px; border-left: 4px solid #888; background: rgba(255,255,255,.06); box-shadow: none; }
-  html[data-skin="k"] .item-row.cur, html[data-skin="k"] .lg-item.open { border-left-color: #e0262b; background: rgba(255,255,255,.08); box-shadow: 0 0 0 2px #e0262b, 0 0 14px rgba(224,38,43,.45); }
+  html[data-skin="k"] .panel-head .ttl { color: #fff; letter-spacing: .04em; font-size: 15px; text-shadow: 0 0 8px rgba(255,60,60,.8); }
+  html[data-skin="k"] .panel-head .cnt { color: #ff8a8a; }
+  html[data-skin="k"] .group-title, html[data-skin="k"] .lg-month { color: #ff8a8a; letter-spacing: .03em; }
+  html[data-skin="k"] .item-row, html[data-skin="k"] .lg-item { margin-bottom: 6px; padding: 9px 10px 10px 12px; border-radius: 3px; border: 1px solid rgba(255,100,100,.45); border-left: 5px solid #ff3b3b; background: linear-gradient(90deg, rgba(255,60,60,.2), rgba(255,255,255,.05)); box-shadow: none; }
+  html[data-skin="k"] .item-row.cur, html[data-skin="k"] .lg-item.open { border-left-color: #ff3b3b; background: linear-gradient(90deg, rgba(255,60,60,.3), rgba(255,255,255,.09)); box-shadow: 0 0 0 2px #e0262b, 0 0 14px rgba(224,38,43,.45); }
   html[data-skin="k"] .item-row.cur::before, html[data-skin="k"] .lg-item.open::before { display: none; }
-  html[data-skin="k"] .item-row .s, html[data-skin="k"] .lg-flow { color: #ddd; }
+  html[data-skin="k"] .item-row .s, html[data-skin="k"] .lg-flow { color: #ffdada; }
   html[data-skin="k"] .pill { border-radius: 3px; }
-  html[data-skin="k"] .pill.out { background: #e0262b; color: #fff; }
-  html[data-skin="k"] .consume-btn { background: #e0262b; border: 0; border-bottom: 4px solid #7a0d10; border-radius: 4px; color: #fff; text-shadow: none; }
+  html[data-skin="k"] .pill.out { background: linear-gradient(180deg, #ff8a8a, #e0262b 48%, #a50f14 52%, #ff4a4f); border: 1px solid #5a0508; color: #fff; }
+  html[data-skin="k"] .consume-btn { background: linear-gradient(180deg, #ff9a9a, #e0262b 48%, #a50f14 52%, #ff4a4f); border: 0; border-bottom: 4px solid #4a0408; border-radius: 4px; color: #fff; text-shadow: 0 1px 2px #5a0508; }
   html[data-skin="k"] #year-select { background: #1a0405; color: #fff; border: 2px solid #e0262b; border-radius: 4px; }
   html[data-skin="k"] .lg-kv dt, html[data-skin="k"] .lg-line small { color: #e2b0b2; }
   html[data-skin="k"] .lg-sec { color: #ff6a6e; }
   html[data-skin="k"] .lg-line { background: rgba(255,255,255,.06); }
   html[data-skin="k"] #cmd-bar { gap: 6px; }
-  html[data-skin="k"] #cmd-bar button { text-align: center; padding: 11px 4px; color: #111; background: linear-gradient(180deg, #e9e9ee, #a9a9b2); border-radius: 4px; text-shadow: none; }
-  html[data-skin="k"] #cmd-bar button.active { background: #e0262b; color: #fff; box-shadow: none; }
+  html[data-skin="k"] #cmd-bar button { text-align: center; padding: 11px 4px; color: #14141a; background: linear-gradient(180deg, #f6f6fa, #c4c4cc 45%, #9d9da8 55%, #cfcfd6); border: 2px solid #1c1c1f; border-radius: 4px; text-shadow: none; box-shadow: 0 3px 0 #000, inset 0 1px 0 #fff; }
+  html[data-skin="k"] #cmd-bar button.active { background: linear-gradient(180deg, #ff9a9a, #e0262b 48%, #a50f14 52%, #ff4a4f); border-color: #4a0408; color: #fff; text-shadow: 0 1px 2px #5a0508; box-shadow: 0 3px 0 #2a0204, 0 0 12px rgba(255,50,50,.8), inset 0 1px 0 rgba(255,255,255,.7); }
   html[data-skin="k"] #cmd-bar button.active::before { display: none; }
   /* 選ばれているボタン：文字の左に白いマフラー（風になびく） */
   .k-ic { display: none; }
@@ -770,8 +803,7 @@
   /* レイアウトはスタンダードと同じ：「出庫中」「ログ」を上にタブで並べ、「最新」は一覧の見出しの右に別のボタンで置く */
   html[data-skin="k"] #app-main { position: relative; display: flex; flex-direction: column; gap: 8px; }
   html[data-skin="k"] #cmd-bar { order: -1; align-self: stretch; width: 100%; flex-direction: row; align-items: stretch; gap: 6px; padding: 0; }
-  html[data-skin="k"] #cmd-bar button { flex: 1; height: 46px; min-height: 0; padding: 0 4px; font-size: 15px; font-weight: 700; border-bottom: 4px solid #55555e; }
-  html[data-skin="k"] #cmd-bar button.active { border-bottom-color: #7a0d10; }
+  html[data-skin="k"] #cmd-bar button { flex: 1; height: 46px; min-height: 0; padding: 0 4px; font-size: 15px; font-weight: 700; }
   html[data-skin="k"] .tab-panel { flex: 1; min-height: 0; }
   html[data-skin="k"] .panel-head { height: 46px; padding: 0 12px; }
   html[data-skin="k"] #panel-current .panel-head { justify-content: flex-start; padding-right: 120px; } /* 右側は「最新」ボタンの場所 */
@@ -799,13 +831,8 @@
   html[data-skin="k"] #toast { background: #e0262b; border: 0; border-bottom: 4px solid #7a0d10; border-radius: 4px; color: #fff; }
   html[data-skin="k"] #toast.error { background: #3c0a0c; border-bottom-color: #e0262b; }
   /* 動きを減らす設定の人には、動かない画面を出す */
-  /* 絵の上でも読めるように、ログイン画面の文字に黒い影 */
-  html[data-skin="k"][data-kscene="b"] #login-subtitle, html[data-skin="k"][data-kscene="c"] #login-subtitle { color: #ffe1e2; text-shadow: 0 0 4px #000, 0 1px 3px #000; }
-  html[data-skin="k"][data-kscene="b"] #login-screen p, html[data-skin="k"][data-kscene="c"] #login-screen p { text-shadow: 0 0 4px #000, 0 1px 3px #000; }
   @media (prefers-reduced-motion: reduce) {
-    html[data-skin="k"] #login-screen *, html[data-skin="k"] #app-avatar .k-fan { animation: none !important; }
-    html[data-skin="k"] #login-screen h1, html[data-skin="k"] #login-subtitle, html[data-skin="k"] #login-screen p { opacity: 1; }
-    html[data-skin="k"] .k-flash, html[data-skin="k"] .k-henshin, html[data-skin="k"] .k-rays { display: none; }
+    html[data-skin="k"] #login-screen *, html[data-skin="k"] #app-avatar .k-fan, html[data-skin="k"] .k-scene *, html[data-skin="k"] .k-title, html[data-skin="k"] #app-shell .win { animation: none !important; }
   }
 
   /* スキンの見本（スキンを選ぶ窓） */
@@ -1195,11 +1222,8 @@ html[data-skin="t"] .t-bg { display: block; position: fixed; inset: 0; z-index: 
     <div class="e-wave" aria-hidden="true"></div>
     <div class="e-tape e-tape-top" aria-hidden="true"><span>警告 ／ CAUTION ／ 材料データ照合中 ／ 警告 ／ CAUTION ／ 材料データ照合中</span></div>
     <div class="e-tape e-tape-bottom" aria-hidden="true"><span>出庫 ／ 返却 ／ 使い切り ／ 記録 ／ 出庫 ／ 返却 ／ 使い切り ／ 記録</span></div>
-    <!-- TYPE-K の飾り：赤い光の筋、白い光、「変身」の文字、銀のベルトと回る風車 -->
-    <div class="k-rays" aria-hidden="true"></div>
-    <div class="k-flash" aria-hidden="true"></div>
-    <div class="k-henshin" aria-hidden="true">変身</div>
-    <div class="k-belt" aria-hidden="true"><div class="k-buckle"><div class="k-core"></div></div></div>
+    <!-- TYPE-K のタイトル文字（背景 B・C のとき出す。A は絵に文字が入っている） -->
+    <img class="k-title" id="k-title" src="bg/k-title.webp?v=20261222" alt="材料仮面 ZAIRYO KAMEN" width="540" height="200">
     <div class="e-hex" aria-hidden="true"><svg width="104" height="118" viewBox="0 0 104 118"><polygon class="r1" points="52,2 102,31 102,87 52,116 2,87 2,31"/><polygon class="r2" points="52,15 91,37.5 91,80.5 52,103 13,80.5 13,37.5"/><polygon class="r3" points="52,28 80,44 80,74 52,90 24,74 24,44"/><polygon class="r4" points="52,41 69,50.5 69,67.5 52,77 35,67.5 35,50.5"/></svg></div>
     <img class="logo" id="login-logo" src="icons/icon-192.png?v=20261202" alt="" width="88" height="88">
     <!-- TYPE-F のときだけ、アイコンの画像の代わりに出す大きなクリスタル（中身は JS で描く） -->
@@ -1242,7 +1266,8 @@ html[data-skin="t"] .t-bg { display: block; position: fixed; inset: 0; z-index: 
   <!-- TYPE-G の背景：うっすらコックピット（全天周モニター）。CSS の .g-cockpit 参照。アプリ本体より後ろに置く（ログイン後は少し薄くするため） -->
   <!-- TYPE-E の背景 B・C（一枚絵＋光の動き。中身は JS で描く）。CSS の .e-scene 参照 -->
   <canvas class="e-scene" id="e-scene-cv" width="360" height="640" aria-hidden="true"></canvas>
-  <canvas class="k-scene" id="k-scene-cv" width="360" height="640" aria-hidden="true"></canvas>
+  <!-- TYPE-K の背景：3枚の絵（JS が入れる）。CSS の .k-scene 参照。アプリ本体より後ろに置く（ログイン後は少し暗くして止める） -->
+  <div class="k-scene" id="k-scene" aria-hidden="true"><div class="k-dim"></div></div>
   <div class="g-scene" id="g-scene" aria-hidden="true"><div class="g-dim"></div></div>
   <div class="g-cockpit" aria-hidden="true"><svg viewBox="0 0 360 640" preserveAspectRatio="none"><path class="ln" d="M0 120 Q180 70 360 120 M0 520 Q180 570 360 520 M70 0 Q50 320 70 640 M290 0 Q310 320 290 640"/><path class="ln2" d="M0 132 Q180 84 360 132 M0 508 Q180 556 360 508"/><line class="gr" x1="0" y1="400" x2="360" y2="400"/><clipPath id="g-cp-floor"><rect x="0" y="400" width="360" height="240"/></clipPath><g clip-path="url(#g-cp-floor)"><g class="grid"><line class="ln2" x1="0" y1="400" x2="360" y2="400"/><line class="ln2" x1="0" y1="428" x2="360" y2="428"/><line class="ln2" x1="0" y1="456" x2="360" y2="456"/><line class="ln2" x1="0" y1="484" x2="360" y2="484"/><line class="ln2" x1="0" y1="512" x2="360" y2="512"/><line class="ln2" x1="0" y1="540" x2="360" y2="540"/><line class="ln2" x1="0" y1="568" x2="360" y2="568"/><line class="ln2" x1="0" y1="596" x2="360" y2="596"/><line class="ln2" x1="0" y1="624" x2="360" y2="624"/></g><line class="ln2" x1="108" y1="400" x2="-300" y2="640"/><line class="ln2" x1="126" y1="400" x2="-180" y2="640"/><line class="ln2" x1="144" y1="400" x2="-60" y2="640"/><line class="ln2" x1="162" y1="400" x2="60" y2="640"/><line class="ln2" x1="180" y1="400" x2="180" y2="640"/><line class="ln2" x1="198" y1="400" x2="300" y2="640"/><line class="ln2" x1="216" y1="400" x2="420" y2="640"/><line class="ln2" x1="234" y1="400" x2="540" y2="640"/><line class="ln2" x1="252" y1="400" x2="660" y2="640"/></g><g class="aim"><circle class="gr" cx="180" cy="318" r="120" stroke-dasharray="6 10"/><path class="gr" d="M40 318 H80 M280 318 H320 M180 178 V210 M180 426 V458"/></g></svg><span class="c1">CAM-L</span><span class="c2">CAM-R</span><span class="c3">ALT 0120</span><span class="c4">SPD 000</span></div>
   <!-- TYPE-E のログイン後の背景：中央の橙の光。CSS の .e-glow 参照 -->
@@ -2679,104 +2704,67 @@ document.title = CONFIG.APP_TITLE;
   else setInterval(function () { if (!started && shown()) start(); }, 400); // あとから TYPE-E に切り替えたときに読み込む
 })();
 
-// TYPE-K の背景：3種類からランダム（前回と同じものは避ける）。どれもオリジナルの絵で、TYPE-K のときだけ動かす
+// TYPE-K の背景：3枚の絵からランダム（前回と同じものは避ける）。A 変身ベルト／B 夜の工場のバイク／C 月の前に立つ戦士。
+// 絵の上に光や煙の動きを重ねる（CSS の .kx-～）。TYPE-K のときだけ作る。ログイン後は動きを止めて暗くする（CSS 側）
 (function () {
-  var cv = document.getElementById('k-scene-cv');
-  var ctx = cv && cv.getContext && cv.getContext('2d');
-  if (!ctx) return;
-  // ===== TYPE-G の背景（360×640）。機体や艦はすべてオリジナルの形 =====
-  function rnd(i, j) { var h = (i * 374761393 + j * 668265263) | 0; h = (h ^ (h >>> 13)) * 1274126177 | 0; return ((h ^ (h >>> 16)) >>> 0) / 4294967296; }
-  function P(c, pts, fill, stroke) { c.beginPath(); c.moveTo(pts[0], pts[1]); for (var i = 2; i < pts.length; i += 2) c.lineTo(pts[i], pts[i + 1]); c.closePath(); if (fill) { c.fillStyle = fill; c.fill(); } if (stroke) { c.strokeStyle = stroke; c.lineWidth = 1; c.stroke(); } }
-  function E(c, x, y, rx, ry, fill) { c.beginPath(); c.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2); c.fillStyle = fill; c.fill(); }
-  function G(c, x, y, r, col) { var g = c.createRadialGradient(x, y, 0, x, y, r); g.addColorStop(0, col); g.addColorStop(1, 'rgba(0,0,0,0)'); E(c, x, y, r, r, g); }
-  function V(c, stops) { var g = c.createLinearGradient(0, 0, 0, 640); stops.forEach(function (s, i) { g.addColorStop(i / (stops.length - 1), s); }); c.fillStyle = g; c.fillRect(0, 0, 360, 640); }
-  function L(c, x1, y1, x2, y2, col, w) { c.beginPath(); c.moveTo(x1, y1); c.lineTo(x2, y2); c.strokeStyle = col; c.lineWidth = w; c.stroke(); }
-  function stars(c, t, n) { for (var i = 0; i < n; i++) { c.globalAlpha = 0.35 + 0.65 * Math.abs(Math.sin(t / 18 + i)); c.fillStyle = i % 7 ? '#dfe8ff' : '#ffe2b0'; var s = i % 11 ? 1.3 : 2.4; c.fillRect(rnd(i, 1) * 360, rnd(i, 2) * 640, s, s); } c.globalAlpha = 1; }
-
-  function stars(c, t, n) { for (var i = 0; i < n; i++) { c.globalAlpha = 0.3 + 0.6 * Math.abs(Math.sin(t / 18 + i)); c.fillStyle = '#ffe8e8'; c.fillRect(rnd(i, 1) * 360, rnd(i, 2) * 260, 1.5, 1.5); } c.globalAlpha = 1; }
-
-  // A 今の背景（赤い光と回る放射線）
-  function ka(c, t) {
-    c.fillStyle = '#050101'; c.fillRect(0, 0, 360, 640);
-    var g = c.createRadialGradient(180, 200, 0, 180, 200, 420); g.addColorStop(0, '#3a0608'); g.addColorStop(0.55, '#120203'); g.addColorStop(1, '#050101'); c.fillStyle = g; c.fillRect(0, 0, 360, 640);
-    c.save(); c.translate(180, 244); c.rotate(t / 38); c.fillStyle = 'rgba(224,38,43,.28)';
-    for (var i = 0; i < 20; i++) { c.beginPath(); c.moveTo(0, 0); c.arc(0, 0, 700, i * Math.PI / 10, i * Math.PI / 10 + 0.105); c.fill(); } c.restore();
+  var host = document.getElementById('k-scene');
+  if (!host) return;
+  var V = '?v=20261222', started = false;
+  function R(a, b) { return a + Math.random() * (b - a); }
+  function many(n, fn) { var h = ''; for (var i = 0; i < n; i++) h += fn(i); return h; }
+  var lamp = function (x, y, d) { return '<div class="kx-lamp kx-pos" style="left:' + x + '%;top:' + y + '%;animation-delay:' + (d || 0) + 's"></div>'; };
+  var smoke = function (b2, bottom) { return '<div class="kx-smoke"></div><div class="kx-smoke s2" style="bottom:' + bottom + '%"></div>'; };
+  var SC = {
+    a: { src: 'bg/k1.webp', w: 864, h: 1152, bias: 0.5, embers: false, html: function () {
+      return '<img class="kx-img" src="bg/k1.webp' + V + '" alt="">'
+        + '<div class="kx-rays kx-pos"></div><div class="kx-sweep"></div>'
+        + '<div class="kx-turb kx-pos" style="background-image:url(bg/k1.webp' + V + ')"></div><div class="kx-halo kx-pos"></div><div class="kx-core kx-pos"></div>';
+    } },
+    b: { src: 'bg/k2.webp', w: 941, h: 1672, bias: 0.56, embers: true, html: function () {
+      return '<div class="kx-zoom"><img class="kx-img" src="bg/k2.webp' + V + '" alt="">'
+        + '<div class="kx-fact"></div>' + lamp(91.6, 11) + lamp(64, 26, 0.3) + lamp(16, 40.7, 0.6) + lamp(5.6, 45.8, 0.9)
+        + '<div class="kx-puff" style="left:93.5%;top:7%"></div><div class="kx-puff" style="left:93.5%;top:7%;animation-delay:4.5s"></div>'
+        + '<div class="kx-puff" style="left:77%;top:29%;animation-delay:2s"></div><div class="kx-puff" style="left:77%;top:29%;animation-delay:6.5s"></div>'
+        + '<div class="kx-head" style="left:67%;top:71%"></div>'
+        + '<div class="kx-eye kx-pos" style="left:51.5%;top:57.9%;width:11%"></div><div class="kx-belt kx-pos" style="left:44%;top:67%;width:7%"></div>'
+        + '<div class="kx-road"><i></i><i style="left:45%;animation-delay:2.4s"></i></div>' + smoke(0, 3)
+        + '<div style="left:0;right:0;top:0;height:42%">' + many(26, function () { return '<i class="kx-star" style="position:absolute;left:' + R(4, 96) + '%;top:' + R(0, 95) + '%;animation-delay:' + (-R(0, 3)) + 's;animation-duration:' + R(2, 5) + 's;transform:translate(-50%,-50%)"></i>'; }) + '</div></div>';
+    } },
+    c: { src: 'bg/k3.webp', w: 756, h: 1344, bias: 0.56, embers: true, html: function () {
+      return '<div class="kx-zoom"><img class="kx-img" src="bg/k3.webp' + V + '" alt="">'
+        + '<div class="kx-moon kx-pos" style="left:49.3%;top:44.3%"></div>' + lamp(5.6, 72.5) + lamp(87, 22.2, 0.4)
+        + '<div class="kx-eye kx-pos" style="left:50.7%;top:50.2%;width:9%"></div>'
+        + '<div class="kx-belt kx-pos" style="left:49%;top:62.6%;width:13%"></div><div class="kx-ring kx-pos" style="left:49%;top:62.6%"></div><div class="kx-ring kx-pos" style="left:49%;top:62.6%;animation-delay:1.2s"></div>'
+        + smoke(0, 6) + '</div>';
+    } }
+  };
+  function start() {
+    if (started) return; started = true;
+    var keys = Object.keys(SC), KEY = 'zairyo_k_scene_last', last = '';
+    try { last = localStorage.getItem(KEY) || ''; } catch (e) {}
+    var pool = keys.filter(function (k) { return k !== last; });
+    var pick = pool[Math.floor(Math.random() * pool.length)];
+    try { localStorage.setItem(KEY, pick); } catch (e) {}
+    document.documentElement.setAttribute('data-kscene', pick);
+    var sc = SC[pick], cv = document.createElement('div');
+    cv.className = 'kx-cv'; cv.innerHTML = sc.html();
+    host.insertBefore(cv, host.firstChild);
+    if (sc.embers) {
+      var em = document.createElement('div'); em.className = 'kx-embers';
+      em.innerHTML = many(14, function () { return '<i style="left:' + R(0, 100) + '%;animation-duration:' + R(5, 12) + 's;animation-delay:' + (-R(0, 10)) + 's"></i>'; });
+      host.appendChild(em);
+    }
+    // 画面いっぱいに（cover と同じ広がり方）。B・C は縦に余るとき、上寄りに見せる
+    function size() {
+      var W = document.documentElement.clientWidth, H = window.innerHeight, ar = sc.w / sc.h;
+      var w = Math.max(W, H * ar), h = w / ar;
+      cv.style.width = w + 'px'; cv.style.height = h + 'px'; cv.style.left = ((W - w) / 2) + 'px'; cv.style.top = (-(h - H) * sc.bias) + 'px';
+    }
+    window.addEventListener('resize', size); size();
   }
-  // 乗り手のいるバイク（横向き。オリジナルの丸いかぶと・横長の目・長いマフラー）
-  function rider(c, x, y, t) {
-    var tg = c.createLinearGradient(x - 40, 0, x - 170, 0); tg.addColorStop(0, '#e0262b'); tg.addColorStop(1, 'rgba(224,38,43,0)');
-    var w = Math.sin(t / 2) * 9, w2 = Math.sin(t / 2 + 1.6) * 12;
-    P(c, [x - 2, y - 74, x - 70, y - 82 + w, x - 165, y - 70 + w2, x - 80, y - 66 + w, x - 6, y - 62], tg);
-    [-58, 62].forEach(function (dx) { E(c, x + dx, y, 30, 30, '#07070b'); c.strokeStyle = '#8b8b96'; c.lineWidth = 4; c.beginPath(); c.arc(x + dx, y, 19, 0, 7); c.stroke(); for (var i = 0; i < 4; i++) L(c, x + dx, y, x + dx + Math.cos(t * 1.3 + i * 1.57) * 18, y + Math.sin(t * 1.3 + i * 1.57) * 18, '#5a5a66', 2); });
-    P(c, [x - 72, y - 24, x - 20, y - 36, x + 30, y - 46, x + 70, y - 40, x + 92, y - 18, x + 56, y - 8, x + 20, y + 8, x - 30, y + 6, x - 50, y - 14], '#b81c22', '#ff7a7e');
-    P(c, [x - 30, y + 6, x + 20, y + 8, x + 36, y - 6, x - 40, y - 8], '#2a2a32'); L(c, x - 34, y + 12, x - 100, y + 14, '#c8c8d2', 7);
-    P(c, [x - 34, y - 34, x - 4, y - 74, x + 20, y - 70, x + 8, y - 38], '#14141c'); // 胴
-    P(c, [x - 34, y - 34, x - 4, y - 34, x + 24, y - 16, x + 14, y + 4, x + 2, y + 2, x + 8, y - 12, x - 26, y - 20], '#1d1d28'); // 脚
-    L(c, x + 8, y - 66, x + 34, y - 52, '#14141c', 9); L(c, x + 34, y - 52, x + 52, y - 48, '#d8d8e0', 8);
-    E(c, x + 14, y - 86, 17, 16, '#1c1c26'); P(c, [x + 14, y - 92, x + 32, y - 88, x + 30, y - 80, x + 16, y - 82], '#ff3b41'); G(c, x + 26, y - 86, 18, 'rgba(255,60,60,.8)'); L(c, x + 4, y - 100, x + 20, y - 101, '#d8d8e0', 3);
-    var hg = c.createLinearGradient(x + 90, 0, x + 230, 0); hg.addColorStop(0, 'rgba(255,240,190,.75)'); hg.addColorStop(1, 'rgba(255,240,190,0)'); P(c, [x + 88, y - 28, x + 230, y - 62, x + 230, y + 22], hg); G(c, x + 90, y - 28, 10, '#fff6c8');
-  }
-  // B 夜の街を走るバイク
-  function kb(c, t) {
-    V(c, ['#07040f', '#1a0a26', '#4a1030', '#12060c']); stars(c, t, 60);
-    E(c, 284, 100, 40, 40, '#e8d6c0'); G(c, 284, 100, 100, 'rgba(255,170,150,.35)');
-    [[0.6, 300, '#1c0d24', 44], [1.6, 370, '#0d0612', 58]].forEach(function (lay, k) {
-      for (var i = 0; i < 12; i++) {
-        var w = lay[3], x = ((i * (w + 6) - t * lay[0]) % (12 * (w + 6)) + 12 * (w + 6)) % (12 * (w + 6)) - w, h = 60 + rnd(i, 5 + k) * 150;
-        c.fillStyle = lay[2]; c.fillRect(x, lay[1] + 110 - h, w, h + 40);
-        for (var yy = lay[1] + 122 - h; yy < lay[1] + 100; yy += 16) for (var xx = x + 7; xx < x + w - 8; xx += 13) if (rnd(i * 31 + Math.floor(xx - x), Math.floor(yy)) > 0.6) { c.fillStyle = k ? 'rgba(255,200,110,.85)' : 'rgba(255,120,150,.55)'; c.fillRect(xx, yy, 5, 7); }
-      }
-    });
-    c.fillStyle = '#0b0a10'; c.fillRect(0, 510, 360, 130); L(c, 0, 511, 360, 511, '#e0262b', 3);
-    for (var i = 0; i < 7; i++) { var x = ((i * 70 - t * 16) % 490 + 490) % 490 - 60; L(c, x, 582, x + 36, 582, '#d8c070', 5); }
-    for (i = 0; i < 14; i++) { var sx = ((rnd(i, 41) * 460 - t * 30) % 460 + 460) % 460 - 50; L(c, sx, 420 + rnd(i, 42) * 190, sx + 30 + rnd(i, 43) * 50, 420 + rnd(i, 42) * 190, 'rgba(255,255,255,.22)', 1.5); }
-    rider(c, 164 + Math.sin(t / 11) * 14, 536 + (t % 2), t);
-  }
-  // 夕日の中で構える戦士の後ろ姿（オリジナル）
-  function hero(c, x, y, t) {
-    var w = Math.sin(t / 3) * 8, w2 = Math.sin(t / 3 + 1.4) * 12, K = '#0a0508';
-    P(c, [x - 6, y - 128, x - 52, y - 124 + w, x - 118, y - 138 + w2, x - 60, y - 108 + w, x - 6, y - 116], '#c81e24');
-    P(c, [x - 26, y - 128, x + 26, y - 128, x + 18, y - 66, x - 18, y - 66], K);
-    P(c, [x - 18, y - 70, x - 2, y - 66, x - 26, y - 2, x - 46, y - 2], K); P(c, [x + 18, y - 70, x + 2, y - 66, x + 28, y - 2, x + 48, y - 2], K);
-    L(c, x - 24, y - 122, x - 48, y - 92, K, 13); L(c, x - 48, y - 92, x - 24, y - 72, K, 11);
-    L(c, x + 24, y - 122, x + 52, y - 146, K, 13); L(c, x + 52, y - 146, x + 28, y - 182, K, 11); E(c, x + 27, y - 186, 8, 8, K);
-    E(c, x, y - 146, 18, 19, K); L(c, x, y - 165, x, y - 172, K, 5);
-    L(c, x - 24, y - 130, x - 6, y - 132, 'rgba(255,170,80,.9)', 2); L(c, x + 8, y - 160, x + 17, y - 148, 'rgba(255,170,80,.9)', 2); L(c, x + 27, y - 128, x + 52, y - 151, 'rgba(255,170,80,.9)', 2);
-    c.fillStyle = '#d8d8e0'; c.fillRect(x - 19, y - 68, 38, 8); E(c, x, y - 64, 6, 6, '#ff3b41'); G(c, x, y - 64, 26, 'rgba(255,60,60,.7)');
-  }
-  // C 夕方の採石場と爆発
-  function kc(c, t) {
-    V(c, ['#1c0a1e', '#6a1a22', '#e0602a', '#f0a840', '#3a1c12']);
-    E(c, 180, 390, 92, 92, '#ffd070'); G(c, 180, 390, 210, 'rgba(255,190,90,.55)');
-    P(c, [0, 270, 40, 262, 52, 310, 92, 318, 104, 372, 140, 384, 150, 460, 0, 470], '#4a2016'); P(c, [360, 240, 318, 250, 306, 306, 270, 312, 258, 382, 226, 392, 214, 460, 360, 470], '#3c1a14');
-    L(c, 40, 262, 52, 310, '#a8582c', 2); L(c, 92, 318, 104, 372, '#a8582c', 2); L(c, 318, 250, 306, 306, '#a8582c', 2); L(c, 270, 312, 258, 382, '#a8582c', 2);
-    [[66, 440, 0], [296, 430, 17], [188, 446, 31]].forEach(function (b, n) {
-      var p = (t + b[2]) % 46; if (p > 34) return; var k = p / 34, r = (n === 2 ? 34 : 26) + k * 66, al = 1 - k;
-      for (var i = 0; i < 11; i++) { var an = Math.PI + i / 10 * Math.PI, d = r * (0.5 + rnd(i, n) * 0.6); E(c, b[0] + Math.cos(an) * d, b[1] + Math.sin(an) * d * 1.25, r * 0.3, r * 0.3, 'rgba(' + (i % 2 ? '255,120,30' : '120,70,60') + ',' + al * 0.85 + ')'); }
-      G(c, b[0], b[1] - r * 0.3, r, 'rgba(255,240,170,' + al + ')');
-      for (i = 0; i < 9; i++) { var q = Math.PI * 1.1 + rnd(i, n + 7) * Math.PI * 0.8, v = 60 + rnd(i, n + 9) * 110; c.fillStyle = 'rgba(30,14,10,' + al + ')'; c.fillRect(b[0] + Math.cos(q) * v * k, b[1] + Math.sin(q) * v * k + 70 * k * k, 5, 5); }
-    });
-    P(c, [0, 462, 70, 452, 150, 466, 240, 450, 360, 464, 360, 640, 0, 640], '#2a140e'); for (var i = 0; i < 60; i++) { c.fillStyle = rnd(i, 51) > 0.5 ? '#43241a' : '#180a06'; c.fillRect(rnd(i, 52) * 360, 472 + rnd(i, 53) * 165, 4 + rnd(i, 54) * 12, 3 + rnd(i, 55) * 5); }
-    hero(c, 180, 590, t);
-    for (i = 0; i < 34; i++) { var ex = (rnd(i, 61) * 360 + Math.sin(t / 9 + i) * 14), ey = 640 - ((rnd(i, 62) * 640 + t * (2 + rnd(i, 63) * 3)) % 640); c.fillStyle = 'rgba(255,' + (150 + Math.floor(rnd(i, 64) * 80)) + ',60,.75)'; c.fillRect(ex, ey, 2, 2); }
-  }
-  var KS = { a: { name: 'A 赤い光と放射線（今のもの）', draw: ka }, b: { name: 'B 夜の街を走るバイク', draw: kb }, c: { name: 'C 夕方の採石場と爆発', draw: kc } };
-
-
-  var keys = Object.keys(KS), KEY = 'zairyo_k_scene_last', last = '';
-  try { last = localStorage.getItem(KEY) || ''; } catch (e) {}
-  var pool = keys.filter(function (k) { return k !== last; });
-  var pick = pool[Math.floor(Math.random() * pool.length)];
-  try { localStorage.setItem(KEY, pick); } catch (e) {}
-  document.documentElement.setAttribute('data-kscene', pick);
-  var frame = 0;
-  function draw() { ctx.clearRect(0, 0, 360, 640); KS[pick].draw(ctx, frame); }
-  var still = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  draw();
-  setInterval(function () {
-    if (still || document.hidden || document.documentElement.getAttribute('data-skin') !== 'k') return;
-    frame++; draw();
-  }, 125);
+  function check() { if (document.documentElement.getAttribute('data-skin') === 'k') start(); }
+  new MutationObserver(check).observe(document.documentElement, { attributes: true, attributeFilter: ['data-skin'] });
+  check();
 })();
 
 // TYPE-D の背景：画面全体のドット絵の景色（4種類からランダム。前回と同じ景色は避ける）。ログイン画面とログイン後で同じ景色

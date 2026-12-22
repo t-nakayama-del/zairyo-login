@@ -85,6 +85,7 @@ var API = {
   tanaStart: function (user, password, deviceLabel) { return tanaStart_(user, password, deviceLabel); },
   tanaCandidates: function (user) { tanaRequireActive_(); return tanaCandidates_(); },
   tanaClaim: function (user, deviceId, deviceLabel, key) { return tanaClaim_(user, deviceId, deviceLabel, key); },
+  tanaDupCheck: function (user, deviceId, deviceLabel, item) { return tanaDupCheck_(deviceId, deviceLabel, item); },
   tanaRelease: function (user, deviceId, keys) { return tanaRelease_(deviceId, keys); },
   tanaSave: function (user, deviceId, deviceLabel, items) { return tanaSave_(user, deviceId, deviceLabel, items); },
   tanaSummary: function (user, deviceId) { tanaRequireActive_(); return tanaSummary_(deviceId); },
@@ -708,7 +709,7 @@ function assertSystemUnlocked_() {
  *          最初の1人が開始したときだけ、保管ファイル（下の「保管」）に在庫マスタのコピー（在庫マスタ自体は名前も中身もそのまま）と
  *          「棚卸し入力」シートを作り、棚卸し中の状態にする。後の人は、そのまま入力に参加するだけ。
  *  ・入力：各タブレットは手元に保存し、数件ごとに裏で tanaSave_ で「棚卸し入力」シートへ送る。
- *  ・同時入力：入力中の規格は tanaClaim_ で押さえ、ほかの台では開けない（3分間、操作がなければ自動で外れる）。
+ *  ・同時入力：規格の排他はしない（2026-12-22 やめた）。保存の前に tanaDupCheck_ で、ほかの端末に同じ規格・ロットNo・手配番号の入力があれば画面でポップアップを出す（追加すると確定のとき1行に合算）。
  *  ・確定：tanaConfirm_ で「棚卸し入力」から在庫マスタ（シート名はそのまま）の中身を作り直す。ロックは外さない（材料入出庫システムで手動解除）。
  *  ・保管：コピー・入力シートは材料入出庫システムではなく、保管フォルダ（スクリプトプロパティ TANA_FOLDER）に作る保管ファイル「棚卸し_yyyyMMdd」に入れる。
  *          中身：在庫マスタ_yyyyMMdd（開始時のコピー）／棚卸し入力_yyyyMMdd（開始時に作る）／在庫マスタ_yyyyMMdd_確定後（確定時のコピー）
@@ -1008,36 +1009,51 @@ function tanaClaimCacheKey_(key) {
 }
 
 /**
- * 入力しようとしている規格を押さえる（ほかの台で入力中なら押さえられない）。
- * 戻り値：{ ok, by?（入力中の人・台）, others: [{name, device, count}]（ほかの台で保存済みの同じ規格） }
+ * 昔の排他（入力中の規格を押さえる）。今は排他しない：いつも ok を返すだけ（古い画面が呼んでも止めないため）。
+ * 代わりに、保存の前に tanaDupCheck_ で、ほかの端末の同じ入力を知らせる
  */
 function tanaClaim_(user, deviceId, deviceLabel, key) {
   tanaRequireActive_();
-  if (!key) return { ok: true, others: [] };
-  var cache = CacheService.getScriptCache();
-  var ck = tanaClaimCacheKey_(key);
-  var res = withLock_(function () {
-    var cur = cache.get(ck);
-    if (cur) {
-      var c = JSON.parse(cur);
-      if (c.device !== deviceId) return { ok: false, by: c.name + '（' + c.label + '）' };
-    }
-    cache.put(ck, JSON.stringify({ device: deviceId, name: user.name, label: deviceLabel || '' }), TANA.CLAIM_TTL);
-    return { ok: true };
-  });
-  if (!res.ok) return res;
+  return { ok: true, others: [] };
+}
 
+/**
+ * 保存の前の重複チェック：ほかの端末の入力に、「同じ規格・ロットNo・手配番号」（端材は同じ規格・長さ・ロットNo）があるかを返す。
+ * item: { id, kind:'std'|'new'|'off', key, lines:[{job,count,lot}] | rows:[{len,lot}] }
+ * 戻り値：{ matches: [{ name, label, at, lot, job, count, len }] }（自分の端末の入力は数えない。同じ端末は上書きなので）
+ */
+function tanaDupCheck_(deviceId, deviceLabel, item) {
+  tanaRequireActive_();
   var sh = tanaInputOf_();
-  var others = {};
-  if (sh) {
-    tanaReadRows_(sh).forEach(function (r) {
-      if (r[TANA_COL.key] !== key || r[TANA_COL.device] === deviceId) return;
-      var o = others[r[TANA_COL.device]] = others[r[TANA_COL.device]] || { name: r[TANA_COL.name], count: 0 };
-      o.count += r[TANA_COL.kind] === '端材' ? 1 : (Number(r[TANA_COL.count]) || 0);
+  var matches = [];
+  if (!sh || !item || !item.key) return { matches: matches };
+  var rows = tanaReadRows_(sh).filter(function (r) { return r[TANA_COL.key] === String(item.key) && r[TANA_COL.device] !== (deviceLabel || deviceId) && r[TANA_COL.id] !== item.id; });
+  // 入力シートの「端末」列には、端末名（無ければ端末ID）が入っている。同じ端末の入力は重複としない
+  if (item.kind === 'off') {
+    var seen = {};
+    (item.rows || []).forEach(function (m) {
+      var len = tanaHalf_(m.len), lot = tanaHalf_(m.lot);
+      rows.forEach(function (r) {
+        if (r[TANA_COL.kind] !== '端材' || r[TANA_COL.len] !== len || r[TANA_COL.lot] !== lot) return;
+        var k = r[TANA_COL.id] + '|' + r[TANA_COL.line];
+        if (seen[k]) return; seen[k] = true;
+        matches.push({ name: r[TANA_COL.name], label: r[TANA_COL.device], at: r[TANA_COL.at], lot: lot, job: '', count: 1, len: len });
+      });
     });
+    return { matches: matches };
   }
-  res.others = Object.keys(others).map(function (d) { return others[d]; });
-  return res;
+  (item.lines || []).forEach(function (l) {
+    var lot = tanaHalf_(l.lot != null ? l.lot : item.lot), job = tanaHalf_(l.job);
+    var byDev = {};
+    rows.forEach(function (r) {
+      if (r[TANA_COL.kind] === '端材' || r[TANA_COL.lot] !== lot || r[TANA_COL.job] !== job) return;
+      var o = byDev[r[TANA_COL.device]] = byDev[r[TANA_COL.device]] || { name: r[TANA_COL.name], label: r[TANA_COL.device], at: r[TANA_COL.at], lot: lot, job: job, count: 0 };
+      o.count += Number(r[TANA_COL.count]) || 0;
+      if (r[TANA_COL.at] > o.at) o.at = r[TANA_COL.at];
+    });
+    Object.keys(byDev).forEach(function (d) { matches.push(byDev[d]); });
+  });
+  return { matches: matches };
 }
 
 function tanaRelease_(deviceId, keys) {
@@ -1115,14 +1131,6 @@ function tanaSave_(user, deviceId, deviceLabel, items) {
     (items || []).forEach(function (it) {
       var id = String(it.id || '');
       if (!id) return;
-      if (!it.deleted) {
-        var cur = cache.get(tanaClaimCacheKey_(it.key));
-        if (cur && JSON.parse(cur).device !== deviceId) {
-          var c = JSON.parse(cur);
-          rejected.push({ id: id, msg: 'この規格は ' + c.name + '（' + c.label + '）が入力中のため保存できませんでした。' });
-          return;
-        }
-      }
       touched[id] = true;
       saved.push(id);
       if (it.deleted) return;
