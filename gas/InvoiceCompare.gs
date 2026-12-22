@@ -123,6 +123,8 @@ function invNormalizeInvoice_(data) {
   const out = [];
   ((data && data.rows) || []).forEach(function (r, idx) {
     const product = String(r.product == null ? '' : r.product);
+    // 振込先の案内（例：「振込（八十二）」＝八十二銀行への振込の案内）は明細ではないので、突き合わせに入れない
+    if (/^[\s　]*振込|振込先|銀行|口座/.test(product.normalize('NFKC'))) return;
     const remarkRaw = r.remark == null ? '' : String(r.remark);
     const remark = invCleanRemark_(remarkRaw);
     const feeHay = product + ' ' + remarkRaw;
@@ -347,7 +349,7 @@ function inv_listFolder(folderId) {
 /** 請求書を読む（Gemini）。同じファイルは6時間キャッシュして、直した後の再表示では読み直さない */
 function invGetInvoice_(file) {
   const cache = CacheService.getScriptCache();
-  const key = 'inv_' + file.getId() + '_' + file.getLastUpdated().getTime();
+  const key = 'inv2_' + file.getId() + '_' + file.getLastUpdated().getTime();
   const hit = cache.get(key);
   if (hit) { try { return JSON.parse(hit); } catch (e) { /* 読み直す */ } }
   const r = readInvoiceWithGemini_(file.getBlob());

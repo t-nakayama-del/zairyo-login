@@ -1283,18 +1283,18 @@ function refreshInboundPreview() {
   const tcNow = getInboundTotalCount();
   const hcNote = document.getElementById('halfcut-note');
   if (hcNote) {
-    hcNote.style.display = halfOn ? '' : 'none';
-    hcNote.textContent = (lenNum > 0 && lenNum % 2 !== 0)
+    // 「納品書 ○本 × 2 ＝ ○本 ／ 会社別シートは納品書どおり…」の文は出さない（2026-12-22）。奇数のときの赤い注意だけ出す
+    const hcErr = (lenNum > 0 && lenNum % 2 !== 0)
       ? '※長さが奇数です。半分にできません'
-      : (tcNow % 2 !== 0
-        ? '※切った後の本数が奇数です（納品書の本数×2 になります）'
-        : `納品書 ${tcNow / 2}本 × 2 ＝ ${tcNow}本　／　会社別シートは納品書どおり、在庫マスタは ${halfLen > 0 ? fmtLen(String(halfLen)) + 'mm' : '半分の長さ'} で登録`);
-    hcNote.style.color = ((lenNum > 0 && lenNum % 2 !== 0) || tcNow % 2 !== 0) ? '#e8766d' : '#9fd3b4';
+      : (tcNow % 2 !== 0 ? '※切った後の本数が奇数です（納品書の本数×2 になります）' : '');
+    hcNote.style.display = (halfOn && hcErr) ? '' : 'none';
+    hcNote.textContent = hcErr;
+    hcNote.style.color = '#e8766d';
   }
   const bdNote = document.getElementById('breakdown-halfcut-note');
   if (bdNote) {
     bdNote.style.display = halfOn ? '' : 'none';
-    bdNote.textContent = `半切のため、切った後${halfLen > 0 ? '（' + fmtLen(String(halfLen)) + 'mm）' : ''}の本数で入力`;
+    bdNote.textContent = `⚠️ 半切のため、切った後${halfLen > 0 ? '（' + fmtLen(String(halfLen)) + 'mm）' : ''}の本数で入力してください`;
   }
   const hcRow = document.getElementById('preview-halfcut-row');
   if (hcRow) {

@@ -1230,26 +1230,51 @@ function tanaNewId_(used) {
   return id;
 }
 
-/** 案B：受入情報を探す目印（ロットNo・材質・径・長さ。表記ゆれをそろえる） */
-function tanaReceiptKey_(lot, mat, dia, len) {
+/**
+ * 受入IDを引き継ぐ目印：ロットNo・材質（通称名）・径・公差。長さは見ない（端材や半切で長さが元と違っても引けるように）。
+ * 表記ゆれ（全角数字・φ・「0」の径・公差なしの書き方）をそろえる
+ */
+function tanaReceiptKey_(lot, mat, dia, tol) {
   var n = function (v) {
     return String(v == null ? '' : v).replace(/[０-９]/g, function (c) { return String.fromCharCode(c.charCodeAt(0) - 0xFEE0); })
       .replace(/φ/g, '').trim();
   };
-  var numStr = function (v) { var t = n(v); return t !== '' && !isNaN(Number(t)) ? String(Number(t)) : t; };
-  return [n(lot), tanaNormMat_(mat), numStr(dia), numStr(len)].join('|');
+  var d = n(dia); d = d !== '' && !isNaN(Number(d)) ? String(Number(d)) : d;
+  if (d === '0') d = ''; // 径なし（新規タブ）は 0 で入るが、在庫マスタでは空欄
+  return [n(lot), tanaMatKey_(mat), d, tanaTolFromHistory_(tol)].join('|');
 }
 
-/** 案B：開始時コピーの在庫マスタから「目印 → [受入ID, 受入名称, ミルシート番号]」を作る（受入IDのある行だけ） */
+/**
+ * 受入IDを引き継ぐための表：「目印 → [受入ID, 受入名称, ミルシート番号]」。ロットNoが空の行は入れない。
+ * 先に会社別シート（A=受入ID、D=受入名称、E=径、G=公差、R=ミルシート番号、T=ロットNo）から、足りない分を開始時コピーの在庫マスタから作る。
+ * 同じ目印が複数あれば、先に見つかったもの（会社別シート優先）
+ */
 function tanaReceiptMap_(copySheet) {
   var map = {};
-  if (!copySheet || copySheet.getLastRow() < 2) return map;
-  copySheet.getRange(2, 1, copySheet.getLastRow() - 1, 15).getValues().forEach(function (r) {
-    var rid = String(r[12] || '').trim();
-    if (!rid || !String(r[7] || '').trim()) return;
-    var key = tanaReceiptKey_(r[7], r[1], r[2], r[3]);
-    if (!map[key]) map[key] = [rid, String(r[13] || ''), String(r[14] || '')];
-  });
+  var add = function (lot, mat, dia, tol, rid, name, mill) {
+    rid = String(rid || '').trim();
+    if (!rid || !String(lot || '').trim()) return;
+    var key = tanaReceiptKey_(lot, mat, dia, tol);
+    if (!map[key]) map[key] = [rid, String(name || ''), String(mill || '')];
+  };
+  var ss = SpreadsheetApp.openById(ZAIRYO_SPREADSHEET_ID);
+  var idx = tanaAliasIndex_();
+  var vs = ss.getSheetByName('業者マスタ');
+  if (vs && vs.getLastRow() >= 2) {
+    vs.getRange(2, 1, vs.getLastRow() - 1, 1).getValues().forEach(function (v) {
+      var sh = ss.getSheetByName(String(v[0] || '').trim());
+      if (!sh || sh.getLastRow() < 3) return;
+      sh.getRange(3, 1, sh.getLastRow() - 2, 20).getValues().forEach(function (r) {
+        if (!String(r[3] || '').trim()) return;
+        add(r[19], tanaMatName_(r[3], idx), r[4], r[6], r[0], r[3], r[17]);
+      });
+    });
+  }
+  if (copySheet && copySheet.getLastRow() >= 2) {
+    copySheet.getRange(2, 1, copySheet.getLastRow() - 1, 15).getValues().forEach(function (r) {
+      add(r[7], r[1], r[2], r[4], r[12], r[13], r[14]);
+    });
+  }
   return map;
 }
 
@@ -1261,9 +1286,10 @@ function tanaStockValues_(b, copySheet) {
   var used = {};
   var num = function (v) { return v !== '' && /^\d+(\.\d+)?$/.test(v) ? Number(v) : v; };
   var dia = function (v) { return v === '0' ? '' : num(v); };
-  // 案B：開始時のコピー（在庫マスタ_日付）から、ロットNo・材質・径・長さが同じ行の受入ID・受入名称・ミルシート番号を引き継ぐ
+  // 受入IDの引き継ぎ：会社別シートと開始時のコピー（在庫マスタ_日付）から、ロットNo・材質・径・公差が同じ行を探す
   var recv = tanaReceiptMap_(copySheet);
-  var rcv = function (x) { return recv[tanaReceiptKey_(x.lot, x.mat, x.dia, x.len)] || ['', '', '']; };
+  // 定尺も端材も、ロットNo・材質・径・公差が同じ行の受入ID・受入名称・ミルシート番号にする（長さは見ない。ロットNoが空なら引き継がない）
+  var rcv = function (x) { return recv[tanaReceiptKey_(x.lot, x.mat, x.dia, x.tol)] || ['', '', '']; };
   return b.std.map(function (x) {
     var r = rcv(x);
     return [tanaNewId_(used), x.mat, dia(x.dia), num(x.len), x.tol, x.thk, x.count, x.lot, '', x.job, '未', '', r[0], r[1], r[2]];
