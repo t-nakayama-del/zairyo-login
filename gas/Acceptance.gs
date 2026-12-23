@@ -473,7 +473,9 @@ function execInbound(formData) {
     const inboundDate = (formData.date || Utilities.formatDate(new Date(), "JST", "yyyy-MM-dd")).replace(/-/g, '/');
     // ★getNextLotPreview()は画面プレビュー専用（副作用なし）。実際に発行・消費する
     //   ここでは issueNextLotNumber() を使う（「最新ロットNo」シートへ確定値を書き込む）
-    const finalLot = issueNextLotNumber(formData.date);
+    // ★在庫マスタに登録しない（個人使用の材料など）：ロットも発行せず、会社別シートにだけ記録する
+    const noStock = formData.noStock === true || formData.noStock === "true";
+    const finalLot = noStock ? "" : issueNextLotNumber(formData.date);
     const cleanDia = String(formData.diameter || "").replace("φ", "").trim();
     // ★材質（受入名称）は文字の制限なし。英数字・記号・スペースは半角にそろえて登録する
     //   （カタカナ・漢字はそのまま。前後のスペースは消し、続いたスペースは1つに）。
@@ -501,7 +503,7 @@ function execInbound(formData) {
     // ★新しい材料（A列にもB列にも無い名前）は、受入の登録が済んでから、その受入名称で通称名シートA列の最後に足す（B列＝通称名は空欄）。
     //   通称名が未登録の受入名称は上部のお知らせに出て、押すと通称名を登録できる。
     //   大文字小文字・全角半角・スペースだけの違いは同じ名前とみなして足さない
-    const newAliasName = (aliasSheet && !aliasRegisteredKeys_().has(aliasKey_(cleanMat))) ? cleanMat : "";
+    const newAliasName = (!noStock && aliasSheet && !aliasRegisteredKeys_().has(aliasKey_(cleanMat))) ? cleanMat : "";
 
     // js_inbound.html の runInbound() で MIN/MAX を結合済み
     // 例: 0 と -0.04 → "0-0.04"、-0.03 と -0.05 → "-0.03-0.05"、0 と +0.03 → "0+0.03"
@@ -524,7 +526,7 @@ function execInbound(formData) {
     // ★半切：納品書どおり（例 4000mm・2本）を会社別シートに、在庫マスタには半分の長さ（2000mm）・
     //   2倍の本数で登録する。内訳（breakdown）は「切った後の本数」で渡ってくる。
     //   在庫マスタの各行の元ID（M列）は、会社別シートの受入行と同じ newId のまま。
-    const halfCut = formData.halfCut === true || formData.halfCut === "true";
+    const halfCut = !noStock && (formData.halfCut === true || formData.halfCut === "true");
     const lengthNum = Number(formData.length);
     if (halfCut) {
       if (!(lengthNum > 0) || lengthNum % 2 !== 0) throw new Error("半切の長さが奇数です。半分にできません。");
@@ -579,7 +581,7 @@ function execInbound(formData) {
     // 内訳の件数分だけ行を作る。全行が同じロットNo（finalLot）・同じ元ID（newId＝
     // 会社別シートの受入行）・同じミルシート番号を共有するため、1回の入荷から生まれた
     // 行であることを後から追跡できる（手配番号やフリー在庫に分かれていても同じ値になる）。
-    breakdown.forEach(entry => {
+    (noStock ? [] : breakdown).forEach(entry => {
       sSheet.appendRow([
         generateRandomID(),       // A列 : ID
         stockMaterial,             // B列 : 材質（通称名）
@@ -610,7 +612,7 @@ function execInbound(formData) {
         resolveShortageOnInbound(entry.jobNum, entry.count);
       }
     });
-    ensureLengthFormat_(sSheet); // 在庫マスタの長さはカンマ付き（2,000）
+    if (!noStock) ensureLengthFormat_(sSheet); // 在庫マスタの長さはカンマ付き（2,000）
 
     // ★新しい材質・径が今回の登録で追加された可能性があるため、該当するキャッシュを
     //   削除しておく（TTL満了を待たず、次回取得時から即座に反映されるようにするため）
@@ -622,7 +624,7 @@ function execInbound(formData) {
     if (newAliasName) withWriteLock_(() => {
       if (!aliasRegisteredKeys_().has(aliasKey_(newAliasName))) appendAliasRow_(aliasSheet, newAliasName, "");
     });
-    return { success: true, msg: "受入登録完了\nロット: " + finalLot + (newAliasName ? "\n新しい材料のため、通称名シートのA列（受入名称）に「" + newAliasName + "」を追加しました。\n通称名はまだ未登録です。画面上部のお知らせから登録してください。" : ""), newAlias: newAliasName };
+    return { success: true, msg: (noStock ? "受入登録完了（会社別シートのみ。在庫マスタ・ロットなし）" : "受入登録完了\nロット: " + finalLot) + (newAliasName ? "\n新しい材料のため、通称名シートのA列（受入名称）に「" + newAliasName + "」を追加しました。\n通称名はまだ未登録です。画面上部のお知らせから登録してください。" : ""), newAlias: newAliasName };
   } catch (e) {
     // ★デバッグログ：例外発生時にスタックトレースも残す（原因調査用、上のformData受信値ログと合わせて確認する）
     Logger.log("execInboundエラー: " + e.toString() + "\n" + (e.stack || ""));

@@ -743,6 +743,9 @@ function resetInboundInputs(skipMasterRefresh) {
   if (remarkEl) remarkEl.value = "";
   const halfEl = document.getElementById('in-halfcut');
   if (halfEl) halfEl.checked = false;
+  const noStockEl = document.getElementById('in-nostock');
+  if (noStockEl) noStockEl.checked = false;
+  applyNoStockUi();
 
   // 公差入力欄を明示的にクリア
   // ★空欄のまま送信した場合は runInbound() 内で "0" として扱う
@@ -998,6 +1001,57 @@ function isHalfCut() {
 }
 
 /**
+ * 「在庫マスタに登録しない」チェックの状態。ONのとき、会社別シートにだけ記録する
+ * （在庫マスタ・ロットNo・手配番号・通称名シートへは登録しない。個人使用の材料など）。
+ */
+function isNoStock() {
+  const el = document.getElementById('in-nostock');
+  return !!(el && el.checked);
+}
+
+/**
+ * 「在庫マスタに登録しない」を付け外ししたとき：内訳・半切を無効にし、案内を出す。
+ * ON にすると内訳リストと半切は空に戻す（OFFに戻しても復活しない）。
+ */
+function onNoStockChange() {
+  const on = isNoStock();
+  if (on) {
+    inboundBreakdown = [];
+    cancelBreakdownEdit();
+    renderBreakdownList();
+    const half = document.getElementById('in-halfcut');
+    if (half && half.checked) { half.checked = false; onHalfCutChange(); }
+  }
+  applyNoStockUi();
+  refreshBreakdownRemaining();
+}
+
+/** 在庫マスタに登録しない状態の見た目（無効化・案内・ピル）を、チェックの状態に合わせる */
+function applyNoStockUi() {
+  const on = isNoStock();
+  const body = document.getElementById('breakdown-body');
+  if (body) {
+    body.style.opacity = on ? '0.3' : '';
+    body.style.pointerEvents = on ? 'none' : '';
+    if (on) body.setAttribute('inert', ''); else body.removeAttribute('inert');
+  }
+  const note = document.getElementById('nostock-note');
+  if (note) note.style.display = on ? '' : 'none';
+  const pill = document.getElementById('nostock-pill');
+  if (pill) {
+    pill.style.borderColor = on ? '#e8a33d' : 'rgba(201,169,110,0.45)';
+    pill.style.background = on ? 'rgba(232,163,61,0.18)' : 'rgba(255,255,255,0.05)';
+    pill.style.color = on ? '#ffd58a' : '#c9c3b0';
+  }
+  const half = document.getElementById('in-halfcut');
+  if (half) {
+    half.disabled = on;
+    const lab = half.closest('label');
+    if (lab) lab.style.opacity = on ? '0.4' : '';
+  }
+}
+
+/**
  * 内訳で振り分けるべき本数の合計（半切なら入荷総数の2倍、そうでなければ入荷総数）
  */
 function getInboundNeededCount() {
@@ -1034,15 +1088,20 @@ function refreshBreakdownRemaining() {
   const remaining = getBreakdownRemaining(breakdownEditIndex);
   const display = document.getElementById('breakdown-remaining-display');
   if (display) {
-    display.textContent = `残り ${remaining} 本`;
-    display.style.color = remaining < 0 ? '#e8766d' : (remaining === 0 ? '#8fd19e' : '#e8766d');
+    if (isNoStock()) {
+      display.textContent = '内訳なし';
+      display.style.color = '#8a92a8';
+    } else {
+      display.textContent = `残り ${remaining} 本`;
+      display.style.color = remaining < 0 ? '#e8766d' : (remaining === 0 ? '#8fd19e' : '#e8766d');
+    }
   }
 
   const wrap = document.getElementById('breakdown-remainder-free-wrap');
   const label = document.getElementById('breakdown-remainder-free-label');
   const check = document.getElementById('breakdown-remainder-free-check');
-  if (wrap) wrap.style.display = remaining > 0 ? '' : 'none';
-  if (remaining <= 0 && check) check.checked = false;
+  if (wrap) wrap.style.display = (remaining > 0 && !isNoStock()) ? '' : 'none';
+  if ((remaining <= 0 || isNoStock()) && check) check.checked = false;
   if (label) label.textContent = `残り${Math.max(remaining, 0)}本をフリー在庫として登録する`;
 
   const emptyNote = document.getElementById('breakdown-empty-note');
@@ -1276,8 +1335,11 @@ function validateForm() {
   const remaining = getBreakdownRemaining();
   const remainderCheck = document.getElementById('breakdown-remainder-free-check');
   const remainderChecked = !!(remainderCheck && remainderCheck.checked);
-  const isBreakdownOk = totalCount > 0 && remaining >= 0 &&
-    (remaining === 0 ? inboundBreakdown.length > 0 : remainderChecked);
+  // 在庫マスタに登録しない：内訳は使わないので、入荷総数が入っていればOK
+  const isBreakdownOk = isNoStock()
+    ? totalCount > 0
+    : (totalCount > 0 && remaining >= 0 &&
+       (remaining === 0 ? inboundBreakdown.length > 0 : remainderChecked));
 
   const isValid =
     getVal('in-date')   !== "" &&
@@ -1363,6 +1425,9 @@ function refreshInboundPreview() {
       rows.push({ count: remaining, jobNum: '' });
     }
     rows = mergeBreakdownEntries(rows);
+    if (isNoStock()) {
+      listEl.innerHTML = '<div style="color:#ffd58a;">在庫マスタには登録しません（ロットなし）</div>';
+    } else
     listEl.innerHTML = rows.length === 0
       ? '<div style="color:#6a7180;">未入力</div>'
       : rows.map(r =>
@@ -1467,6 +1532,8 @@ function updateLotPreview() {
 function recalcQueueLotPreviews(baseLot) {
   let lot = baseLot;
   inboundQueue.forEach(item => {
+    // 在庫マスタに登録しない品目はロットを使わないので、番号を進めない
+    if (item.noStock) { item.predictedLot = ''; return; }
     item.predictedLot = lot;
     lot = incrementLotNumberString(lot);
   });
@@ -1638,6 +1705,9 @@ function buildInboundFormData() {
     breakdown.push({ count: remaining, jobNum: '' });
   }
   breakdown = mergeBreakdownEntries(breakdown); // 既にあるフリー在庫の内訳と、残りのフリー在庫を1件に
+  // 在庫マスタに登録しない：内訳は使わず、入荷総数を1件で送る（サーバーは会社別シートの受入数にだけ使う）
+  const noStock = isNoStock();
+  if (noStock) breakdown = [{ count: getInboundTotalCount(), jobNum: '' }];
 
   return {
     date:      document.getElementById('in-date').value,
@@ -1649,7 +1719,8 @@ function buildInboundFormData() {
     vendor:    document.getElementById('in-vendor').value,
     millSheet: document.getElementById('in-millsheet') ?
                document.getElementById('in-millsheet').value : "",
-    halfCut:   isHalfCut(),
+    halfCut:   noStock ? false : isHalfCut(),
+    noStock:   noStock,
     remark:    toHalfWidthRemark(document.getElementById('in-remark') ? document.getElementById('in-remark').value : ""),
     breakdown: breakdown
   };
@@ -1672,9 +1743,13 @@ function buildInboundConfirmSummary(data) {
   if (data.remark) lines.push(`備考：${data.remark}`);
   if (data.halfCut) lines.push(`半切：在庫マスタには ${fmtLen(String(Number(data.length) / 2))}mm で登録（内訳は切った後の本数）`);
   lines.push(data.halfCut ? `入荷総数：納品書 ${total / 2}本（切った後 ${total}本）` : `入荷総数：${total}本`);
-  (data.breakdown || []).forEach(b => {
-    lines.push(`　・${b.count}本　→　${b.jobNum ? '手配番号:' + b.jobNum : 'フリー在庫'}`);
-  });
+  if (data.noStock) {
+    lines.push('🚫 在庫マスタには登録しません（会社別シートだけに記録。ロットなし）');
+  } else {
+    (data.breakdown || []).forEach(b => {
+      lines.push(`　・${b.count}本　→　${b.jobNum ? '手配番号:' + b.jobNum : 'フリー在庫'}`);
+    });
+  }
   return lines.join('\n');
 }
 
@@ -1764,7 +1839,7 @@ function addCurrentToInboundQueue() {
   const data = buildInboundFormData();
   // ★今画面に表示されている「今回発行されるロットNo」を、この品目の予定ロット番号として
   //   記録しておく（実際の確定はまとめて登録する時にサーバー側で在庫マスタを見て行われる）
-  data.predictedLot = currentLotPreview || '';
+  data.predictedLot = data.noStock ? '' : (currentLotPreview || '');
   inboundQueue.push(data);
   renderInboundQueueList();
   // ★まだ何もサーバーに書き込まれていないため、業者プルダウンの再取得やロットNoの
@@ -1772,13 +1847,13 @@ function addCurrentToInboundQueue() {
   resetInboundInputs(true);
 
   // ロットNoプレビューは、キューに積んだ分だけその場で+1して見た目上の予定を進める
-  if (currentLotPreview) {
+  if (currentLotPreview && !data.noStock) {
     currentLotPreview = incrementLotNumberString(currentLotPreview);
     const lotDisplay = document.getElementById('next-lot-display');
     if (lotDisplay) lotDisplay.innerText = currentLotPreview;
   }
 
-  showInboundToast(`リストに追加しました（現在 ${inboundQueue.length} 件、予定ロット: ${data.predictedLot || '-'}）`);
+  showInboundToast(`リストに追加しました（現在 ${inboundQueue.length} 件、${data.noStock ? '在庫マスタに登録しない' : '予定ロット: ' + (data.predictedLot || '-')}）`);
 
   // 続けて次の品目を入力できるよう、材質欄まで画面を戻してカーソルを入れる
   // （追加ボタンは画面の下の方にあるため、毎回マウスで戻さなくて済むようにする）
@@ -1854,12 +1929,15 @@ function editInboundQueueEntry(idx) {
 
   const halfInput = document.getElementById('in-halfcut');
   if (halfInput) halfInput.checked = !!item.halfCut;
-  inboundBreakdown = (item.breakdown || []).map(b => ({ count: b.count, jobNum: b.jobNum }));
+  const noStockInput = document.getElementById('in-nostock');
+  if (noStockInput) noStockInput.checked = !!item.noStock;
+  applyNoStockUi();
+  inboundBreakdown = item.noStock ? [] : (item.breakdown || []).map(b => ({ count: b.count, jobNum: b.jobNum }));
   cancelBreakdownEdit();
   const totalCountInput = document.getElementById('in-total-count');
   if (totalCountInput) {
     // 半切のときは、内訳の合計は切った後の本数＝入荷総数（納品書の本数）の2倍
-    const total = inboundBreakdown.reduce((s, b) => s + Number(b.count), 0);
+    const total = (item.breakdown || []).reduce((s, b) => s + Number(b.count), 0);
     totalCountInput.value = total > 0 ? String(total) : '';
   }
   renderBreakdownList();
@@ -1892,10 +1970,13 @@ function updateInboundQueueEntry() {
   }
   const editedIdx = queueEditIndex;
   const data = buildInboundFormData();
+  const noStockChanged = !!inboundQueue[editedIdx].noStock !== !!data.noStock;
   data.predictedLot = inboundQueue[editedIdx].predictedLot || '';
   inboundQueue[editedIdx] = data;
   cancelInboundQueueEdit();
   showInboundToast(`リストの${editedIdx + 1}件目を更新しました。`);
+  // 「登録しない」を付け外しした時は、ロットを使う品目が変わるので、予定ロットを振り直す
+  if (noStockChanged) updateLotPreview();
 }
 
 /**
@@ -1987,7 +2068,8 @@ function renderInboundQueueList() {
     lineParts.push(item.halfCut ? `合計${total / 2}本` : `合計${total}本`);
     if (item.halfCut) lineParts.push(`<span style="color:#f0d9a0; font-weight:bold;">【半切】在庫 ${fmtLen(String(Number(item.length) / 2))}mm</span>`);
     if (item.remark) lineParts.push(`<span style="color:#9fd3b4;">備考:${escapeRemarkHtml(item.remark)}</span>`);
-    if (breakdownLabel) lineParts.push(`<span style="color:#8a92a8;">[${breakdownLabel}]</span>`);
+    if (item.noStock) lineParts.push(`<span style="color:#ffd58a; font-weight:bold;">🚫 在庫外（在庫マスタに登録しない）</span>`);
+    else if (breakdownLabel) lineParts.push(`<span style="color:#8a92a8;">[${breakdownLabel}]</span>`);
     // ★予定ロット番号は、追加・削除・日付変更などのたびにrecalcQueueLotPreviews()で
     //   その時点の最新値に振り直されるため、常に今の予定値を表す
     if (item.predictedLot) lineParts.push(`<span style="color:#e8766d; font-weight:bold;">ロット(予定):${item.predictedLot}</span>`);

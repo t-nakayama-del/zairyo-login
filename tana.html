@@ -894,7 +894,7 @@ function matItems(q, allowNew) {
   var ql = matNorm(q).toLowerCase();
   var all = Object.keys(HIST).sort(function (a, b) { return a.localeCompare(b, 'ja'); });
   var list = all.filter(function (m) { return !ql || m.toLowerCase().indexOf(ql) >= 0 || m.normalize('NFKC').toLowerCase().indexOf(ql.normalize('NFKC')) >= 0; }).slice(0, 60);
-  var out = list.map(function (m) { return { label: m, sub: Object.keys(HIST[m]).length + '径', v: m }; });
+  var out = list.map(function (m) { return { label: m, sub: Object.keys(HIST[m]).length ? Object.keys(HIST[m]).length + '径' : '', v: m }; });
   if (allowNew && ql && !HIST[matNorm(q)]) {
     out.push({ label: '「' + matNorm(q) + '」を新しい材質として追加', sub: '', v: matNorm(q), cls: 'new', isNew: true });
   }
@@ -1120,7 +1120,7 @@ function validate() {
   var msg = $('formMsg'), err = '', warn = '';
   var mat = matNorm($('mat').value), dia = numOnly($('dia').value);
   if (!mat) err = '材質を入れてください';
-  else if (mode === 'std' && !HIST[mat]) err = '会社別シートの受入履歴にない材質です。「新規」タブで登録してください';
+  else if (mode === 'std' && !HIST[mat]) err = '材料通称名にない材質です。「新規」タブで登録してください';
   else if (mode === 'std' && !dia) err = 'φを入れてください（板などは「径なし」を選ぶ）';
   var specErr = err; // ここまでが①規格の不足
   if (err) {}

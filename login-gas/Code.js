@@ -944,12 +944,13 @@ function tanaCandidates_() {
   if (hit) return JSON.parse(hit);
 
   var ss = SpreadsheetApp.openById(ZAIRYO_SPREADSHEET_ID);
-  var alias = {};
+  var alias = {}, names = [], nameSeen = {};
   var as = ss.getSheetByName('材料通称名');
   if (as && as.getLastRow() >= 2) {
     as.getRange(2, 1, as.getLastRow() - 1, 2).getValues().forEach(function (r) {
       var a = tanaNormMat_(r[0]), b = String(r[1] || '').trim();
       if (a && b) alias[a] = b;
+      if (b && !nameSeen[b]) { nameSeen[b] = true; names.push(b); } // 材質の候補は「材料通称名」のB列（通称名）から取る
     });
   }
   var vendors = [];
@@ -977,7 +978,10 @@ function tanaCandidates_() {
     });
   });
   var out = {};
+  // 材質の一覧は、材料通称名のB列にある通称名すべて。会社別シートに受入の履歴がない材質は、径などの候補が空（{}）になる
+  names.forEach(function (n) { out[n] = {}; });
   Object.keys(map).forEach(function (mat) {
+    if (!nameSeen[mat]) return; // 通称名にない材質（履歴だけにある名前）は一覧に出さない
     out[mat] = {};
     Object.keys(map[mat]).forEach(function (dia) {
       out[mat][dia] = Object.keys(map[mat][dia]).map(function (k) {
@@ -997,10 +1001,50 @@ function tanaCandidates_() {
 function tanaTolFromHistory_(v) {
   var s = String(v == null ? '' : v)
     .replace(/[０-９]/g, function (c) { return String.fromCharCode(c.charCodeAt(0) - 0xFEE0); })
-    .replace(/[．]/g, '.').replace(/[＋]/g, '+').replace(/[－ー―−‐‑‒–—]/g, '-').replace(/\s+/g, '');
+    .replace(/[．]/g, '.').replace(/[＋]/g, '+').replace(/[－ー―−‐‑‒–—]/g, '-').replace(/\s+/g, '')
+    .replace(/[\/／]/g, ''); // 「-12/-30」のようにスラッシュで区切ってある記録は、「-12-30」と同じ（上下の値の区切りとして読む）
   if (!/[\d.][+\-]/.test(s)) return ''; // 数字1つだけ（区切りの＋－が無い）
   var t = fmtTolerance_(s);
   return t === '0-0' ? '' : t;
+}
+
+/**
+ * 確認用（読み取りだけ・何も書き換えない）：会社別シートの材質のうち、材料通称名のA列に載っていないものと、
+ * 材料通称名のB列（通称名）のうち会社別シートに履歴が一つもないものを数える。GASのエディタから実行して、ログ（または戻り値）で見る。
+ */
+function diagMaterialNames() {
+  var ss = SpreadsheetApp.openById(ZAIRYO_SPREADSHEET_ID);
+  var alias = {}, bNames = {};
+  var as = ss.getSheetByName('材料通称名');
+  as.getRange(2, 1, as.getLastRow() - 1, 2).getValues().forEach(function (r) {
+    var a = tanaNormMat_(r[0]), b = String(r[1] || '').trim();
+    if (a && b) { alias[a] = b; bNames[b] = 0; }
+  });
+  var unmapped = {}, rows = 0, mappedRows = 0, skipped = 0;
+  // 諸経費の行（運賃・立替運賃・送料・梱包、諸経費種別マスタに登録された名目）と月計の行は材質ではないので数えない
+  var miscWords = ['立替運賃', '運賃', '送料', '梱包', '月計'];
+  var ms = ss.getSheetByName('諸経費種別マスタ');
+  if (ms && ms.getLastRow() >= 2) ms.getRange(2, 1, ms.getLastRow() - 1, 1).getValues().forEach(function (r) { var t = String(r[0] || '').trim(); if (t) miscWords.push(t); });
+  var vs = ss.getSheetByName('業者マスタ');
+  var vendors = vs.getRange(2, 1, vs.getLastRow() - 1, 1).getValues().map(function (r) { return String(r[0] || '').trim(); }).filter(function (v) { return v; });
+  vendors.forEach(function (v) {
+    var sh = ss.getSheetByName(v);
+    if (!sh || sh.getLastRow() < 3) return;
+    sh.getRange(3, 4, sh.getLastRow() - 2, 1).getDisplayValues().forEach(function (r) {
+      var raw = tanaNormMat_(r[0]);
+      if (!raw) return;
+      if (miscWords.some(function (w) { return raw.indexOf(w) !== -1; })) { skipped++; return; }
+      rows++;
+      if (alias[raw]) { mappedRows++; bNames[alias[raw]]++; }
+      else unmapped[raw] = (unmapped[raw] || 0) + 1;
+    });
+  });
+  var um = Object.keys(unmapped).sort(function (a, b) { return unmapped[b] - unmapped[a]; }).map(function (k) { return k + ' ×' + unmapped[k]; });
+  var noHist = Object.keys(bNames).filter(function (n) { return bNames[n] === 0; });
+  var out = { 除外した諸経費と月計の行: skipped, 会社別シートの材質の行数: rows, 通称名に変換できた行: mappedRows, 通称名に載っていない材質の種類: um.length, 通称名に載っていない材質: um,
+    通称名の種類: Object.keys(bNames).length, 履歴のない通称名の数: noHist.length, 履歴のない通称名: noHist };
+  Logger.log(JSON.stringify(out, null, 1));
+  return out;
 }
 
 function tanaClaimCacheKey_(key) {
