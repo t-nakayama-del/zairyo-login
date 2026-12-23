@@ -194,6 +194,12 @@ input::placeholder { color: #a3abb8; font-weight: 500; font-size: 15px; }
 .list { display: flex; flex-direction: column; gap: 6px; }
 .it { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px; align-items: center; padding: 10px 11px; border-radius: 10px; background: #fff; border: 1.5px solid var(--line); cursor: pointer; text-align: left; font: inherit; color: inherit; width: 100%; }
 .it.editing { border-color: var(--blue); box-shadow: 0 0 0 2px rgba(36,87,197,.15); }
+.it.pick { border-color: var(--warn); background: #fff6e5; box-shadow: 0 0 0 2px rgba(194,94,0,.15); }
+button.it { width: 100%; text-align: left; font: inherit; color: inherit; }
+.fban { display: flex; justify-content: space-between; align-items: center; gap: 8px; background: #fff1e0; border: 1.5px solid var(--warn); color: var(--warn); border-radius: 10px; padding: 8px 11px; margin: 6px 0; font-size: 13px; font-weight: 900; }
+.fban button { background: var(--warn); color: #fff; border: 0; border-radius: 8px; padding: 6px 12px; font: 900 13px inherit; font-family: inherit; cursor: pointer; }
+.kpi small { font-size: 11px; color: var(--muted); font-weight: 700; }
+.tagAll { display: inline-block; background: var(--warn); color: #fff; border-radius: 4px; padding: 0 5px; font-size: 10.5px; font-weight: 900; margin-left: 4px; }
 .it .t { font-weight: 900; } .it .s { font-size: 12px; color: var(--muted); }
 .st { font-size: 12px; font-weight: 700; padding: 2px 9px; border-radius: 999px; white-space: nowrap; background: #e2f4ea; color: var(--ok); }
 .st.wait { background: #fff1e0; color: var(--warn); } .st.ng { background: #fdeaea; color: var(--bad); }
@@ -379,10 +385,11 @@ button:focus-visible, input:focus-visible, a:focus-visible { outline: 3px solid 
     <!-- 確認・確定 -->
     <section class="pane" id="paneChk" hidden>
       <div class="hint blue" id="chkNote">全部の端末で送信済みの入力をまとめて表示しています。</div>
-      <div class="kpis"><div class="kpi"><div class="n" id="kRows">-</div><div class="l">在庫マスタに入る行</div></div><div class="kpi"><div class="n" id="kTotal">-</div><div class="l">定尺の合計本数</div></div><div class="kpi"><div class="n" id="kOff">-</div><div class="l">端材</div></div></div>
+      <div class="kpis"><div class="kpi"><div class="n" id="kRows">-</div><div class="l" id="kRowsL">在庫マスタに入る行</div></div><div class="kpi"><div class="n" id="kTotal">-</div><div class="l" id="kTotalL">定尺の合計本数</div></div><div class="kpi"><div class="n" id="kOff">-</div><div class="l" id="kOffL">端材</div></div></div>
       <div class="msg warn" id="kWaitMsg"></div>
-      <div class="lbl">入力した人・端末</div>
+      <div class="lbl">入力した人・端末 <span style="font-weight:400;color:var(--muted)">（タップで、その人の入力だけ表示）</span></div>
       <div class="list" id="peopleList"></div>
+      <div id="chkFilter"></div>
       <div class="lbl">確定すると在庫マスタに入る形</div>
       <div class="hint" style="text-align:left;margin:0 0 6px">間違えた行は、行をタップすると削除できます（訂正はできません。削除してから、はじめから入力し直してください）。</div>
       <div class="scroll"><table><thead><tr><th>材質</th><th>径</th><th>長さ</th><th>公差</th><th>厚さ</th><th>在庫数</th><th>ロットNo</th><th>端材</th><th>手配番号</th></tr></thead><tbody id="chkRows"></tbody></table></div>
@@ -1496,6 +1503,58 @@ $('offList').addEventListener('click', function (ev) {
 /* ============================================================
  * 確認・確定
  * ========================================================== */
+var chkSm = null, chkSel = ''; // chkSel：絞り込み中の人・端末（名前＋端末。空＝全員）
+var chkKey = function (name, device) { return name + '\u0001' + device; };
+/** 確定タブの中身を描く。人・端末をタップすると、その人の入力だけに絞る（確定は絞り込みに関係なく全員の入力で行う） */
+function renderSummary() {
+  var sm = chkSm; if (!sm) return;
+  if (chkSel && !sm.people.some(function (p) { return chkKey(p.name, p.device) === chkSel; })) chkSel = ''; // その人の入力が無くなったら解除
+  var mineOf = function (src) { return chkSel ? (src || []).filter(function (x) { return chkKey(x.name, x.device) === chkSel; }) : (src || []); };
+  var sumN = function (src) { return src.reduce(function (t, x) { return t + (Number(x.count) || 0); }, 0); };
+  var dia = function (d) { return d === '0' ? '' : d; };
+  var items = sm.std.map(function (x) { return { off: false, x: x, cells: [x.mat, dia(x.dia), fmtLen(x.len), x.tol, x.thk], lot: x.lot, job: x.job }; })
+    .concat(sm.off.map(function (x) { return { off: true, x: x, cells: [x.mat, dia(x.dia), fmtLen(x.len), x.tol, x.thk], lot: x.lot, job: x.job || '' }; }));
+  var shown = items.filter(function (it) { return mineOf(it.x.src).length > 0; });
+  var shownStd = shown.filter(function (it) { return !it.off; }), shownOff = shown.filter(function (it) { return it.off; });
+  var all = function (a, b) { return chkSel ? a + ' <small>/ 全体 ' + b + '</small>' : String(a); };
+  $('kRows').innerHTML = all(shown.length, sm.stockRows);
+  $('kTotal').innerHTML = all(chkSel ? shownStd.reduce(function (t, it) { return t + sumN(mineOf(it.x.src)); }, 0) : sm.total, sm.total);
+  $('kOff').innerHTML = all(shownOff.length, sm.off.length);
+  $('kRowsL').textContent = chkSel ? 'この人の行' : '在庫マスタに入る行';
+  $('kTotalL').textContent = chkSel ? 'この人の定尺' : '定尺の合計本数';
+  $('kOffL').textContent = chkSel ? 'この人の端材' : '端材';
+  $('peopleList').innerHTML = sm.people.length ? sm.people.map(function (p, i) {
+    var on = chkKey(p.name, p.device) === chkSel;
+    return '<button type="button" class="it' + (on ? ' pick' : '') + '" data-p="' + i + '"><div><div class="t">' + esc(p.name) + '（' + esc(p.device) + '）</div><div class="s">入力 ' + p.entries + '件</div></div><span class="st">定尺 ' + p.count + '本・端材 ' + p.off + '本' + (on ? ' ✓' : ' ›') + '</span></button>';
+  }).join('') : '<div class="empty">まだ送信された入力はありません</div>';
+  var who = sm.people.filter(function (p) { return chkKey(p.name, p.device) === chkSel; })[0];
+  $('chkFilter').innerHTML = who ? '<div class="fban"><span>🔎 ' + esc(who.name) + '（' + esc(who.device) + '）の入力だけ表示中　' + shown.length + '行</span><button type="button" id="chkFilterOff">全員に戻す</button></div>' : '';
+  // 行をタップして消す時の選択肢も、絞り込み中はその人の入力だけにする
+  chkSrc = shown.map(function (it) { return mineOf(it.x.src); });
+  var LIMIT = 400;
+  var rowHtml = function (it, i) {
+    var mine = mineOf(it.x.src), cnt = '—';
+    if (!it.off) {
+      var m = chkSel ? sumN(mine) : it.x.count;
+      cnt = esc(m) + ((chkSel && m !== it.x.count) ? '<span class="tagAll">全体 ' + esc(it.x.count) + '</span>' : '');
+    }
+    var cells = it.cells.map(function (c) { return '<td class="mono">' + esc(c === '' || c == null ? '—' : c) + '</td>'; }).join('')
+      + '<td class="mono">' + (it.off ? '—' : cnt) + '</td><td class="mono">' + esc(it.lot === '' || it.lot == null ? '—' : it.lot) + '</td><td class="mono">' + (it.off ? '1' : '—') + '</td><td class="mono">' + esc(it.job === '' || it.job == null ? '—' : it.job) + '</td>';
+    return '<tr data-i="' + i + '" class="tap">' + cells + '</tr>';
+  };
+  $('chkRows').innerHTML = shown.length ? shown.slice(0, LIMIT).map(rowHtml).join('')
+    + (shown.length > LIMIT ? '<tr><td colspan="9" class="empty">ほか ' + (shown.length - LIMIT) + '行</td></tr>' : '')
+    : '<tr><td colspan="9" class="empty">' + (chkSel ? 'この人の入力はありません' : 'まだ入力がありません') + '</td></tr>';
+  $('confirmBtn').disabled = !items.length; // 確定できるかは、絞り込みに関係なく全員の入力で決める
+}
+$('peopleList').addEventListener('click', function (ev) {
+  var b = ev.target.closest ? ev.target.closest('button[data-p]') : null; if (!b || !chkSm) return;
+  var p = chkSm.people[+b.getAttribute('data-p')]; if (!p) return;
+  var k = chkKey(p.name, p.device);
+  chkSel = chkSel === k ? '' : k;
+  renderSummary();
+});
+$('chkFilter').addEventListener('click', function (ev) { if (ev.target && ev.target.id === 'chkFilterOff') { chkSel = ''; renderSummary(); } });
 function loadSummary() {
   $('chkRows').innerHTML = '<tr><td colspan="9" class="empty">読み込み中…</td></tr>';
   var n = S.pending.length;
@@ -1503,18 +1562,8 @@ function loadSummary() {
   return callGas('tanaSummary', [device.id]).then(function (sm) {
     var others = sm.pendingOthers || [];
     if (others.length) $('kWaitMsg').textContent = (n ? $('kWaitMsg').textContent + '\n' : '') + 'ほかの端末に未送信の入力があります。その端末で送信が済むまで確定できません。\n' + others.map(function (o) { return '・' + o.label + '（' + o.name + 'さん）未送信 ' + o.n + '件（' + o.at + ' 時点）'; }).join('\n');
-    $('kRows').textContent = sm.stockRows; $('kTotal').textContent = sm.total; $('kOff').textContent = sm.off.length;
-    $('peopleList').innerHTML = sm.people.length ? sm.people.map(function (p) {
-      return '<div class="it" style="cursor:default"><div><div class="t">' + esc(p.name) + '（' + esc(p.device) + '）</div><div class="s">入力 ' + p.entries + '件</div></div><span class="st">定尺 ' + p.count + '本・端材 ' + p.off + '本</span></div>';
-    }).join('') : '<div class="empty">まだ送信された入力はありません</div>';
-    var rows = sm.std.map(function (x) { return [x.mat, x.dia === '0' ? '' : x.dia, fmtLen(x.len), x.tol, x.thk, x.count, x.lot, '', x.job]; })
-      .concat(sm.off.map(function (x) { return [x.mat, x.dia === '0' ? '' : x.dia, fmtLen(x.len), x.tol, x.thk, '', x.lot, '1', x.job || '']; }));
-    chkSrc = sm.std.map(function (x) { return x.src || []; }).concat(sm.off.map(function (x) { return x.src || []; }));
-    var LIMIT = 400;
-    $('chkRows').innerHTML = rows.length ? rows.slice(0, LIMIT).map(function (r, i) { return '<tr data-i="' + i + '" class="tap">' + r.map(function (c) { return '<td class="mono">' + esc(c === '' || c == null ? '—' : c) + '</td>'; }).join('') + '</tr>'; }).join('')
-      + (rows.length > LIMIT ? '<tr><td colspan="9" class="empty">ほか ' + (rows.length - LIMIT) + '行</td></tr>' : '')
-      : '<tr><td colspan="9" class="empty">まだ入力がありません</td></tr>';
-    $('confirmBtn').disabled = !rows.length;
+    chkSm = sm;
+    renderSummary();
     return sm;
   }).catch(function (err) {
     $('chkRows').innerHTML = '<tr><td colspan="9" class="empty">' + esc(err.message) + '</td></tr>';
