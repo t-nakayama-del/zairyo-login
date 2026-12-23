@@ -236,7 +236,7 @@ function refreshInboundCandidates() {
     if (typeof updateLotPreview === 'function') updateLotPreview();
     btn.disabled = false;
     btn.classList.remove('busy');
-    if (label) label.textContent = 'マスタの候補を更新';
+    if (label) label.textContent = '更新';
     if (msg) {
       const d = new Date();
       const hm = ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2);

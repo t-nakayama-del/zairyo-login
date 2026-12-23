@@ -3,9 +3,6 @@
 <div style="display:flex; align-items:center; gap:14px; flex-wrap:wrap;">
   <h3 class="page-title">受入操作</h3>
   <span style="flex:1;"></span>
-  <span id="inbound-refresh-msg" style="font-size:12px;"></span>
-  <button type="button" id="btn-inbound-refresh" onclick="refreshInboundCandidates()" title="新しく登録した材料などが一覧に出ないときに押してください（入力中の内容は消えません）"
-          style="display:inline-flex; align-items:center; gap:6px; padding:8px 14px; border-radius:20px; border:1px solid #c9a96e; background:rgba(201,169,110,0.12); color:#f0d9a0; cursor:pointer; font-weight:bold; font-size:inherit;"><span class="ic" style="display:inline-block;">🔄</span><span class="tx">マスタの候補を更新</span></button>
   <button type="button" onclick="openInboundHelp()" title="入力のときの注意を表示します"
           style="display:inline-flex; align-items:center; gap:6px; padding:8px 14px; border-radius:20px; border:1px solid #e8766d; background:rgba(232,118,109,0.12); color:#ffb3ac; cursor:pointer; font-weight:bold; font-size:inherit;"><span style="width:20px; height:20px; border-radius:50%; background:#e8766d; color:#1b0f0e; display:inline-grid; place-items:center; font-size:13px;">？</span>ヘルプ</button>
 </div>
@@ -28,7 +25,14 @@
             <input type="date" id="in-date" style="width: 100%; height: 45px; border: 1px solid rgba(201,169,110,0.45); border-radius: 6px; padding: 0 12px; box-sizing: border-box;" onchange="validateForm()">
           </div>
           <div style="width: 320px;">
-            <label style="display: block; font-size: 0.95em; font-weight: bold; margin-bottom: 10px;">🏢 受入業者</label>
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; min-height: 26px;">
+              <label style="display: block; font-size: 0.95em; font-weight: bold; margin: 0;">🏢 受入業者</label>
+              <span style="display: inline-flex; align-items: center; gap: 8px;">
+                <span id="inbound-refresh-msg" style="font-size:12px;"></span>
+                <button type="button" id="btn-inbound-refresh" onclick="refreshInboundCandidates()" title="新しく登録した材料などが一覧に出ないときに押してください（入力中の内容は消えません）"
+                        style="display:inline-flex; align-items:center; gap:4px; padding:3px 10px; border-radius:6px; border:1px solid #c9a96e; background:rgba(201,169,110,0.12); color:#f0d9a0; cursor:pointer; font-weight:bold; font-size:12px;"><span class="ic" style="display:inline-block;">🔄</span><span class="tx">更新</span></button>
+              </span>
+            </div>
             <select id="in-vendor" style="width: 100%; height: 45px; border: 1px solid rgba(201,169,110,0.45); border-radius: 6px; box-sizing: border-box;" onchange="onVendorChange(this.value)">
               <option value="">業者を選択してください</option>
             </select>
