@@ -76,6 +76,7 @@
 const ogEsc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const ogHw  = v => String(v || '').replace(/[０-９]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0)).replace(/．/g, '.');
 const ogDigits = el => { el.value = ogHw(el.value).replace(/[^0-9]/g, ''); };
+const ogAlnum = el => { el.value = ogHw(el.value).replace(/[Ａ-Ｚａ-ｚ]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0)).replace(/[^0-9A-Za-z]/g, ''); }; // ロットNo用：半角英数字（大文字・小文字はそのまま）
 const ogNumDot = el => { el.value = ogHw(el.value).replace(/[^0-9.]/g, ''); };
 /** 材質の入力：文字の制限なし。全角の英数字・記号・スペースは半角に、ハイフンは文脈で（カタカナ・漢字はそのまま） */
 function ogNormMat(v) {
@@ -479,8 +480,8 @@ function urBindOnce_() {
     if (!tr || !k || k === 'lotx') return;
     const r = UR.rows[tr.dataset.i];
     if (k === 'len') { lenInputFormat(e.target); r[k] = lenRaw(e.target.value); } // 長さは入れたそばからカンマ付き（持つ値はカンマなし）
+    else if (k === 'lot') { ogAlnum(e.target); r[k] = e.target.value; }
     else { ogDigits(e.target); r[k] = e.target.value; }
-    if (k === 'lot') e.target.classList.toggle('bad', !!r.lot && !/^\d{6}$/.test(r.lot));
     urDrawSum();
   });
   rowsEl.addEventListener('change', e => {
@@ -550,7 +551,7 @@ function urThkToggle() {
   urCheck();
 }
 
-const urRowOk = r => Number(r.len) > 0 && Number(r.cnt) >= 1 && (r.lotx || /^\d{6}$/.test(r.lot));
+const urRowOk = r => Number(r.len) > 0 && Number(r.cnt) >= 1 && (r.lotx || /^[0-9A-Za-z]{1,6}$/.test(r.lot)); // ロットNo：半角英数字1〜6文字（6桁に満たなくてよい）
 
 function urDrawRows(focus) {
   const el = document.getElementById('ur-rows');
@@ -558,7 +559,7 @@ function urDrawRows(focus) {
     <td><span class="og-tag ${r.off ? 'og-t-off' : 'og-t-std'}">${r.off ? '端材' : '定尺'}</span></td>
     <td><input type="text" class="w-len" data-k="len" maxlength="6" inputmode="numeric" placeholder="500" value="${ogEsc(fmtLen(r.len))}"> <b style="color:#8a92a8;font-size:13px">mm</b></td>
     <td><div class="ur-step"><button type="button" data-s="-1" aria-label="減らす">−</button><input type="text" class="w-cnt" data-k="cnt" maxlength="3" inputmode="numeric" value="${ogEsc(r.cnt)}"><button type="button" data-s="1" aria-label="増やす">＋</button></div></td>
-    <td><input type="text" class="w-lot${!r.lotx && r.lot && !/^\d{6}$/.test(r.lot) ? ' bad' : ''}" data-k="lot" maxlength="6" inputmode="numeric" placeholder="260661" value="${ogEsc(r.lot)}" ${r.lotx ? 'disabled' : ''}></td>
+    <td><input type="text" class="w-lot" data-k="lot" maxlength="6" inputmode="text" autocapitalize="characters" placeholder="000126" value="${ogEsc(r.lot)}" ${r.lotx ? 'disabled' : ''}></td>
     <td style="text-align:center"><input type="checkbox" data-k="lotx" style="width:20px;height:20px" ${r.lotx ? 'checked' : ''}></td>
     <td>${UR.rows.length > 1 ? `<button type="button" class="ur-x" data-del="${i}">削除</button>` : ''}</td></tr>`).join('');
   if (focus) { const f = el.querySelector(`tr[data-i="${focus.i}"] [data-k="${focus.k}"]`); if (f) f.focus(); }

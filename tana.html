@@ -1135,14 +1135,14 @@ function validate() {
   if (cm && cm.block && specKey()) { block = true; if (!err || claim.state === 'taken') { err = ''; warn = cm.text; } }
   else if (cm && !err) warn = cm.text;
   var dup = S.entries.filter(function (e) { return e.key === specKey() && e.id !== editingId && e.mode === mode; })[0];
-  if (!err && !warn && dup) warn = 'この規格はこの端末で入力済みです（保存すると上書きします）';
+  if (!err && !warn && dup) warn = '同じ規格がこの端末に入力済みです（別の入力として追加します）';
   if (!err && Status && !Status.systemLocked) err = 'システムロックが解除されているため保存できません';
   var taken = block && claim.state === 'taken';
   $('next').disabled = !!specErr || taken; // 確認中は先に進める（保存は②で確認が終わるまで押せない）
   if (step === 1) { // ①では、本数の不足は出さない
     err = specErr && !taken ? specErr : '';
     if (claim.state === 'checking') { warn = ''; cm = null; } // 確認中の表示は①では出さない
-    if (!specErr && !warn) { if (cm) warn = cm.text; else if (dup) warn = 'この規格はこの端末で入力済みです（保存すると上書きします）'; }
+    if (!specErr && !warn) { if (cm) warn = cm.text; else if (dup) warn = '同じ規格がこの端末に入力済みです（別の入力として追加します）'; }
   }
   msg.className = 'msg ' + (err ? 'err' : warn ? 'warn' : '');
   msg.textContent = err || warn;
@@ -1168,7 +1168,7 @@ $('clear').addEventListener('click', function () { if (curTab === 'off') clearOf
 $('save').addEventListener('click', function () {
   if (curTab === 'off') { saveOff(); return; }
   var key = specKey();
-  var old = S.entries.filter(function (x) { return x.id === editingId || (x.key === key && x.mode === mode); })[0];
+  var old = S.entries.filter(function (x) { return x.id === editingId; })[0]; // 直している入力だけ置き換える。同じ規格でも新しい入力は別の物として足す（確定の時に、規格・手配番号・ロットNoが同じものだけ合計される）
   var e = {
     id: old ? old.id : newId(), mode: mode, key: key, mat: matNorm($('mat').value), dia: curDia(), len: numOnly($('len').value), tol: tol.value(),
     thk: $('thkOn').checked ? alnum($('thk').value) : '', lot: '',
@@ -1177,12 +1177,7 @@ $('save').addEventListener('click', function () {
   };
   var was = !!editingId, total = finalTotal();
   checkDup(e, { id: e.id, kind: e.mode, key: key, lines: e.lines }, function () {
-    // 編集で規格を変えて、同じ規格の別の入力と重なった場合は、そちらを消してまとめる
-    S.entries = S.entries.filter(function (x) {
-      if (x.id === e.id) return false;
-      if (x.key === key && x.mode === mode) { deleted[x.id] = x.key; queue(x.id); return false; }
-      return true;
-    });
+    S.entries = S.entries.filter(function (x) { return x.id !== e.id; });
     S.entries.unshift(e);
     toast((was ? '直しました：' : '保存しました：') + specText(e) + ' ' + total + '本');
     queue(e.id);
@@ -1388,12 +1383,7 @@ function saveEditInMat() {
   var key = [med.mat, med.dia, med.len, med.tol, med.thk].join('|');
   var e = { id: med.id, mode: mode, key: key, mat: med.mat, dia: med.dia, len: med.len, tol: med.tol, thk: med.thk, lot: '',
     lines: med.lines.map(function (l) { return { job: l.job, count: Number(l.count), lot: l.lot || '' }; }), isNewMat: med.isNewMat, sent: false };
-  // 規格を変えて、同じ規格の別の入力と重なった場合は、そちらを消してまとめる（下の入力欄で保存したときと同じ）
-  S.entries = S.entries.filter(function (x) {
-    if (x.id === e.id) return false;
-    if (x.key === key && x.mode === mode) { deleted[x.id] = x.key; queue(x.id); return false; }
-    return true;
-  });
+  S.entries = S.entries.filter(function (x) { return x.id !== e.id; });
   S.entries.unshift(e);
   queue(e.id);
   toast('直しました：' + specText(e) + ' ' + e.lines.reduce(function (s, l) { return s + l.count; }, 0) + '本');

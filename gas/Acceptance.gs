@@ -311,37 +311,25 @@ function getLotCounterSheet_() {
  *   ・一致しない場合（年をまたいだ／currentLotが空欄）→ yearPart + "0001" から開始
  */
 function computeNextLotNumber_(currentLot, yearPart) {
-  const cur = String(currentLot || "").trim();
-  const m = cur.match(/^(\d{2})(\d{4})$/);
-  if (m && m[1] === yearPart) {
-    const nextNum = parseInt(m[2], 10) + 1;
-    return yearPart + String(nextNum).padStart(4, '0');
-  }
-  return yearPart + "0001";
+  // ロットNoは「連番4桁＋年2桁」（例：000126 ＝ 2026年の1番目、390126 ＝ 2026年の3901番目、000127 ＝ 2027年の1番目）
+  // ・基本は「最新ロットNo」に＋1（000127 の次は 000227）。年の部分は最新ロットNoのものを引き継ぐ
+  // ・入庫日の年が最新ロットNoの年より新しい（年が変わった）時だけ、連番を 0000 に戻して＋1 ＝ 0001＋新しい年（例：390126 → 000127）
+  // ・最新ロットNoが空・読めない時は 0001＋入庫日の年
+  const m = normalizeLotCounter_(currentLot).match(/^(\d{4})(\d{2})$/);
+  if (!m) return "0001" + yearPart;
+  const lastYear = m[2], lastSeq = parseInt(m[1], 10);
+  const seq = (yearPart > lastYear) ? 0 : lastSeq; // 年が変わったら連番の初期値は 0000
+  const year = (yearPart > lastYear) ? yearPart : lastYear;
+  return String(seq + 1).padStart(4, '0') + year;
 }
 
 /**
- * 移行・年またぎ用の安全策：「最新ロットNo」シートの値が対象年と一致しない場合
- * （導入直後でまだ何も書き込まれていない、または年が変わった直後）に、
- * 念のため在庫マスタ側にその年のロット番号が既に存在しないか確認し、あれば
- * その最大値を返す（無ければ空文字）。旧方式（在庫マスタスキャン）と同じロジック。
+ * 「最新ロットNo」シートの値を6桁の文字列にそろえる。
+ * セルが数値として保存されると先頭の0が落ちる（000126 → 126）ので、数字だけなら0を足して6桁に戻す。
  */
-function getLegacyMaxLotFromStockMaster_(yearPart) {
-  const sSheet = getTargetSheet("在庫マスタ");
-  if (!sSheet) return "";
-  const lastRow = sSheet.getLastRow();
-  if (lastRow <= 1) return "";
-
-  const lots = sSheet.getRange(2, 8, lastRow - 1, 1).getValues().flat();
-  const currentYearLots = lots
-    .map(l => String(parseInt(l) || ""))
-    .filter(l => l.startsWith(yearPart) && l.length === 6)
-    .map(l => Number(l.slice(2)))
-    .filter(n => !isNaN(n));
-
-  if (currentYearLots.length === 0) return "";
-  const maxNum = Math.max(...currentYearLots);
-  return yearPart + String(maxNum).padStart(4, '0');
+function normalizeLotCounter_(v) {
+  const s = String(v == null ? "" : v).trim();
+  return /^\d{1,6}$/.test(s) ? s.padStart(6, '0') : s;
 }
 
 /**
@@ -354,14 +342,9 @@ function getNextLotPreview(dateStr) {
   const yearPart = Utilities.formatDate(dateObj, "JST", "yy");
 
   const sheet = getLotCounterSheet_();
-  let currentLot = sheet ? String(sheet.getRange("A2").getValue() || "").trim() : "";
-
-  const m = currentLot.match(/^(\d{2})(\d{4})$/);
-  if (!m || m[1] !== yearPart) {
-    const legacyMax = getLegacyMaxLotFromStockMaster_(yearPart);
-    if (legacyMax) currentLot = legacyMax;
-  }
-
+  const currentLot = sheet ? normalizeLotCounter_(sheet.getRange("A2").getValue()) : "";
+  // ★年が変わった（最新ロットNoシートの年が今年と違う）時は、在庫マスタを調べずに 0001＋年 から始める。
+  //   旧方式（年2桁＋連番4桁）のロットが在庫マスタに残っているため、走査すると別の年のロットと取り違える
   return computeNextLotNumber_(currentLot, yearPart);
 }
 
@@ -382,16 +365,10 @@ function issueNextLotNumber(dateStr) {
     const sheet = getLotCounterSheet_();
     if (!sheet) throw new Error(`「${LOT_COUNTER_SHEET_NAME}」シートが見つかりません。`);
 
-    let currentLot = String(sheet.getRange("A2").getValue() || "").trim();
-    const m = currentLot.match(/^(\d{2})(\d{4})$/);
-    if (!m || m[1] !== yearPart) {
-      // 年が変わった直後、または導入直後でA2がまだ空の場合の安全策
-      const legacyMax = getLegacyMaxLotFromStockMaster_(yearPart);
-      if (legacyMax) currentLot = legacyMax;
-    }
-
+    const currentLot = normalizeLotCounter_(sheet.getRange("A2").getValue());
     const nextLot = computeNextLotNumber_(currentLot, yearPart);
-    sheet.getRange("A2").setValue(nextLot);
+    // 先頭の0が落ちないよう、文字として書く（000127 が 127 にならないように）
+    sheet.getRange("A2").setNumberFormat('@').setValue(nextLot);
     return nextLot;
   } finally {
     lock.releaseLock();
@@ -604,6 +581,7 @@ function execInbound(formData) {
       const sRow = sSheet.getLastRow();
       sSheet.getRange(sRow, 2).setNumberFormat('@').setValue(stockMaterial);  // B列: 材質
       sSheet.getRange(sRow, 14).setNumberFormat('@').setValue(cleanMat);      // N列: 受入名称
+      sSheet.getRange(sRow, 8).setNumberFormat('@').setValue(finalLot);       // H列: ロットNo（先頭の0が落ちないよう文字のまま。000127 が 127 にならないように）
       sSheet.getRange(sRow, 5, 1, 2).setNumberFormat('@').setValues([[tolerance, formData.thickness || ""]]); // E列: 公差・F列: 厚さ（文字のまま）
 
       // ★手配番号に対する未解消の不足があれば、その内訳の本数分だけ自動で充当する

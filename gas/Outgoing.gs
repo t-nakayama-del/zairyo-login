@@ -962,7 +962,7 @@ function execUnrecordedReturn(p) {
   rows.forEach(r => {
     if (!(Number(r.length) > 0)) throw new Error("長さが入っていない行があります。");
     if (!(Math.floor(Number(r.count)) >= 1)) throw new Error("本数が入っていない行があります。");
-    if (r.lot && !/^\d{6}$/.test(String(r.lot))) throw new Error("ロットNoは6桁の数字で入れてください。");
+    if (r.lot && !/^[0-9A-Za-z]{1,6}$/.test(String(r.lot))) throw new Error("ロットNoは半角英数字6文字までで入れてください。");
   });
 
   return withWriteLock_(() => {
@@ -1345,7 +1345,7 @@ function execDeleteWarehouseStock(ids, reason) {
 function getLatestLotNo() {
   const counter = getLotCounterSheet_();
   const v = counter ? String(counter.getRange("A2").getValue() || "").trim() : "";
-  if (/^\d{6}$/.test(v)) return v;
+  if (/^\d{6}$/.test(v)) return v; // 最新ロットNoシートの値（連番4桁＋年2桁）
   const sheet = getTargetSheet("在庫マスタ");
   if (!sheet || sheet.getLastRow() <= 1) return "";
   const lots = sheet.getRange(2, 8, sheet.getLastRow() - 1, 1).getValues().flat()

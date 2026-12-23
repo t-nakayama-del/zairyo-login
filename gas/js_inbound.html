@@ -1544,17 +1544,17 @@ function recalcQueueLotPreviews(baseLot) {
 }
 
 /**
- * ロットNo文字列（例: "263617"＝西暦下2桁＋4桁連番）の連番部分だけを+1する。
+ * ロットNo文字列（例: "000126"＝4桁連番＋西暦下2桁）の連番部分だけを+1する。
  * まとめて登録キューへの追加時、実際にはまだ何も書き込まれていないためサーバーへ
  * 再取得しても同じ値が返ってくるだけなので、クライアント側だけで見た目上の予定値を進める。
  */
 function incrementLotNumberString(lotStr) {
   const s = String(lotStr || "");
-  const m = s.match(/^(\d{2})(\d{4})$/);
+  const m = s.match(/^(\d{4})(\d{2})$/); // 連番4桁＋年2桁（例：000126）
   if (!m) return s; // 想定外の形式（"ERROR"等）はそのまま返す
-  const yearPart = m[1];
-  const nextNum = parseInt(m[2], 10) + 1;
-  return yearPart + String(nextNum).padStart(4, '0');
+  const yearPart = m[2];
+  const nextNum = parseInt(m[1], 10) + 1;
+  return String(nextNum).padStart(4, '0') + yearPart;
 }
 
 // ハイフン・長音符に見える文字の一覧（半角ハイフン本体＋全角ハイフン/長音符/水平線/

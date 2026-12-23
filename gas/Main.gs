@@ -447,6 +447,7 @@ function recordSuspendEntry_(suspendSheet, stockId, jobNum, targetRow, requester
     reason,
     dateStr
   ]);
+  keepLotText_(suspendSheet, 9, targetRow[7]); // ロットNo（先頭の0が落ちないよう文字のまま）
   ensureLengthFormat_(suspendSheet); // 長さはカンマ付き（2,000）
 }
 
@@ -2153,6 +2154,7 @@ function allocateExistingStock(params) {
     row[13],  // N: 受入名称（分割元の行からそのまま引き継ぐ）
     row[14]   // O: ミルシート番号（分割元の行からそのまま引き継ぐ）
   ]);
+  keepLotText_(sheet, 8, row[7]); // ロットNo（先頭の0が落ちないよう文字のまま）
   ensureLengthFormat_(sheet); // 長さはカンマ付き（2,000）
 
   resolveShortageOnInbound(jobNum, count);
@@ -2224,6 +2226,7 @@ function allocateBulkStock(params) {
       count, row[7], "", jobNum, "未", "", originalIdForBulk,
       row[13], row[14] // N: 受入名称, O: ミルシート番号（分割元の行からそのまま引き継ぐ）
     ]);
+    keepLotText_(sheet, 8, row[7]); // ロットNo（先頭の0が落ちないよう文字のまま）
     ensureLengthFormat_(sheet); // 長さはカンマ付き（2,000）
     resolveShortageOnInbound(jobNum, count);
     messages.push(`定尺 ${mat} φ${dia} ${count}本 → [${jobNum}]`);
@@ -2478,4 +2481,14 @@ function resolveShortageOnInbound(jobNum, allocatedCount) {
 
   // 行番号がズレるため、削除は大きい行番号から先に行う
   rowsToDelete.sort((a, b) => b - a).forEach(r => sheet.deleteRow(r));
+}
+
+/**
+ * 直前に appendRow した行（最終行）のロットNo列を、文字のまま書き直す。
+ * ロットNoは「連番4桁＋年2桁」（例：000127）で先頭が0になるため、appendRow だけだと数値の 127 になってしまう。
+ */
+function keepLotText_(sheet, col, lot) {
+  const v = String(lot == null ? "" : lot);
+  if (!v) return;
+  sheet.getRange(sheet.getLastRow(), col).setNumberFormat('@').setValue(v);
 }

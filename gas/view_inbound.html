@@ -148,7 +148,7 @@
 
         <div id="total-count-section" style="flex-shrink: 0; margin-bottom: 22px;">
           <label id="total-count-label" style="display: block; font-size: 0.9em; font-weight: bold; margin-bottom: 10px;">📦 入荷総数</label>
-          <div style="display: flex; align-items: center; gap: 8px;">
+          <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
             <button type="button" onclick="changeInTotalCount(-1)"
                     style="width:40px; height:40px; border:1px solid rgba(201,169,110,0.45); background:rgba(255,255,255,0.08); color:#e8e4d8; cursor:pointer; border-radius:8px; font-size:1.3em; font-weight:bold; line-height:40px; text-align:center; box-sizing:border-box;">－</button>
             <input type="number" id="in-total-count" placeholder="0" min="1"
@@ -160,6 +160,11 @@
                 <input type="checkbox" id="in-halfcut" onchange="onHalfCutChange()" style="width:20px; height:20px;">
                 <span>✂️ 半切</span>
               </label>
+              <span style="border-left:1px solid rgba(201,169,110,0.35); height:28px; margin:0 4px 0 14px;"></span>
+              <label id="nostock-pill" style="display:flex; margin-left:6px; align-items:center; gap:6px; cursor:pointer; border:2px solid rgba(201,169,110,0.45); background:rgba(255,255,255,0.05); color:#c9c3b0; border-radius:20px; padding:4px 12px; font-size:0.82em; font-weight:bold;">
+                <input type="checkbox" id="in-nostock" onchange="onNoStockChange()" style="width:18px; height:18px;">
+                <span>在庫マスタに登録しない</span>
+              </label>
           </div>
           <p id="halfcut-note" style="display:none; font-size:0.85em; color:#9fd3b4; margin:8px 0 0 0; font-weight:bold;"></p>
         </div>
@@ -167,15 +172,8 @@
         <div id="breakdown-section" style="border: 1px solid rgba(201,169,110,0.3); border-radius: 10px; padding: 18px 22px; background: rgba(255,255,255,0.03);">
           <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom: 10px; flex-wrap:wrap; gap:10px;">
             <span><span style="font-weight:bold; font-size:0.92em; color:#d9b76a;">🔢 内訳（手配番号 または フリー在庫）</span><span id="breakdown-halfcut-note" style="display:none; font-size:0.8em; color:#ffd27a; font-weight:bold; margin-left:10px;"></span></span>
-            <span style="display:flex; align-items:center; gap:12px;">
-              <label id="nostock-pill" style="display:flex; align-items:center; gap:6px; cursor:pointer; border:2px solid rgba(201,169,110,0.45); background:rgba(255,255,255,0.05); color:#c9c3b0; border-radius:20px; padding:4px 12px; font-size:0.82em; font-weight:bold;">
-                <input type="checkbox" id="in-nostock" onchange="onNoStockChange()" style="width:18px; height:18px;">
-                <span>在庫マスタに登録しない</span>
-              </label>
-              <span id="breakdown-remaining-display" style="font-weight:bold; font-size:1em; color:#e8766d;">残り 0 本</span>
-            </span>
+            <span id="breakdown-remaining-display" style="font-weight:bold; font-size:1em; color:#e8766d;">残り 0 本</span>
           </div>
-          <div id="nostock-note" style="display:none; margin-bottom:10px; background:rgba(232,163,61,0.12); border:1px solid #e8a33d; color:#ffd58a; border-radius:8px; padding:10px 12px; font-size:0.85em; line-height:1.7;">🚫 この材料は<b>会社別シートだけ</b>に記録します。<br>在庫マスタ・ロットNo・手配番号・通称名シートへの登録はしません（個人使用など）。</div>
 <div id="breakdown-body">
 
           <!-- 内訳合計の進捗バー（入荷総数に対して内訳がどこまで埋まったか） -->

@@ -35,6 +35,10 @@ function renderControlsAndTable(data) {
   const materials = [...new Set(data.map(i => String(i.material||'').trim()))].filter(Boolean)
                      .sort((a,b) => a.localeCompare(b, 'ja', {numeric:true}));
 
+  // 手配番号の候補：在庫マスタに今ある手配番号（重複なし・空欄は除く）。月.日-枚目の順に並べる
+  const jobNums = [...new Set(data.map(i => String(i.jobNum||'').trim()))].filter(Boolean)
+                    .sort((a,b) => a.localeCompare(b, 'ja', {numeric:true}));
+
   let html = `
     <div id="master-filter-area" class="controls" style="background:rgba(255,255,255,0.05); padding:15px 20px; border-radius:8px; border:1px solid rgba(201,169,110,0.3); margin-bottom:20px; display:flex; align-items:flex-end; gap:15px; flex-wrap:wrap;">
       <div style="flex:1; min-width:140px;">
@@ -51,8 +55,15 @@ function renderControlsAndTable(data) {
           ${diameters.map(d => `<option value="${d}">${d}</option>`).join('')}
         </select>
       </div>
+      <div style="flex:1; min-width:150px;">
+        <label style="font-size:11px; font-weight:bold; display:block; margin-bottom:5px;">手配番号</label>
+        <input type="text" id="filter-job" list="job-datalist" oninput="onMasterJobInput()" placeholder="選択 または 入力（12.1 で 12.1-1・12.1-2 も）" autocomplete="off" style="width:100%; min-width:0; padding:8px; box-sizing:border-box; border:1px solid rgba(201,169,110,0.4); border-radius:4px; font-size:14px; height:38px;">
+        <datalist id="job-datalist">
+          ${jobNums.map(j => `<option value="${j}">`).join('')}
+        </datalist>
+      </div>
       <div style="flex:0 0 auto; display:flex; align-items:center; gap:6px; height:38px; margin-top:18px;">
-        <input type="checkbox" id="filter-free-only" onchange="filterMasterTable()" style="width:16px; height:16px; cursor:pointer;">
+        <input type="checkbox" id="filter-free-only" onchange="onMasterFreeOnlyChange()" style="width:16px; height:16px; cursor:pointer;">
         <label for="filter-free-only" style="font-size:13px; font-weight:bold; cursor:pointer; white-space:nowrap;">フリー在庫のみ</label>
       </div>
       <div style="flex:0 0 auto; display:flex; align-items:center; gap:6px; height:38px; margin-top:18px;">
@@ -126,7 +137,7 @@ function renderControlsAndTable(data) {
 
     html += `
       <tr data-material="${item.material}" data-diameter="${item.diameter}"
-          data-isfree="${isFree}" data-isalloc="${!isFree && hasStock}" data-isoffcut="${isOffcut}" data-spec="${specKey}">
+          data-job="${String(item.jobNum||'').trim()}" data-isfree="${isFree}" data-isalloc="${!isFree && hasStock}" data-isoffcut="${isOffcut}" data-spec="${specKey}">
         <td style="text-align:center;">${checkboxCell}</td>
         <td>${item.material}</td>
         <td>${item.diameter}</td>
@@ -744,6 +755,7 @@ function filterMasterTable() {
   const allocOnly  = document.getElementById('filter-alloc-only')?.checked || false;
   const offcutOnly = document.getElementById('filter-offcut-only')?.checked || false;
   const keyword    = document.getElementById('master-search').value.toUpperCase().trim();
+  const jobQuery   = normalizeJobQuery_(document.getElementById('filter-job')?.value);
   document.querySelectorAll('#master-table tbody tr').forEach(row => {
     row.style.display =
       (!matQuery    || normalizeMaterialQuery_(row.dataset.material).includes(matQuery)) &&
@@ -751,9 +763,39 @@ function filterMasterTable() {
       (!freeOnly    || row.dataset.isfree   === 'true') &&
       (!allocOnly   || row.dataset.isalloc  === 'true') &&
       (!offcutOnly  || row.dataset.isoffcut === 'true') &&
+      (!jobQuery    || normalizeJobQuery_(row.dataset.job).includes(jobQuery)) &&
       (!keyword     || row.textContent.toUpperCase().includes(keyword))
       ? '' : 'none';
   });
+}
+
+/**
+ * 手配番号の検索用に、全角→半角・大文字にそろえて前後の空白を消す（途中までの一致で探すため）。
+ */
+function normalizeJobQuery_(v) {
+  return String(v == null ? '' : v)
+    .replace(/[Ａ-Ｚａ-ｚ０-９]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0))
+    .replace(/[－ー−‐‑–—]/g, '-').replace(/．/g, '.')
+    .replace(/[\s\u3000]/g, '').toUpperCase();
+}
+
+/**
+ * 手配番号欄に入力した時：手配番号が入っている行だけが対象なので、「フリー在庫のみ」は自動で外す。
+ */
+function onMasterJobInput() {
+  const free = document.getElementById('filter-free-only');
+  if (free && free.checked && normalizeJobQuery_(document.getElementById('filter-job').value)) free.checked = false;
+  filterMasterTable();
+}
+
+/**
+ * 「フリー在庫のみ」を入れた時：手配番号は空欄の行だけになるので、手配番号の入力は消す。
+ */
+function onMasterFreeOnlyChange() {
+  const free = document.getElementById('filter-free-only');
+  const job = document.getElementById('filter-job');
+  if (free && free.checked && job) job.value = '';
+  filterMasterTable();
 }
 
 function updateDropdownsAndFilter() {
