@@ -368,7 +368,7 @@ button:focus-visible, input:focus-visible, a:focus-visible { outline: 3px solid 
       </div>
       <div class="f"><label class="check"><input type="checkbox" id="oThkOn"> 厚さあり</label><input id="oThk" placeholder="例：2.0 や 5T" autocomplete="off" autocapitalize="characters" hidden></div>
       <div class="lbl">端材（1本ずつ。ロットNoが分からなければ空欄）</div>
-      <div class="scroll"><table><thead><tr><th>#</th><th>長さ mm</th><th>ロットNo</th><th></th></tr></thead><tbody id="offRows"></tbody></table></div>
+      <div class="scroll"><table><thead><tr><th>#</th><th>長さ mm</th><th>ロットNo</th><th>手配番号</th><th></th></tr></thead><tbody id="offRows"></tbody></table></div>
       <button type="button" class="add" id="addOff">＋ 端材を1本足す（ロットNoは前の行を引き継ぐ）</button>
       <div class="msg" id="offMsg"></div>
       <button type="button" class="big danger" id="delOff" hidden>この入力を消す</button>
@@ -1201,11 +1201,11 @@ function checkDup(e, item, go) {
     var m = (r && r.matches) || [];
     if (!m.length) { go(); return; }
     var mine = item.kind === 'off'
-      ? (item.rows || []).map(function (x) { return '　端材 ' + x.len + 'mm' + (x.lot ? '・ロット' + x.lot : ''); })
+      ? (item.rows || []).map(function (x) { return '　端材 ' + x.len + 'mm' + (x.lot ? '・ロット' + x.lot : '') + '・手配' + (x.job || 'なし'); })
       : (item.lines || []).map(function (l) { return '　ロット' + (l.lot || 'なし') + '・手配' + (l.job || 'なし') + '　' + l.count + '本'; });
     var theirs = m.map(function (x) {
       return '　' + (x.label || '') + '（' + x.name + '）' + String(x.at || '').slice(11) + '　'
-        + (item.kind === 'off' ? '端材 ' + x.len + 'mm' + (x.lot ? '・ロット' + x.lot : '') : 'ロット' + (x.lot || 'なし') + '・手配' + (x.job || 'なし') + '　' + x.count + '本');
+        + (item.kind === 'off' ? '端材 ' + x.len + 'mm' + (x.lot ? '・ロット' + x.lot : '') + '・手配' + (x.job || 'なし') : 'ロット' + (x.lot || 'なし') + '・手配' + (x.job || 'なし') + '　' + x.count + '本');
     });
     confirmDialog('⚠ 同じ規格・ロットNoが入力されています',
       specText(e) + '\n\n今から保存する内容：\n' + mine.join('\n') + '\n\nほかの端末の入力：\n' + theirs.join('\n')
@@ -1270,7 +1270,7 @@ function renderLists() {
   }).join('') : '<div class="empty">まだありません</div>';
   if (!$('mov').hidden && movMat) drawMat(); // 窓を開いているときは、窓の中も新しくする（送信済みの印など）
   $('offList').innerHTML = S.offEntries.length ? S.offEntries.map(function (e) {
-    return '<button type="button" class="it' + (e.id === offEditingId ? ' editing' : '') + '" data-id="' + esc(e.id) + '"><div><div class="t">' + esc(specText(e)) + '</div><div class="s">' + esc((e.tol || '一般公差') + ' ／ ' + e.rows.map(function (r) { return fmtLen(r.len) + 'mm' + (r.lot ? '(' + r.lot + ')' : ''); }).join('・')) + '</div></div>' + stLabel(e, e.rows.length) + '</button>';
+    return '<button type="button" class="it' + (e.id === offEditingId ? ' editing' : '') + '" data-id="' + esc(e.id) + '"><div><div class="t">' + esc(specText(e)) + '</div><div class="s">' + esc((e.tol || '一般公差') + ' ／ ' + e.rows.map(function (r) { return fmtLen(r.len) + 'mm' + (r.lot ? '(' + r.lot + ')' : '') + (r.job ? '・手配' + r.job : ''); }).join('・')) + '</div></div>' + stLabel(e, e.rows.length) + '</button>';
   }).join('') : '<div class="empty">まだありません</div>';
   $('nStd').textContent = S.entries.filter(function (e) { return e.mode === 'std'; }).length;
   $('nNew').textContent = S.entries.filter(function (e) { return e.mode === 'new'; }).length;
@@ -1405,7 +1405,7 @@ $('mov').addEventListener('click', function (e) { if (e.target === $('mov')) clo
  * 端材
  * ========================================================== */
 var otol = makeTol($('otMin'), $('otMax'), $('osMin'), $('osMax'), $('oTolPrev'), function () { validateOff(); });
-var offRows = [{ len: '', lot: '' }];
+var offRows = [{ len: '', lot: '', job: '' }];
 var offEditingId = null;
 combo($('oMat'), $('oMatDrop'), function (q) { return matItems(q, true); }, function (it) { $('oMat').value = it.v; onOffBase(); $('oDia').focus(); });
 combo($('oDia'), $('oDiaDrop'), function (q) { return diaItems(matNorm($('oMat').value), numOnly(q)); }, function (it) { $('oDia').value = it.v; onOffBase(); });
@@ -1423,6 +1423,7 @@ function renderOffRows() {
   $('offRows').innerHTML = offRows.map(function (r, i) {
     return '<tr><td>' + (i + 1) + '</td><td><input data-olen="' + i + '" value="' + esc(fmtLen(r.len)) + '" inputmode="decimal" placeholder="長さ" aria-label="長さ"></td>'
       + '<td><input data-olot="' + i + '" value="' + esc(r.lot) + '" inputmode="text" placeholder="空欄＝不明" aria-label="ロットNo"></td>'
+      + '<td><input data-ojob="' + i + '" value="' + esc(r.job || '') + '" inputmode="decimal" placeholder="空欄＝フリー" aria-label="手配番号" class="' + (r.job && !JOB_RE.test(r.job) ? 'ng' : '') + '"></td>'
       + '<td>' + (offRows.length > 1 ? '<button type="button" class="del" data-odel="' + i + '" aria-label="この行を消す">✕</button>' : '') + '</td></tr>';
   }).join('');
 }
@@ -1430,13 +1431,14 @@ $('offRows').addEventListener('input', function (e) {
   var t = e.target;
   if (t.dataset.olen !== undefined) { lenInputFormat(t); offRows[+t.dataset.olen].len = numOnly(t.value); }
   if (t.dataset.olot !== undefined) { t.value = half(t.value).replace(/[^0-9A-Za-z\-]/g, ''); offRows[+t.dataset.olot].lot = t.value; }
+  if (t.dataset.ojob !== undefined) { t.value = half(t.value).replace(/[^0-9.\-]/g, ''); offRows[+t.dataset.ojob].job = t.value; t.classList.toggle('ng', !!t.value && !JOB_RE.test(t.value)); }
   validateOff();
 });
 $('offRows').addEventListener('click', function (e) {
   var t = e.target;
   if (t.dataset.odel !== undefined) { offRows.splice(+t.dataset.odel, 1); renderOffRows(); validateOff(); }
 });
-$('addOff').addEventListener('click', function () { var last = offRows[offRows.length - 1]; offRows.push({ len: '', lot: last ? last.lot : '' }); renderOffRows(); validateOff(); var ins = $('offRows').querySelectorAll('[data-olen]'); ins[ins.length - 1].focus(); });
+$('addOff').addEventListener('click', function () { var last = offRows[offRows.length - 1]; offRows.push({ len: '', lot: last ? last.lot : '', job: last ? (last.job || '') : '' }); renderOffRows(); validateOff(); var ins = $('offRows').querySelectorAll('[data-olen]'); ins[ins.length - 1].focus(); });
 function offKey() {
   var mat = matNorm($('oMat').value), dia = numOnly($('oDia').value) || '0';
   if (!mat) return '';
@@ -1448,6 +1450,7 @@ function validateOff() {
   var mat = matNorm($('oMat').value);
   if (!mat) err = '材質を入れてください';
   else if (!offRows.some(function (r) { return r.len; })) err = '長さを入れてください';
+  else if (offRows.some(function (r) { return r.len && r.job && !JOB_RE.test(r.job); })) err = '手配番号の形が違います（例：3.3-10）。空欄ならフリーです';
   wantClaim(offKey());
   var cm = claimMsg(), block = false;
   if (cm && cm.block && offKey()) { block = true; if (!err || claim.state === 'taken') { err = ''; warn = cm.text; } }
@@ -1460,13 +1463,13 @@ function validateOff() {
 function clearOff() {
   offEditingId = null;
   $('oMat').value = ''; $('oDia').value = ''; otol.clear(); $('oaTol').hidden = true; $('oThkOn').checked = false; $('oThk').hidden = true; $('oThk').value = '';
-  offRows = [{ len: '', lot: '' }]; renderOffRows(); $('delOff').hidden = true; $('save').textContent = '保存';
+  offRows = [{ len: '', lot: '', job: '' }]; renderOffRows(); $('delOff').hidden = true; $('save').textContent = '保存';
   wantClaim(''); validateOff(); renderLists();
 }
 function saveOff() {
   var e = {
     id: offEditingId || newId(), key: offKey(), mat: matNorm($('oMat').value), dia: numOnly($('oDia').value) || '0', tol: otol.value(),
-    thk: $('oThkOn').checked ? alnum($('oThk').value) : '', rows: offRows.filter(function (r) { return r.len; }).map(function (r) { return { len: r.len, lot: r.lot }; }), sent: false
+    thk: $('oThkOn').checked ? alnum($('oThk').value) : '', rows: offRows.filter(function (r) { return r.len; }).map(function (r) { return { len: r.len, lot: r.lot, job: r.job || '' }; }), sent: false
   };
   var was = !!offEditingId;
   checkDup(e, { id: e.id, kind: 'off', key: e.key, rows: e.rows }, function () {
@@ -1494,7 +1497,7 @@ $('offList').addEventListener('click', function (ev) {
   $('oMat').value = e.mat; $('oDia').value = e.dia === '0' ? '' : e.dia;
   otol.set(e.tol, false); $('oaTol').hidden = true;
   $('oThkOn').checked = !!e.thk; $('oThk').hidden = !e.thk; $('oThk').value = e.thk;
-  offRows = e.rows.map(function (r) { return { len: r.len, lot: r.lot }; });
+  offRows = e.rows.map(function (r) { return { len: r.len, lot: r.lot, job: r.job || '' }; });
   renderOffRows(); $('delOff').hidden = false; $('save').textContent = '直して保存';
   validateOff(); renderLists();
   window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -1515,7 +1518,7 @@ function loadSummary() {
       return '<div class="it" style="cursor:default"><div><div class="t">' + esc(p.name) + '（' + esc(p.device) + '）</div><div class="s">入力 ' + p.entries + '件</div></div><span class="st">定尺 ' + p.count + '本・端材 ' + p.off + '本</span></div>';
     }).join('') : '<div class="empty">まだ送信された入力はありません</div>';
     var rows = sm.std.map(function (x) { return [x.mat, x.dia === '0' ? '' : x.dia, fmtLen(x.len), x.tol, x.thk, x.count, x.lot, '', x.job]; })
-      .concat(sm.off.map(function (x) { return [x.mat, x.dia === '0' ? '' : x.dia, fmtLen(x.len), x.tol, x.thk, '', x.lot, '1', '']; }));
+      .concat(sm.off.map(function (x) { return [x.mat, x.dia === '0' ? '' : x.dia, fmtLen(x.len), x.tol, x.thk, '', x.lot, '1', x.job || '']; }));
     chkSrc = sm.std.map(function (x) { return x.src || []; }).concat(sm.off.map(function (x) { return x.src || []; }));
     var LIMIT = 400;
     $('chkRows').innerHTML = rows.length ? rows.slice(0, LIMIT).map(function (r, i) { return '<tr data-i="' + i + '" class="tap">' + r.map(function (c) { return '<td class="mono">' + esc(c === '' || c == null ? '—' : c) + '</td>'; }).join('') + '</tr>'; }).join('')

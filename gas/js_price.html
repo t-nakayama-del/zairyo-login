@@ -295,6 +295,8 @@ let miscCostTypesCache = null;
 * タブ読み込み時の処理：会社ドロップダウンを取得し、モードを初期状態に戻す
 */
 function loadPricePage() {
+ // 登録中（ロック中）に他のタブから戻ってきたときは、一覧や入力に触らない
+ if (typeof opLockCount !== 'undefined' && opLockCount['tab-price'] > 0) return;
  const startInput = document.getElementById('price-search-start');
  if (startInput && !startInput.value) {
    startInput.value = new Date().toISOString().split('T')[0];
@@ -900,9 +902,11 @@ function execMonthlyTotalCalc(forceUpdate) {
  const btn = document.getElementById('btn-monthly-calc');
  btn.disabled = true;
  btn.textContent = forceUpdate ? '更新中...' : '計算中...';
+ const unlockM = opLock('tab-price', '月計を計算・挿入しています…');
 
  google.script.run
    .withSuccessHandler(res => {
+     unlockM();
      btn.textContent = '計算・挿入';
      if (typeof invUpdateCalc === 'function') invUpdateCalc(); else btn.disabled = false; // 請求書の突き合わせの状態に合わせる
 
@@ -916,6 +920,7 @@ function execMonthlyTotalCalc(forceUpdate) {
      if (res.success) onPriceModeChange(); // 挿入できたら、会社・期間・一覧・請求書の突き合わせを最初の状態に戻す
    })
    .withFailureHandler(err => {
+     unlockM();
      alert('エラー: ' + err);
      btn.textContent = '計算・挿入';
      if (typeof invUpdateCalc === 'function') invUpdateCalc(); else btn.disabled = false; // 請求書の突き合わせの状態に合わせる
@@ -1575,6 +1580,23 @@ async function executeBulkSubmit() {
 function convertFullWidth(id, count) {
  handlePriceInput(id, count);
 }
+
+/**
+ * 金額の登録・修正（単発・まとめて）の実行中は、金額登録タブ全体をロックする。
+ * 元の関数をそのまま呼び、成功・失敗のどちらでも終わったら必ず外す。
+ */
+['submitPrice', 'executeBulkSubmit', 'submitPriceCorrection', 'executeBulkCorrection'].forEach(function (name) {
+  const orig = window[name];
+  if (typeof orig !== 'function') return;
+  window[name] = async function () {
+    const unlock = opLock('tab-price', '金額を登録しています…');
+    try {
+      return await orig.apply(this, arguments);
+    } finally {
+      unlock();
+    }
+  };
+});
 </script>
 
 

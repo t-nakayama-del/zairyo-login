@@ -1,5 +1,44 @@
 <script>
 /**
+ * 登録中の操作ロック（受入操作・金額登録）。
+ * opLock(タブID, 表示文)で、そのタブ全体に半透明の幕を掛け、入力もキー操作も受け付けなくする
+ * （他のタブは今までどおり使える）。戻り値の関数を呼ぶとロックが外れる。
+ * 同じタブに重ねて掛けても、全部外れるまで解除されない。成功・失敗のどちらでも必ず外すこと。
+ */
+var opLockCount = {};
+function opLock(tabId, text) {
+  const tab = document.getElementById(tabId);
+  if (!tab) return function () {};
+  opLockCount[tabId] = (opLockCount[tabId] || 0) + 1;
+  if (opLockCount[tabId] === 1) {
+    tab.setAttribute('inert', '');
+    const ov = document.createElement('div');
+    ov.className = 'op-lock-ov';
+    ov.id = 'op-lock-ov-' + tabId;
+    ov.innerHTML = '<div class="op-lock-box"><div class="op-lock-sp"></div><b></b>' +
+      '<small>終わるまで、この画面の操作はできません。<br>他のタブ（出庫・返却など）は使えます。</small></div>';
+    ov.querySelector('b').textContent = text || '登録しています…';
+    tab.appendChild(ov);
+    const btn = document.querySelector('.tab-menu button[onclick*="\'' + tabId + '\'"]');
+    if (btn) btn.classList.add('op-busy');
+  }
+  let released = false;
+  return function () {
+    if (released) return;
+    released = true;
+    opLockCount[tabId] = Math.max(0, (opLockCount[tabId] || 1) - 1);
+    if (opLockCount[tabId] === 0) {
+      tab.removeAttribute('inert');
+      const ov = document.getElementById('op-lock-ov-' + tabId);
+      if (ov) ov.remove();
+      const btn = document.querySelector('.tab-menu button[onclick*="\'' + tabId + '\'"]');
+      if (btn) btn.classList.remove('op-busy');
+    }
+  };
+}
+</script>
+<script>
+/**
  * 受入ページ（タブ）が選択された時に呼ばれる初期化関数
  *
  * ★タブを離れて別タブから戻ってきた時に前回入力した内容が残らないよう、
@@ -8,6 +47,9 @@
  *     用途のため業者は残すが、こちらはタブ遷移時の完全リセットなので業者選択も含めて全てクリアする）
  */
 function loadInboundPage() {
+  // 登録中（ロック中）に他のタブから戻ってきたときは、入力欄もリストも触らない。
+  // （リセットすると、登録中のリストを消すか聞くダイアログが出たり、入力が消えたりするため）
+  if (typeof opLockCount !== 'undefined' && opLockCount['tab-inbound'] > 0) return;
   console.log("--- Initializing Inbound Page ---");
 
   const dateInput = document.getElementById('in-date');
@@ -132,7 +174,7 @@ function renderDiameterOptions(list) {
  * ★業者は業者マスタの登録順で表示する（.sort()を削除）
  *   Acceptance.gs の getInboundSelectors() 側で .sort() を削除済み
  */
-function refreshInboundSelectors() {
+function refreshInboundSelectors(done) {
   const diaSel = document.getElementById('in-diameter');
   const venSel = document.getElementById('in-vendor');
   const btn = document.getElementById('btn-inbound');
@@ -157,7 +199,64 @@ function refreshInboundSelectors() {
       if (prevVendor && res.vendors.indexOf(prevVendor) !== -1) venSel.value = prevVendor;
     }
     validateForm();
+    if (typeof done === 'function') done(true);
+  }).withFailureHandler(() => {
+    // 読み込めなかったときも「読込中...」のままにしない
+    if (diaSel) renderDiameterOptions(allDiameterOptions);
+    if (venSel) venSel.innerHTML = '<option value="">業者を選択してください</option>' +
+      (prevVendor ? `<option value="${prevVendor}">${prevVendor}</option>` : '');
+    if (venSel && prevVendor) venSel.value = prevVendor;
+    validateForm();
+    if (typeof done === 'function') done(false);
   }).getInboundSelectors();
+}
+
+/**
+ * 「マスタの候補を更新」ボタン：新しく登録した材料などが一覧に出ないときに、候補を取り直す。
+ * 取り直すのは、業者・径の候補、（業者を選んでいれば）その業者の材質・径の候補、手配番号の候補、次のロットNo。
+ * 入力中の内容とリストは消さない。受入の登録中（ロック中）は押せない。
+ */
+function refreshInboundCandidates() {
+  const btn = document.getElementById('btn-inbound-refresh');
+  const msg = document.getElementById('inbound-refresh-msg');
+  if (!btn || btn.disabled) return;
+  if (typeof opLockCount !== 'undefined' && opLockCount['tab-inbound'] > 0) return;
+  const label = btn.querySelector('.tx');
+  btn.disabled = true;
+  btn.classList.add('busy');
+  if (label) label.textContent = '更新中…';
+  if (msg) msg.textContent = '';
+
+  let pending = 2;
+  let allOk = true;
+  const finish = (ok) => {
+    if (!ok) allOk = false;
+    if (--pending > 0) return;
+    openShortagesCache = null;
+    if (typeof updateLotPreview === 'function') updateLotPreview();
+    btn.disabled = false;
+    btn.classList.remove('busy');
+    if (label) label.textContent = 'マスタの候補を更新';
+    if (msg) {
+      const d = new Date();
+      const hm = ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2);
+      msg.textContent = allOk ? ('更新しました ' + hm) : '更新できませんでした。もう一度押してください';
+      msg.style.color = allOk ? '#7fd39a' : '#ffb3ac';
+      setTimeout(() => { if (msg) msg.textContent = ''; }, 4000);
+    }
+  };
+
+  refreshInboundSelectors(finish);
+
+  const vendor = (document.getElementById('in-vendor') || {}).value;
+  const matInput = document.getElementById('in-material');
+  if (!vendor) { finish(true); return; }
+  google.script.run.withSuccessHandler(res => {
+    allMaterialOptions = (res && res.materials) || [];
+    materialDiameterMap = (res && res.materialDiameterMap) || {};
+    if (matInput && typeof validateForm === 'function') validateForm();
+    finish(true);
+  }).withFailureHandler(() => finish(false)).getMaterialsByVendor(vendor);
 }
 
 /**
@@ -1613,9 +1712,11 @@ function runInbound() {
 
   btn.disabled = true;
   btn.innerText = "処理中...";
+  const unlockIn = opLock('tab-inbound', '受入を登録しています…');
 
   google.script.run
     .withSuccessHandler(res => {
+      unlockIn();
       if (res.success) {
         // ★成功時、ボタンの文字が「処理中...」のまま戻らない不具合を修正。
         //   resetInboundInputs()はvalidateForm()でdisabled/色は更新するが、
@@ -1636,6 +1737,7 @@ function runInbound() {
       }
     })
     .withFailureHandler(err => {
+      unlockIn();
       alert("エラーが発生しました: " + err);
       btn.disabled = false;
       btn.innerText = "受入を確定する";
@@ -1962,6 +2064,7 @@ async function submitInboundQueue() {
 
   const submitBtn = document.getElementById('btn-inbound-queue-submit');
   if (submitBtn) { submitBtn.disabled = true; submitBtn.textContent = '登録中...'; }
+  const unlockQ = opLock('tab-inbound', 'リストの受入を登録しています…');
 
   let successCount = 0;
   const errors = [];
@@ -1982,6 +2085,7 @@ async function submitInboundQueue() {
   inboundQueue = [];
   renderInboundQueueList();
   if (submitBtn) submitBtn.disabled = false;
+  unlockQ();
 
   if (errors.length === 0) {
     showInboundToast(`${successCount}件をまとめて登録しました。`);

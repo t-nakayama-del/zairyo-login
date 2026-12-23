@@ -898,4 +898,29 @@
   .lf-use { background: rgba(217,83,79,0.25); color: #e8a09c; }
   .lf-etc { background: rgba(224,137,61,0.2); color: #f0c08f; }
   .lf-now { color: #f0d9a0; }
+
+  /* ===== 登録中の操作ロック（受入操作・金額登録）===== */
+  #tab-inbound, #tab-price { position: relative; }
+  .op-lock-ov {
+    position: absolute; inset: 0; z-index: 50;
+    background: rgba(20,24,34,0.45); backdrop-filter: blur(1px);
+    display: flex; align-items: flex-start; justify-content: center; padding-top: 140px;
+  }
+  .op-lock-box {
+    background: #1d2a44; color: #fff; padding: 16px 28px; border-radius: 12px;
+    text-align: center; box-shadow: 0 4px 18px rgba(0,0,0,.45); line-height: 1.7; font-size: 15px;
+  }
+  .op-lock-box small { display: block; opacity: .8; font-size: 12px; }
+  .op-lock-sp {
+    width: 26px; height: 26px; border: 4px solid rgba(255,255,255,.25); border-top-color: #fff;
+    border-radius: 50%; margin: 0 auto 8px; animation: opLockSpin .8s linear infinite;
+  }
+  @keyframes opLockSpin { to { transform: rotate(360deg); } }
+  .tab-menu button.op-busy::after {
+    content: "登録中"; margin-left: 6px; font-size: 11px; background: #e0892f; color: #fff;
+    border-radius: 9px; padding: 1px 7px; animation: opBusyBlink 1s infinite;
+  }
+  @keyframes opBusyBlink { 50% { opacity: .45; } }
+  #btn-inbound-refresh.busy { opacity: .7; cursor: default; }
+  #btn-inbound-refresh.busy .ic { animation: opLockSpin .8s linear infinite; }
 </style>

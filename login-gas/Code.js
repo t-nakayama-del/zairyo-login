@@ -1018,8 +1018,8 @@ function tanaClaim_(user, deviceId, deviceLabel, key) {
 }
 
 /**
- * 保存の前の重複チェック：ほかの端末の入力に、「同じ規格・ロットNo・手配番号」（端材は同じ規格・長さ・ロットNo）があるかを返す。
- * item: { id, kind:'std'|'new'|'off', key, lines:[{job,count,lot}] | rows:[{len,lot}] }
+ * 保存の前の重複チェック：ほかの端末の入力に、「同じ規格・ロットNo・手配番号」（端材は同じ規格・長さ・ロットNo・手配番号）があるかを返す。
+ * item: { id, kind:'std'|'new'|'off', key, lines:[{job,count,lot}] | rows:[{len,lot,job}] }
  * 戻り値：{ matches: [{ name, label, at, lot, job, count, len }] }（自分の端末の入力は数えない。同じ端末は上書きなので）
  */
 function tanaDupCheck_(deviceId, deviceLabel, item) {
@@ -1032,12 +1032,12 @@ function tanaDupCheck_(deviceId, deviceLabel, item) {
   if (item.kind === 'off') {
     var seen = {};
     (item.rows || []).forEach(function (m) {
-      var len = tanaHalf_(m.len), lot = tanaHalf_(m.lot);
+      var len = tanaHalf_(m.len), lot = tanaHalf_(m.lot), job = tanaHalf_(m.job);
       rows.forEach(function (r) {
-        if (r[TANA_COL.kind] !== '端材' || r[TANA_COL.len] !== len || r[TANA_COL.lot] !== lot) return;
+        if (r[TANA_COL.kind] !== '端材' || r[TANA_COL.len] !== len || r[TANA_COL.lot] !== lot || r[TANA_COL.job] !== job) return;
         var k = r[TANA_COL.id] + '|' + r[TANA_COL.line];
         if (seen[k]) return; seen[k] = true;
-        matches.push({ name: r[TANA_COL.name], label: r[TANA_COL.device], at: r[TANA_COL.at], lot: lot, job: '', count: 1, len: len });
+        matches.push({ name: r[TANA_COL.name], label: r[TANA_COL.device], at: r[TANA_COL.at], lot: lot, job: job, count: 1, len: len });
       });
     });
     return { matches: matches };
@@ -1115,7 +1115,7 @@ function tanaRegisterNewMats_(inputRows) {
 
 /**
  * タブレットから届いた入力をまとめて「棚卸し入力」シートに反映する（入力IDごとに置き換え。deleted なら消す）。
- * items: [{ id, kind:'std'|'new'|'off', key, mat, dia, len, tol, thk, lot, lines:[{job,count}], rows:[{len,lot}], deleted }]
+ * items: [{ id, kind:'std'|'new'|'off', key, mat, dia, len, tol, thk, lot, lines:[{job,count}], rows:[{len,lot,job}], deleted }]
  * 戻り値：{ saved: [id...], rejected: [{id, msg}] }
  */
 function tanaSave_(user, deviceId, deviceLabel, items) {
@@ -1142,7 +1142,7 @@ function tanaSave_(user, deviceId, deviceLabel, items) {
           user.name, deviceLabel || deviceId, at];
       };
       if (it.kind === 'off') {
-        (it.rows || []).forEach(function (r, i) { if (tanaHalf_(r.len)) add.push(base(i + 1, r.len, '', '', r.lot)); });
+        (it.rows || []).forEach(function (r, i) { if (tanaHalf_(r.len)) add.push(base(i + 1, r.len, '', r.job, r.lot)); });
       } else {
         (it.lines || []).forEach(function (l, i) {
           var n = Math.floor(Number(l.count) || 0);
@@ -1171,7 +1171,7 @@ function tanaBuildStockRows_(rows) {
   var srcOf = function (r) { return { id: r[TANA_COL.id], line: r[TANA_COL.line], count: Number(r[TANA_COL.count]) || 0, name: r[TANA_COL.name], device: r[TANA_COL.device] }; };
   rows.forEach(function (r) {
     if (r[TANA_COL.kind] === '端材') {
-      off.push({ mat: r[TANA_COL.mat], dia: r[TANA_COL.dia], len: r[TANA_COL.len], tol: r[TANA_COL.tol], thk: r[TANA_COL.thk], lot: r[TANA_COL.lot], src: [srcOf(r)] });
+      off.push({ mat: r[TANA_COL.mat], dia: r[TANA_COL.dia], len: r[TANA_COL.len], tol: r[TANA_COL.tol], thk: r[TANA_COL.thk], job: r[TANA_COL.job], lot: r[TANA_COL.lot], src: [srcOf(r)] });
       return;
     }
     var k = [r[TANA_COL.mat], r[TANA_COL.dia], r[TANA_COL.len], r[TANA_COL.tol], r[TANA_COL.thk], r[TANA_COL.job], r[TANA_COL.lot]].join('|');
@@ -1303,7 +1303,7 @@ function tanaStockValues_(b, copySheet) {
     return [tanaNewId_(used), x.mat, dia(x.dia), num(x.len), x.tol, x.thk, x.count, x.lot, '', x.job, '未', '', r[0], r[1], r[2]];
   }).concat(b.off.map(function (x) {
     var r = rcv(x);
-    return [tanaNewId_(used), x.mat, dia(x.dia), num(x.len), x.tol, x.thk, '', x.lot, '1', '', '未', '', r[0], r[1], r[2]];
+    return [tanaNewId_(used), x.mat, dia(x.dia), num(x.len), x.tol, x.thk, '', x.lot, '1', x.job || '', '未', '', r[0], r[1], r[2]];
   }));
 }
 
