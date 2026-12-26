@@ -60,6 +60,7 @@
      <button class="tab-btn" onclick="openTab('tab-price', event)">金額登録</button>
      <button class="tab-btn" onclick="openTab('tab-millsheet', event)">ミルシート登録</button>
      <button class="tab-btn" onclick="openTab('tab-latestprice', event)">最新単価取得</button>
+     <button class="tab-btn" onclick="openTab('tab-correct', event)">訂正</button>
      <!-- 請求書の行の並べ替え画面（行の順番がずれているときだけ、js_invoice.html が表示する） -->
      <button class="tab-btn" id="btn-tab-invsort" style="display:none;" onclick="invSwitchTo('tab-invsort')">請求書の突き合わせ</button>
      <!-- システムロック（ロック／解除の切り替え。js_lock.html） -->
@@ -264,6 +265,11 @@
      <?!= include('view_latestprice'); ?>
    </div>
 
+   <!-- 訂正タブ（パスワードあり。js_correct.html） -->
+   <div id="tab-correct" class="tab-content">
+     <?!= include('view_correct'); ?>
+   </div>
+
    </div><!-- /.app-main -->
   </div><!-- /.app-shell -->
 
@@ -278,12 +284,16 @@
    <?!= include('js_invoice'); ?>
    <?!= include('js_millsheet'); ?>
    <?!= include('js_latestprice'); ?>
+   <?!= include('js_correct'); ?>
+   <?!= include('js_lotinfo'); ?>
    <?!= include('js_outgoing'); ?>
    <?!= include('js_notice'); ?>
    <?!= include('js_lock'); ?>
 
    <script>
      function openTab(tabId, event) {
+       // 訂正メニューのパスワードは、他のメニューへ移ったら捨てる（戻ってきたら、もう一度求める）
+       if (tabId !== 'tab-correct' && typeof resetCorrectState === 'function') resetCorrectState();
        const contents = document.querySelectorAll('.tab-content');
        contents.forEach(t => t.style.display = 'none');
 
@@ -339,6 +349,9 @@
          }
          else if (tabId === 'tab-latestprice' && typeof loadLatestPricePage === 'function') {
            loadLatestPricePage();
+         }
+         else if (tabId === 'tab-correct' && typeof loadCorrectPage === 'function') {
+           loadCorrectPage(); // 開くたびにパスワード画面から
          }
        } catch (e) {
          console.error("Tab load error (" + tabId + "):", e);

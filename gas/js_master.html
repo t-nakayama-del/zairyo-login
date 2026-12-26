@@ -3,6 +3,8 @@
 // ─────────────────────────────────────────────────────────────────
 
 let masterFullData = [];
+// 付随の手配番号（共用手配）：{ repToSubs:{代表:[付随…]}, subToRep:{付随:代表} }
+let masterJobGroups = { repToSubs: {}, subToRep: {} };
 // 現在開いている手配モーダルの対象アイテム（切り出し機能で長さ上限チェックに使用）
 let _allocModalItem = null;
 
@@ -19,7 +21,11 @@ function loadMasterList() {
         return parseFloat(a.diameter || 0) - parseFloat(b.diameter || 0);
       });
       masterFullData = data;
-      renderControlsAndTable(data);
+      // ★付随の手配番号を取ってから描画する（取れなくても在庫マスタは表示する）
+      google.script.run
+        .withSuccessHandler(m => { masterJobGroups = m || { repToSubs: {}, subToRep: {} }; renderControlsAndTable(data); })
+        .withFailureHandler(() => { masterJobGroups = { repToSubs: {}, subToRep: {} }; renderControlsAndTable(data); })
+        .jobgroup_getMap();
     })
     .withFailureHandler(err => { container.innerHTML = 'エラー: ' + err; })
     .getMaterialList();
@@ -36,7 +42,7 @@ function renderControlsAndTable(data) {
                      .sort((a,b) => a.localeCompare(b, 'ja', {numeric:true}));
 
   // 手配番号の候補：在庫マスタに今ある手配番号（重複なし・空欄は除く）。月.日-枚目の順に並べる
-  const jobNums = [...new Set(data.map(i => String(i.jobNum||'').trim()))].filter(Boolean)
+  const jobNums = [...new Set(data.map(i => String(i.jobNum||'').trim()).concat(Object.keys(masterJobGroups.subToRep || {})))].filter(Boolean)
                     .sort((a,b) => a.localeCompare(b, 'ja', {numeric:true}));
 
   let html = `
@@ -118,6 +124,7 @@ function renderControlsAndTable(data) {
 
     const tolDisp = displayTolerance(item.tolerance);
 
+    const subsOfRow  = (!isFree && masterJobGroups.repToSubs[String(item.jobNum).trim()]) || [];
     let actionCell   = `<span style="font-size:11px; color:#8a92a8;">変更不可</span>`;
     let checkboxCell = '';
 
@@ -137,7 +144,7 @@ function renderControlsAndTable(data) {
 
     html += `
       <tr data-material="${item.material}" data-diameter="${item.diameter}"
-          data-job="${String(item.jobNum||'').trim()}" data-isfree="${isFree}" data-isalloc="${!isFree && hasStock}" data-isoffcut="${isOffcut}" data-spec="${specKey}">
+          data-job="${String(item.jobNum||'').trim()}" data-subs="${subsOfRow.join('|')}" data-isfree="${isFree}" data-isalloc="${!isFree && hasStock}" data-isoffcut="${isOffcut}" data-spec="${specKey}">
         <td style="text-align:center;">${checkboxCell}</td>
         <td>${item.material}</td>
         <td>${item.diameter}</td>
@@ -145,8 +152,8 @@ function renderControlsAndTable(data) {
         <td>${tolDisp}</td>
         <td>${item.thickness ?? ''}</td>
         <td style="text-align:center; font-weight:bold;">${isOffcut ? '端材' : (item.count ?? '')}</td>
-        <td>${item.lot || ''}</td>
-        <td>${item.jobNum || ''}</td>
+        <td>${item.lot ? `<span class="lot-info-link" data-lot="${String(item.lot).replace(/"/g, '')}">${item.lot}</span>` : ''}</td>
+        <td>${isFree ? '' : `<span class="job-link" title="押すと、付随番号を付ける／手配を外す" onclick="openJobMenu('${itemJson}', 'attach')">${item.jobNum}</span>`}${subsOfRow.length ? ` <span class="jg-star" title="付随：${subsOfRow.join('、')}" onclick="openJobMenu('${itemJson}', 'attach')" style="color:#e0a85a; cursor:pointer; font-weight:bold;">★</span>` : ''}</td>
         <td>${actionCell}</td>
       </tr>`;
   });
@@ -376,6 +383,269 @@ function openExtractModal(encodedItem) {
     });
     refreshExtractClearState();
   }
+}
+
+/**
+ * 手配を外す：手配番号の付いた定尺の在庫を、手配番号なし（フリー在庫）にする。
+ * 全部の本数を外すか、本数を指定して外す（外した分はフリー在庫の新しい行、残りは手配番号のまま）。
+ * 余分に手配しただけの材料を戻す使い方なので、お知らせ欄・手配不足への記録は残さない。
+ */
+/* （手配を外す窓の中身は openJobMenu の「手配を外す」タブにまとめた） */
+
+function onReleaseModeChange() {
+  const mode = document.querySelector('input[name="release-mode"]:checked')?.value || 'all';
+  const total = window._releaseTotal, job = window._releaseJob;
+  const box = document.getElementById('release-part-box');
+  if (box) box.style.display = mode === 'part' ? '' : 'none';
+  let n = total;
+  if (mode === 'part') n = Math.min(Math.max(parseInt(document.getElementById('release-count').value, 10) || 1, 1), total - 1);
+  const note = document.getElementById('release-rest-note');
+  if (note) note.textContent = `残り ${total - n}本は「${job}」のままです。`;
+  const res = document.getElementById('release-result');
+  if (res) res.innerHTML = mode === 'all'
+    ? `結果：この行（${total}本）が <b>フリー在庫</b> になります。`
+    : `結果：${n}本が <b>フリー在庫</b>（新しい行）、残り${total - n}本は <b>${job}</b> のままです。`;
+}
+
+function submitReleaseJob(encodedItem) {
+  const item = JSON.parse(decodeURIComponent(encodedItem));
+  const total = Number(item.count);
+  const mode = document.querySelector('input[name="release-mode"]:checked')?.value || 'all';
+  const count = mode === 'part' ? Math.min(Math.max(parseInt(document.getElementById('release-count').value, 10) || 1, 1), total - 1) : total;
+  const msg = count === total
+    ? `手配番号「${item.jobNum}」を外して、${total}本をフリー在庫にします。よろしいですか？`
+    : `手配番号「${item.jobNum}」のうち${count}本を外して、フリー在庫にします（残り${total - count}本は「${item.jobNum}」のまま）。よろしいですか？`;
+  if (!confirm(msg)) return;
+  const btn = document.getElementById('release-submit-btn');
+  btn.disabled = true; btn.textContent = '処理中...';
+  google.script.run
+    .withSuccessHandler(res => {
+      alert(res.msg);
+      document.getElementById('alloc-modal-overlay')?.remove();
+      loadMasterList();
+    })
+    .withFailureHandler(err => {
+      alert('エラー: ' + ((err && err.message) || err));
+      btn.disabled = false; btn.textContent = '手配を外す';
+    })
+    .releaseJobNumFromStock({ id: item.id, count: count });
+}
+
+
+// ─── 付随の手配番号（共用手配）─────────────────────────────────
+// 代表の手配番号に、付随の番号を足す／外す。★をタップしても同じ画面が開く。
+
+let _jgDraft = [];
+let _jgRep = '';
+
+function jgPrefix_(rep) {
+  const m = /^(\d{1,2})\.(\d{1,2})-(\d+)$/.exec(String(rep || '').trim());
+  return m ? m[1] + '.' + m[2] + '-' : '';
+}
+
+/**
+ * 在庫マスタの手配番号を押した時の窓：「付随を付ける」「手配を外す」をタブで切り替える。
+ * 窓の大きさは固定（タブを切り替えても動かない）。中身が多いときは窓の中だけスクロールする。
+ * 端材・在庫0本の行は「手配を外す」が使えないので、付随のタブだけを出す。
+ */
+function openJobMenu(encodedItem, tab) {
+  const item = JSON.parse(decodeURIComponent(encodedItem));
+  const rep = String(item.jobNum || '').trim();
+  if (!rep) return;
+  const isOff = item.isOffcut === true || item.isOffcut == '1';
+  const total = Number(item.count);
+  const canRelease = !isOff && total > 0;
+  _jgRep = rep; _jgDraft = [];
+  document.getElementById('alloc-modal-overlay')?.remove();
+  const overlay = createModalBase('手配番号の操作');
+  const box = overlay.firstElementChild;
+  box.style.height = '600px'; box.style.display = 'flex'; box.style.flexDirection = 'column'; box.style.overflow = 'hidden'; box.style.padding = '22px 24px';
+  const body = overlay.querySelector('.modal-body');
+  body.style.cssText = 'flex:1; min-height:0; display:flex; flex-direction:column;';
+  const tabBtn = (id, label) => `<button type="button" id="jm-tab-${id}" onclick="jmTab_('${id}')" style="flex:1; padding:11px 8px; font-size:14px; font-weight:bold; background:transparent; border:none; border-bottom:3px solid transparent; cursor:pointer; color:#9aa3b8;">${label}</button>`;
+  const optStyle = 'display:flex; gap:9px; align-items:flex-start; padding:9px 11px; border:1px solid rgba(201,169,110,0.25); border-radius:8px; margin-bottom:8px; cursor:pointer;';
+  body.innerHTML = `
+    <div style="background:rgba(255,255,255,0.05); border:1px solid rgba(201,169,110,0.25); border-radius:8px; padding:9px 14px; font-size:13px; margin-bottom:10px;">
+      <b>手配番号：<span style="color:#f0d9a0; font-size:15px;">${rep}</span></b>　${item.material} φ${item.diameter} × ${fmtLen(item.length)}　${isOff ? '端材' : '在庫 ' + item.count + '本'}　ロット ${item.lot || '—'}
+    </div>
+    <div style="display:flex; gap:6px; border-bottom:1px solid rgba(201,169,110,0.3);">${tabBtn('attach', '付随を付ける')}${canRelease ? tabBtn('release', '手配を外す') : ''}</div>
+    <div id="jm-attach" style="flex:1; min-height:0; overflow-y:auto; display:flex; flex-direction:column; padding-top:14px;">
+      <div id="jg-current" style="margin-bottom:12px;"></div>
+      <div style="font-size:13px; font-weight:bold; margin-bottom:6px;">付随番号を足す</div>
+      <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+        <span style="font-weight:bold; color:#8a92a8;">${jgPrefix_(rep) || ''}</span>
+        <input type="text" id="jg-input" inputmode="numeric" autocomplete="off" placeholder="2" style="width:90px; min-width:0; height:38px; text-align:center; font-weight:bold; box-sizing:border-box;">
+        <span style="font-size:12px; color:#8a92a8;">数字を入れて Enter で追加</span>
+      </div>
+      <div id="jg-chips" style="display:flex; gap:6px; flex-wrap:wrap; margin:8px 0 10px; min-height:6px;"></div>
+      <div id="jg-msg" style="display:none; margin-bottom:10px; font-size:12.5px; border-radius:8px; padding:8px 12px;"></div>
+      <div style="margin-top:auto; display:flex; gap:12px; justify-content:flex-end; padding-top:12px;">
+        <button onclick="document.getElementById('alloc-modal-overlay').remove()" class="btn-gray">閉じる</button>
+        <button id="jg-submit-btn" onclick="submitJobGroup()" class="btn-orange" style="padding:10px 22px;" disabled>登録する</button>
+      </div>
+    </div>
+    ${canRelease ? `<div id="jm-release" style="flex:1; min-height:0; overflow-y:auto; display:none; flex-direction:column; padding-top:14px;">
+      <div style="margin-bottom:12px; background:rgba(224,137,61,0.15); border:1px solid rgba(224,137,61,0.4); padding:10px; border-radius:6px; font-size:12px; color:#f0c08f;">
+        手配番号を外した分は、手配番号なしの<b>フリー在庫</b>になります（ほかの手配で使えます）。お知らせ欄・手配不足への記録は残りません。
+      </div>
+      <label style="${optStyle}"><input type="radio" name="release-mode" value="all" checked style="margin-top:3px; width:17px; height:17px;" onchange="onReleaseModeChange()">
+        <span><b style="display:block;">全部（${total}本）の手配番号を外す</b><small style="color:#9aa3b8;">この行がそのままフリー在庫の行になります。</small></span></label>
+      ${total > 1 ? `<label style="${optStyle}"><input type="radio" name="release-mode" value="part" style="margin-top:3px; width:17px; height:17px;" onchange="onReleaseModeChange()">
+        <span><b style="display:block;">本数を指定して外す</b><small style="color:#9aa3b8;">指定した本数だけフリー在庫に分け、残りは手配番号が付いたままです。</small>
+        <div id="release-part-box" style="display:none; margin-top:8px;">${getQuantityControlHtml('release-count', total - 1)}
+          <div id="release-rest-note" style="font-size:12px; color:#9aa3b8; margin-top:6px;"></div></div></span></label>` : ''}
+      <div id="release-result" style="margin:6px 0 10px; font-size:12.5px; color:#b5e3c8; background:rgba(76,169,122,0.14); border:1px solid #4ca97a; border-radius:8px; padding:8px 12px;"></div>
+      <div style="margin-top:auto; display:flex; gap:12px; justify-content:flex-end; padding-top:12px;">
+        <button onclick="document.getElementById('alloc-modal-overlay').remove()" class="btn-gray">キャンセル</button>
+        <button id="release-submit-btn" onclick="submitReleaseJob('${encodedItem}')" class="btn-orange" style="padding:10px 22px;">手配を外す</button>
+      </div>
+    </div>` : ''}`;
+  document.body.appendChild(overlay);
+  // 付随タブの入力
+  const inp = document.getElementById('jg-input');
+  inp.addEventListener('input', () => {
+    inp.value = inp.value.replace(/[０-９]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0))
+      .replace(/[．]/g, '.').replace(/[－ー―]/g, '-').replace(/[^0-9.\-]/g, '');
+  });
+  inp.addEventListener('keydown', ev => {
+    if (ev.key !== 'Enter' || ev.isComposing) return;
+    ev.preventDefault();
+    jgCommitInput_();
+  });
+  renderJobGroupModal_();
+  // 手配を外すタブの入力
+  if (canRelease) {
+    window._releaseTotal = total; window._releaseJob = rep;
+    const rc = document.getElementById('release-count');
+    if (rc) {
+      rc.style.minWidth = '0'; // 全体の「入力欄は最低200px」を打ち消して、数字だけの幅にする
+      rc.addEventListener('input', onReleaseModeChange);
+      overlay.querySelectorAll('.count-control button').forEach(b => b.addEventListener('click', onReleaseModeChange));
+    }
+    onReleaseModeChange();
+  }
+  jmTab_(tab === 'release' && canRelease ? 'release' : 'attach');
+}
+
+function jmTab_(id) {
+  ['attach', 'release'].forEach(k => {
+    const pane = document.getElementById('jm-' + k), btn = document.getElementById('jm-tab-' + k);
+    if (pane) pane.style.display = k === id ? 'flex' : 'none';
+    if (btn) { btn.style.color = k === id ? '#f0d9a0' : '#9aa3b8'; btn.style.borderBottomColor = k === id ? '#e0a85a' : 'transparent'; btn.style.background = k === id ? 'rgba(224,168,90,0.08)' : 'transparent'; }
+  });
+  if (id === 'attach') document.getElementById('jg-input')?.focus();
+}
+
+function jgFull_(v) {
+  const s = String(v || '').trim();
+  if (!s) return '';
+  if (/^\d+$/.test(s)) { const pre = jgPrefix_(_jgRep); return pre ? pre + Number(s) : ''; }
+  return /^(\d{1,2})\.(\d{1,2})-(\d+)$/.test(s) ? s : '';
+}
+
+function jgCommitInput_() {
+  const inp = document.getElementById('jg-input');
+  const v = inp.value.trim();
+  if (!v) return;
+  const full = jgFull_(v);
+  if (!full) { jgShowMsg_('付随番号の形式が正しくありません（例: 2、または 12.1-2）。', false); return; }
+  if (full === _jgRep) { jgShowMsg_('代表の手配番号と同じです。', false); return; }
+  const cur = (masterJobGroups.repToSubs[_jgRep] || []);
+  if (cur.includes(full) || _jgDraft.includes(full)) { jgShowMsg_(full + ' はすでに入っています（追加しません）。', false); inp.value = ''; return; }
+  if (!_jgDraft.includes(full)) _jgDraft.push(full);
+  inp.value = '';
+  jgShowMsg_('', true);
+  renderJobGroupModal_();
+}
+
+function jgShowMsg_(text, ok) {
+  const el = document.getElementById('jg-msg');
+  if (!el) return;
+  if (!text) { el.style.display = 'none'; return; }
+  el.style.display = '';
+  el.textContent = text;
+  el.style.background = ok ? 'rgba(76,169,122,0.14)' : 'rgba(232,118,109,0.14)';
+  el.style.border = '1px solid ' + (ok ? '#4ca97a' : '#e8766d');
+  el.style.color = ok ? '#b5e3c8' : '#f0b0aa';
+}
+
+function renderJobGroupModal_() {
+  const pre = jgPrefix_(_jgRep);
+  const short = x => (pre && x.indexOf(pre) === 0) ? x.slice(pre.length) : x;
+  const cur = masterJobGroups.repToSubs[_jgRep] || [];
+  const curEl = document.getElementById('jg-current');
+  if (curEl) {
+    curEl.innerHTML = cur.length === 0
+      ? '<span style="font-size:12.5px; color:#8a92a8;">付随の番号は、まだありません。</span>'
+      : '<span style="font-size:12.5px; color:#8a92a8; margin-right:6px;">付随：</span>' + cur.map(x =>
+          `<span style="display:inline-flex; align-items:center; gap:6px; margin:2px 6px 2px 0; padding:3px 6px 3px 10px; border-radius:14px; background:rgba(224,168,90,0.18); border:1px solid rgba(224,168,90,0.5); font-weight:bold;">${x}<button type="button" onclick="removeJobGroupSub('${x}')" title="この付随番号を削除する" style="border:none; background:none; color:#e8766d; cursor:pointer; font-weight:bold; padding:0 4px;">削除</button></span>`).join('');
+  }
+  const chips = document.getElementById('jg-chips');
+  if (chips) chips.innerHTML = _jgDraft.map((x, i) =>
+    `<span style="display:inline-flex; align-items:center; gap:6px; padding:3px 6px 3px 10px; border-radius:14px; background:rgba(217,183,106,0.18); border:1px solid rgba(217,183,106,0.5); font-weight:bold;">${pre}${short(x)}<button type="button" onclick="_jgDraft.splice(${i},1); renderJobGroupModal_();" style="border:none; background:none; color:#e8766d; cursor:pointer; font-weight:bold; padding:0 4px;">×</button></span>`).join('');
+  const btn = document.getElementById('jg-submit-btn');
+  if (btn) btn.disabled = _jgDraft.length === 0;
+}
+
+function submitJobGroup() {
+  jgCommitInput_();
+  if (_jgDraft.length === 0) return;
+  const btn = document.getElementById('jg-submit-btn');
+  btn.disabled = true; btn.textContent = '登録中...';
+  google.script.run
+    .withSuccessHandler(res => {
+      btn.textContent = '登録する';
+      if (!res || !res.ok) { jgShowMsg_((res && res.error) || '登録できませんでした。', false); renderJobGroupModal_(); return; }
+      const cur = masterJobGroups.repToSubs[_jgRep] || [];
+      masterJobGroups.repToSubs[_jgRep] = cur.concat((res.added || []).filter(x => !cur.includes(x)));
+      (res.added || []).forEach(x => { masterJobGroups.subToRep[x] = _jgRep; });
+      _jgDraft = [];
+      jgShowMsg_('付随番号 ' + (res.added || []).join('、') + ' を登録しました。' + ((res.warnings || []).length ? '（' + res.warnings.join(' ／ ') + '）' : ''), true);
+      renderJobGroupModal_();
+      renderControlsAndTable(masterFullData);
+    })
+    .withFailureHandler(err => {
+      btn.textContent = '登録する';
+      jgShowMsg_('エラー: ' + ((err && err.message) || err), false);
+      renderJobGroupModal_();
+    })
+    .jobgroup_addSubs({ rep: _jgRep, subs: _jgDraft.slice(), userName: '' });
+}
+
+function removeJobGroupSub(sub) {
+  // 窓の中に確認を出す（ブラウザの確認ダイアログは使わない）
+  const box = document.getElementById('alloc-modal-overlay')?.firstElementChild;
+  if (!box) return;
+  box.style.position = 'relative';
+  document.getElementById('jg-confirm-ov')?.remove();
+  const ov = document.createElement('div');
+  ov.id = 'jg-confirm-ov';
+  ov.style.cssText = 'position:absolute; inset:0; background:rgba(0,0,0,0.6); display:flex; align-items:center; justify-content:center; z-index:5;';
+  ov.innerHTML = `<div style="background:#1a1d29; border:1px solid #b55; border-radius:10px; padding:16px 18px; width:380px; max-width:90%;">
+    <div style="font-weight:bold; margin-bottom:6px;">${_jgRep} の付随「${sub}」を削除しますか？</div>
+    <div style="font-size:12.5px; color:#8a92a8;">共用手配シートからこの付随の記録を消します。材料の本数や在庫は変わりません。</div>
+    <div style="text-align:right; margin-top:12px; display:flex; gap:8px; justify-content:flex-end;">
+      <button type="button" class="btn-gray" id="jg-confirm-cancel">キャンセル</button>
+      <button type="button" id="jg-confirm-ok" style="background:#d66; color:#fff; border:none; border-radius:8px; padding:6px 16px; font-weight:bold; cursor:pointer;">削除する</button>
+    </div></div>`;
+  box.appendChild(ov);
+  document.getElementById('jg-confirm-cancel').onclick = () => ov.remove();
+  document.getElementById('jg-confirm-ok').onclick = () => { ov.remove(); doRemoveJobGroupSub_(sub); };
+}
+
+function doRemoveJobGroupSub_(sub) {
+  google.script.run
+    .withSuccessHandler(res => {
+      if (!res || !res.ok) { jgShowMsg_((res && res.error) || '外せませんでした。', false); return; }
+      masterJobGroups.repToSubs[_jgRep] = (masterJobGroups.repToSubs[_jgRep] || []).filter(x => x !== sub);
+      delete masterJobGroups.subToRep[sub];
+      if (masterJobGroups.repToSubs[_jgRep].length === 0) delete masterJobGroups.repToSubs[_jgRep];
+      jgShowMsg_('付随番号「' + sub + '」を削除しました。', true);
+      renderJobGroupModal_();
+      renderControlsAndTable(masterFullData);
+    })
+    .withFailureHandler(err => jgShowMsg_('エラー: ' + ((err && err.message) || err), false))
+    .jobgroup_removeSub({ rep: _jgRep, sub: sub });
 }
 
 /**
@@ -763,7 +1033,8 @@ function filterMasterTable() {
       (!freeOnly    || row.dataset.isfree   === 'true') &&
       (!allocOnly   || row.dataset.isalloc  === 'true') &&
       (!offcutOnly  || row.dataset.isoffcut === 'true') &&
-      (!jobQuery    || normalizeJobQuery_(row.dataset.job).includes(jobQuery)) &&
+      (!jobQuery    || normalizeJobQuery_(row.dataset.job).includes(jobQuery) ||
+                       String(row.dataset.subs || '').split('|').some(x => x && normalizeJobQuery_(x).includes(jobQuery))) &&
       (!keyword     || row.textContent.toUpperCase().includes(keyword))
       ? '' : 'none';
   });
@@ -834,6 +1105,7 @@ function updateOptions(id, list, def) {
 </script>
 
 <style>
+.job-link { color:#8fb8ff; text-decoration:underline dotted; cursor:pointer; font-weight:bold; }
 .btn-orange   { background:#fd7e14; color:white; border:none; border-radius:6px; cursor:pointer; padding:6px 12px; }
 .btn-gray     { background:rgba(255,255,255,0.08); color:#e8e4d8; border:1px solid rgba(201,169,110,0.4); border-radius:6px; cursor:pointer; padding:8px 18px; }
 .btn-disabled { background:rgba(255,255,255,0.08); color:#6a7180; border:none; border-radius:6px; padding:10px 22px; cursor:not-allowed; }

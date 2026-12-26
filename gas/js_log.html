@@ -348,7 +348,15 @@ function setLogLot(lot) {
 
 // 表のロット（金色の点線）・流れ図のロットをタップしたら、そのロットで絞り込む
 document.addEventListener('click', function (e) {
-  const t = e.target && e.target.closest ? e.target.closest('.log-lot-link, .lf-lot') : null;
+  // 表のロット：ミルシート番号・受領のポップアップ（「このロットで絞り込む」で従来の絞り込みもできる）
+  const tbl = e.target && e.target.closest ? e.target.closest('.log-lot-link') : null;
+  if (tbl && tbl.dataset && tbl.dataset.lot) {
+    if (typeof showLotInfo === 'function') showLotInfo(tbl.dataset.lot, setLogLot);
+    else setLogLot(tbl.dataset.lot);
+    return;
+  }
+  // 流れ図のロット：従来どおり、そのロットで絞り込む
+  const t = e.target && e.target.closest ? e.target.closest('.lf-lot') : null;
   if (t && t.dataset && t.dataset.lot) setLogLot(t.dataset.lot);
 });
 

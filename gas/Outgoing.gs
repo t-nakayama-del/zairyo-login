@@ -218,7 +218,11 @@ function readOutRows_() {
  * 出庫：在庫マスタから本数を減らし（0本・端材は行を消す）、出庫中シートに1行足す。
  * @param {string} jobNumber - 空欄なら「手配番号なし」出庫
  */
-function execCheckOut(id, userName, outCount, jobNumber, batchId) {
+/**
+ * 出庫1件。releaseRest=true は、専用在庫（手配番号付き）を本数を残して出庫する時だけ効く：
+ * 残りの本数の手配番号を外して、フリー在庫にする（記録・お知らせなし）。省略・false は今までどおり（残りも手配番号のまま）。
+ */
+function execCheckOut(id, userName, outCount, jobNumber, batchId, releaseRest) {
   assertSystemUnlocked_();
   userName  = String(userName || "").trim();
   jobNumber = String(jobNumber || "").trim();
@@ -246,7 +250,12 @@ function execCheckOut(id, userName, outCount, jobNumber, batchId) {
       if (take < current && getSuspendedStockIdSet_().has(String(row[0]))) {
         throw new Error(`中断保管した材料は全部（${current}本）出庫してください。`);
       }
-      if (take < current) sheet.getRange(i + 1, 7).setValue(current - take);
+      if (take < current) {
+        sheet.getRange(i + 1, 7).setValue(current - take);
+        // 専用在庫を本数を残して出庫した時、「残りの手配番号を外す」を選んだ分は、残りをフリー在庫にする（手配番号の欄を空にする）。
+        // お知らせ欄・手配不足への記録は残さない（余分に手配しただけなので、ただ外すだけ）。
+        if ((releaseRest === true || releaseRest === "true") && rowJob) sheet.getRange(i + 1, 10).setValue("");
+      }
       else sheet.deleteRow(i + 1);
     } else {
       sheet.deleteRow(i + 1);
@@ -1345,7 +1354,7 @@ function execDeleteWarehouseStock(ids, reason) {
 function getLatestLotNo() {
   const counter = getLotCounterSheet_();
   const v = counter ? String(counter.getRange("A2").getValue() || "").trim() : "";
-  if (/^\d{6}$/.test(v)) return v; // 最新ロットNoシートの値（連番4桁＋年2桁）
+  if (/^\d{6}$/.test(v)) return v; // 最新ロットNoシートの値（年2桁＋連番4桁）
   const sheet = getTargetSheet("在庫マスタ");
   if (!sheet || sheet.getLastRow() <= 1) return "";
   const lots = sheet.getRange(2, 8, sheet.getLastRow() - 1, 1).getValues().flat()

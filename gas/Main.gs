@@ -251,8 +251,14 @@ function getInitialDataUncached_() {
       const nameData = nameSheet.getRange(1, 1, nameSheet.getLastRow(), 1).getValues();
       nameList = nameData.map(row => row[0]).filter(n => n !== "" && n !== "名前");
     }
-    return { jobNumbers: jobNumbers, names: nameList };
-  } catch (e) { return { jobNumbers: [], names: [] }; }
+    // ★付随の手配番号（共用手配）：出庫画面の手配番号の選択肢に足す。[付随番号, 代表番号] の組の一覧
+    //   （代表番号の材料が、いま出庫できる状態で在庫マスタにあるものだけ。同じ付随番号が複数の代表にあってもよい）
+    let jobAliases = [];
+    try {
+      jobgroup_getMap().pairs.forEach(p => { if (jobNumbers.includes(p[1])) jobAliases.push(p); });
+    } catch (e) { jobAliases = []; }
+    return { jobNumbers: jobNumbers, names: nameList, jobAliases: jobAliases };
+  } catch (e) { return { jobNumbers: [], names: [], jobAliases: [] }; }
 }
 
 /**
@@ -277,9 +283,16 @@ function getStockByJob(selectedJob) {
   // ステータス row[10]="未"（出庫可能な行）
   const activeRows = data.filter(row => String(row[10]) === "未");
   // 手配番号 row[9] が指定手配番号と一致する行
-  const allocated = activeRows
+  let allocated = activeRows
     .filter(row => String(row[9]) === String(selectedJob))
     .map(row => createObj(row));
+  // ★付随の手配番号が選ばれたときは、代表の手配番号の材料を出す
+  if (allocated.length === 0 && selectedJob) {
+    const rep = jobGroupToRep_(selectedJob);
+    if (rep && rep !== String(selectedJob)) {
+      allocated = activeRows.filter(row => String(row[9]) === rep).map(row => createObj(row));
+    }
+  }
 
   // ★専用在庫の中に、中断保管から再開する材料（＝中断保管シートに記録が残っている行）が
   //   あれば、出庫画面側で「前回、中断返却された材料です」の注意書きを出すためのフラグを付ける。
@@ -1248,7 +1261,8 @@ function isMiscCostRow(material) {
  * 材料マスタ（会社別シート）列構成:
  *   A=ID, B=受入業者, C=入庫日, D=材質, E=径, F=長さ, G=公差, H=厚さ,
  *   I=受入数, J=重量(kg), K=単価, L=本単価, M=金額(生), N=総額(最終),
- *   O=(空欄), P=本×単価チェック, Q=備考, R=ミルシート番号, S=完了フラグ, T=ロットNo（2026-12-15 からO列→T列）
+ *   O=(空欄), P=本×単価チェック, Q=備考, R=ロットNo, S=完了フラグ, T=ミルシート番号, U=ミルシート受領
+ *   （列の位置は1行目の見出しで調べる。入れ替え前のシートは R=ミルシート番号, T=ロットNo。vendorCols_ 参照）
  *
  * @param {string} vendor - 会社名（＝シート名）
  * @param {string} [startDate] - 期間開始日（"yyyy-MM-dd"）
@@ -1729,17 +1743,18 @@ function millsheet_getByLot(lotNos) {
     const lastRow = sheet.getLastRow();
     if (lastRow < 3) return;
 
-    const values = sheet.getRange(3, 1, lastRow - 2, 20).getValues(); // A〜T列（T＝ロットNo）
+    const cols = vendorCols_(sheet);
+    const values = readVendorRows_(sheet); // A〜U列
     values.forEach(row => {
       const id = String(row[0] || "").trim();
-      const vendorLot = vendorSheetLot_(row); // T列（移す前の行はO列）: ロットNo
+      const vendorLot = vendorSheetLot_(row, cols); // ロットNo（移す前の行はO列）
       if (!targetIds.has(id) && !(vendorLot && targetLots.has(vendorLot))) return;
 
       const material = String(row[3] || "").trim();
       if (!material) return;              // 月計行・空行はスキップ
       if (isMiscCostRow(material)) return; // 諸経費行はミルシート対象外
 
-      results.push(createMillSheetObj(row, vendorName, idToLot));
+      results.push(createMillSheetObj(row, vendorName, idToLot, cols));
     });
   });
 
@@ -1750,22 +1765,97 @@ function millsheet_getByLot(lotNos) {
  * ミルシート登録画面への表示用オブジェクト作成（会社別材料マスタシート用）
  * @param {Object} [idToLot] - buildIdToLotMap()の結果。渡された場合はロットNoも含める。
  */
+// ─────────────────────────────────────────────────────────
+// 会社別シートの「ロットNo」「ミルシート番号」「ミルシート受領」の列の位置
+// ─────────────────────────────────────────────────────────
+// 並びは 1行目の見出しで調べる（R=ロットNo、T=ミルシート番号、U=ミルシート受領 が新しい並び。
+// 入れ替え前のシートは R=ミルシート番号、T=ロットNo のまま。どちらでも動くので、
+// 列の入れ替え（migrateVendorColumns）の前後どちらにデプロイしても大丈夫）。
+// 見出しが読めない時は、入れ替え前の並びとして扱う。
+const VENDOR_HEAD_LOT_  = "ロットNo";
+const VENDOR_HEAD_MILL_ = "ミルシート番号";
+const VENDOR_HEAD_RCPT_ = "ミルシート受領";
+const VENDOR_RECEIVED_  = "受領済";
+const VENDOR_READ_COLS_ = 21; // A〜U
+
+/** 見出し行（配列）から列の位置（1始まり）を決める。純粋関数。 */
+function vendorColsFromHeader_(header) {
+  const h = (header || []).map(v => String(v == null ? "" : v).replace(/\s/g, ""));
+  const iL = h.indexOf(VENDOR_HEAD_LOT_), iM = h.indexOf(VENDOR_HEAD_MILL_), iR = h.indexOf(VENDOR_HEAD_RCPT_);
+  const cols = { lot: 20, mill: 18, rcpt: 21, hasRcpt: false };
+  if (iL >= 0 && iM >= 0) { cols.lot = iL + 1; cols.mill = iM + 1; }
+  if (iR >= 0) { cols.rcpt = iR + 1; cols.hasRcpt = true; }
+  return cols;
+}
+
+function vendorCols_(sheet) {
+  try {
+    const n = Math.min(Math.max(sheet.getLastColumn(), 1), sheet.getMaxColumns());
+    return vendorColsFromHeader_(sheet.getRange(1, 1, 1, n).getValues()[0]);
+  } catch (e) {
+    return vendorColsFromHeader_([]);
+  }
+}
+
+/** 会社別シートのデータ行（3行目以降）を A〜U の21列ぶん読む（列が足りないシートは空欄でそろえる） */
+function readVendorRows_(sheet) {
+  const lastRow = sheet.getLastRow();
+  if (lastRow < 3) return [];
+  const w = Math.min(VENDOR_READ_COLS_, sheet.getMaxColumns());
+  return sheet.getRange(3, 1, lastRow - 2, w).getValues().map(r => {
+    while (r.length < VENDOR_READ_COLS_) r.push("");
+    return r;
+  });
+}
+
+/** U列（ミルシート受領）に書き込めるよう、列と見出しを用意する */
+function ensureRcptColumn_(sheet, cols) {
+  if (sheet.getMaxColumns() < cols.rcpt) sheet.insertColumnsAfter(sheet.getMaxColumns(), cols.rcpt - sheet.getMaxColumns());
+  const head = sheet.getRange(1, cols.rcpt);
+  if (!String(head.getValue() || "").trim()) head.setValue(VENDOR_HEAD_RCPT_);
+}
+
 /**
- * 会社別シートの1行からロットNoを取り出す。ロットNoはT列（2026-12-15 にO列から移した）。
- * 手で移し終わるまでの行はO列に入っているので、T列が数字でなければO列を見る。
+ * 会社別シートの1行（A〜U列を読んだもの）からロットNoを取り出す。
+ * cols を渡すとその列を、渡さなければ入れ替え前のT列を見る。
+ * 手で移し終わるまでの行はO列に入っているので、ロットNoの列が数字でなければO列を見る。
  * O列には昔のメモ（例：分納）もあるため、数字だけの値でなければロットNoとみなさない。
- * 渡す行は A〜T 列を読んだもの。
  */
-function vendorSheetLot_(row) {
-  const t = String(row[19] == null ? "" : row[19]).trim();
+function vendorSheetLot_(row, cols) {
+  const idx = (cols && cols.lot ? cols.lot : 20) - 1;
+  const t = String(row[idx] == null ? "" : row[idx]).trim();
   if (/^\d+$/.test(t)) return t;
   const o = String(row[14] == null ? "" : row[14]).trim();
   return /^\d+$/.test(o) ? o : "";
 }
 
-function createMillSheetObj(row, vendor, idToLot) {
+/**
+ * 備考列の文字を「半切の有無・チャージNo・備考」に分ける。純粋関数。
+ * 備考列は「半切 h5-0231 直送」の順（ある項目だけ、スペース区切り）。
+ * チャージNoは、半切の次の最初の言葉が「半角英数字とハイフンだけで、数字を1つ以上含む」時だけ、チャージNoとみなす。
+ * （昔の「チャージ:h5-0231」の書き方も読める）
+ */
+function splitVendorRemark_(q) {
+  let r = String(q == null ? "" : q).trim(), half = false, charge = "";
+  if (/^半切(\s|$)/.test(r)) { half = true; r = r.replace(/^半切\s*/, ""); }
+  const old = r.match(/^チャージ[:：]\s*([A-Za-z0-9\-]+)\s*/);
+  if (old) { charge = old[1]; r = r.slice(old[0].length); }
+  else {
+    const m = r.match(/^(\S+)(\s+|$)/);
+    if (m && /^[A-Za-z0-9\-]+$/.test(m[1]) && /\d/.test(m[1])) { charge = m[1]; r = r.slice(m[0].length); }
+  }
+  return { half: half, charge: charge, remark: r.trim() };
+}
+function joinVendorRemark_(half, charge, remark) {
+  return [half ? "半切" : "", charge || "", remark || ""].filter(x => x).join(" ");
+}
+
+function createMillSheetObj(row, vendor, idToLot, cols) {
   const s = (v) => (v === 0 || v) ? String(v) : "";
+  const c = cols || vendorColsFromHeader_([]);
   const id = s(row[0]);
+  const remark = s(row[16]);
+  const rm = splitVendorRemark_(remark);
   return {
     id:        id,
     vendor:    vendor,
@@ -1775,31 +1865,148 @@ function createMillSheetObj(row, vendor, idToLot) {
     tolerance: s(row[6]),
     thickness: s(row[7]),
     count:     s(row[8]),
-    lot:       (idToLot && idToLot[id]) || vendorSheetLot_(row), // 在庫マスタから分からなければ会社別シートのロットNo（T列。移す前の行はO列）
-    millSheet: s(row[17]) // R列: ミルシート番号
+    lot:       (idToLot && idToLot[id]) || vendorSheetLot_(row, c), // 在庫マスタから分からなければ会社別シートのロットNo
+    millSheet: s(row[c.mill - 1]),                                  // ミルシート番号
+    received:  s(row[c.rcpt - 1]).trim() === VENDOR_RECEIVED_,      // ミルシート受領済みか
+    chargeNo:  rm.charge,                                           // 備考の先頭にあるチャージNo
+    remark:    remark
   };
 }
 
 /**
- * ミルシート登録：1行分のミルシート番号を保存する。
+ * ミルシート登録：1行分のミルシート番号（と受領）を保存する。
  * 入力画面側では文字種を制限していないため、保存時に必ずtoHalfWidthAlnum()を通して
  * 英数字を半角に統一する（データ上の表記ゆれを防ぐため、ここが最終的な正規化の場所になる）。
- * @param {Object} data - { id, vendor, millSheet }
+ * @param {Object} data - { id, vendor, millSheet, received }
+ *   millSheet が undefined の時は番号に触らない。received が true/false の時だけ受領の列を書く（undefined は触らない）。
  */
 function millsheet_updateMillSheet(data) {
   assertSystemUnlocked_(); // システムロック中は止める
   const sheet = getTargetSheet(data.vendor);
   if (!sheet) return { success: false, msg: "対象の会社シートが見つかりません。" };
 
-  const values = sheet.getDataRange().getValues();
-  for (let i = 1; i < values.length; i++) {
-    if (String(values[i][0]) === String(data.id)) {
-      const normalized = toHalfWidthAlnum(String(data.millSheet || "").trim());
-      sheet.getRange(i + 1, 18).setValue(normalized); // R列（18列目）
-      return { success: true, msg: "ミルシート番号を登録しました。" };
+  const cols = vendorCols_(sheet);
+  const ids = sheet.getRange(1, 1, sheet.getLastRow(), 1).getValues();
+  for (let i = 1; i < ids.length; i++) {
+    if (String(ids[i][0]) === String(data.id)) {
+      if (data.millSheet !== undefined && data.millSheet !== null) {
+        const normalized = toHalfWidthAlnum(String(data.millSheet || "").trim());
+        sheet.getRange(i + 1, cols.mill).setNumberFormat('@').setValue(normalized);
+      }
+      if (data.received === true || data.received === false) {
+        ensureRcptColumn_(sheet, cols);
+        sheet.getRange(i + 1, cols.rcpt).setNumberFormat('@').setValue(data.received ? VENDOR_RECEIVED_ : "");
+      }
+      return { success: true, msg: "ミルシートを登録しました。" };
     }
   }
   return { success: false, msg: "対象データが見つかりません。" };
+}
+
+/**
+ * ミルシート登録：選んだ行の「受領済」をまとめて付ける／外す（番号には触らない）。
+ * @param {Array} items - [{ id, vendor }]
+ * @param {boolean} received - true＝受領済にする、false＝外す
+ */
+function millsheet_setReceived(items, received) {
+  assertSystemUnlocked_();
+  const byVendor = {};
+  (items || []).forEach(it => { (byVendor[it.vendor] = byVendor[it.vendor] || []).push(String(it.id)); });
+  let n = 0;
+  Object.keys(byVendor).forEach(v => {
+    const sheet = getTargetSheet(v);
+    if (!sheet) return;
+    const cols = vendorCols_(sheet);
+    ensureRcptColumn_(sheet, cols);
+    const ids = sheet.getRange(1, 1, sheet.getLastRow(), 1).getValues();
+    const want = new Set(byVendor[v]);
+    for (let i = 1; i < ids.length; i++) {
+      if (want.has(String(ids[i][0]))) {
+        sheet.getRange(i + 1, cols.rcpt).setNumberFormat('@').setValue(received ? VENDOR_RECEIVED_ : "");
+        n++;
+      }
+    }
+  });
+  return { success: true, msg: n + "件を" + (received ? "「受領済」にしました。" : "受領なしに戻しました。"), count: n };
+}
+
+/** 在庫マスタ・持ち出しログのロットNoを押した時：そのロットのミルシート番号・受領を返す（読むだけ） */
+function millsheet_getLotInfo(lot) {
+  lot = String(lot || "").trim();
+  if (!lot) return [];
+  let items;
+  try {
+    items = millsheet_getByLotFast_(lot);
+  } catch (e) {
+    items = millsheet_getByLot([lot]); // 速い探し方が使えない時だけ、全シートを順に読む従来の方法
+  }
+  return items.map(it => ({
+    vendor: it.vendor, material: it.material, diameter: it.diameter, length: it.length,
+    millSheet: it.millSheet, received: it.received, chargeNo: it.chargeNo, lot: it.lot
+  }));
+}
+
+/**
+ * 1つのロットNoだけを、速く探す（読むだけ）。
+ * 全部の会社別シートを順に読むと数十秒かかり、ポップアップが「読み込み中」で止まって見えるため、
+ * スプレッドシートの検索（TextFinder）で、そのロットNo・受入IDのあるセルだけを見つけてから、該当の行だけ読む。
+ */
+function millsheet_getByLotFast_(lot) {
+  const ss = SpreadsheetApp.openById(SPREADSHEET_ID);
+  const vendorSheet = ss.getSheetByName("業者マスタ");
+  if (!vendorSheet || vendorSheet.getLastRow() < 2) return [];
+  const vendorSet = new Set(vendorSheet.getRange(2, 1, vendorSheet.getLastRow() - 1, 1)
+    .getValues().flat().map(v => String(v).trim()).filter(v => v !== ""));
+
+  const idToLot = buildIdToLotMap(ss);
+  const targetIds = new Set(Object.keys(idToLot).filter(id => idToLot[id] === lot));
+
+  const cells = []; // [シート名, 行]
+  const seen = new Set();
+  const addHits = (text) => {
+    ss.createTextFinder(text).matchEntireCell(true).findAll().forEach(rg => {
+      const sh = rg.getSheet(), name = sh.getName();
+      if (!vendorSet.has(name) || rg.getRow() < 3) return;
+      const key = name + "\u0001" + rg.getRow();
+      if (seen.has(key)) return;
+      seen.add(key); cells.push([name, rg.getRow()]);
+    });
+  };
+  addHits(lot);
+  targetIds.forEach(id => addHits(id));
+
+  const colsCache = {};
+  const results = [];
+  cells.forEach(([name, rowNo]) => {
+    const sh = ss.getSheetByName(name);
+    const cols = colsCache[name] || (colsCache[name] = vendorCols_(sh));
+    const w = Math.min(VENDOR_READ_COLS_, sh.getMaxColumns());
+    const row = sh.getRange(rowNo, 1, 1, w).getValues()[0];
+    while (row.length < VENDOR_READ_COLS_) row.push("");
+    const id = String(row[0] || "").trim();
+    const vLot = vendorSheetLot_(row, cols);
+    if (!targetIds.has(id) && vLot !== lot) return; // 別の列にたまたま同じ文字があっただけの行
+    const material = String(row[3] || "").trim();
+    if (!material || isMiscCostRow(material)) return;
+    results.push(createMillSheetObj(row, name, idToLot, cols));
+  });
+  return results;
+}
+
+/** 受入画面の備考欄の候補：その受入業者の会社別シートにある備考を、新しい順に重複なしで返す */
+function getVendorRemarks(vendor) {
+  const sheet = getTargetSheet(String(vendor || "").trim());
+  if (!sheet || sheet.getLastRow() < 3) return [];
+  const vals = sheet.getRange(3, 17, sheet.getLastRow() - 2, 1).getValues().flat();
+  const seen = new Set(), out = [];
+  for (let i = vals.length - 1; i >= 0; i--) {
+    let r = String(vals[i] == null ? "" : vals[i]).trim();
+    if (!r) continue;
+    r = splitVendorRemark_(r).remark; // 半切・チャージNoの部分は備考の候補から外す
+    if (!r || seen.has(r)) continue;
+    seen.add(r); out.push(r);
+  }
+  return out;
 }
 
 // 最新単価取得（棚卸し用）
@@ -2166,6 +2373,52 @@ function allocateExistingStock(params) {
 }
 
 /**
+ * 在庫マスタから「手配を外す」：手配番号の付いた定尺の在庫を、手配番号なし（フリー在庫）にする。
+ * 余分に手配しただけの材料を戻す使い方なので、お知らせ欄・手配不足シートへの記録は残さない。
+ * 一部だけ外す時は、外す本数ぶんを新しい行（フリー在庫）に分け、残りは元の行に手配番号を付けたまま。
+ * @param {Object} params - { id, count }  count 省略・在庫数と同じ＝全部を外す
+ */
+function releaseJobNumFromStock(params) {
+  assertSystemUnlocked_(); // システムロック中は止める
+  return withWriteLock_(() => {
+    const sheet = getTargetSheet("在庫マスタ");
+    if (!sheet) throw new Error("在庫マスタシートが見つかりません。");
+    const data = sheet.getDataRange().getValues();
+    const i = findRowIndexById_(data, params && params.id);
+    if (i === -1) throw new Error("対象の在庫が見つかりません（他の人が先に変更した可能性があります）。画面を再読み込みしてください。");
+    const row = data[i];
+    if (String(row[8]) === "1") throw new Error("端材は手配を外せません。");
+    const jobNum = String(row[9] || "").trim();
+    if (!jobNum) throw new Error("この在庫には手配番号が付いていません。");
+    if (getSuspendedStockIdSet_().has(String(row[0]))) throw new Error("中断保管中の材料は手配を外せません。先に出庫（再開）してください。");
+    const current = Number(row[6]) || 0;
+    const count = (params.count === undefined || params.count === null || params.count === "") ? current : Math.floor(Number(params.count));
+    if (!(count >= 1) || count > current) throw new Error(`本数が不正です（在庫:${current}本、指定:${count}本）`);
+
+    if (count === current) {
+      sheet.getRange(i + 1, 10).setValue(""); // J列: 手配番号を空にする（この行がそのままフリー在庫になる）
+      return { success: true, msg: `手配番号「${jobNum}」を外しました。${current}本はフリー在庫になりました。` };
+    }
+    // 一部だけ：元の行は本数を減らし、外す本数ぶんをフリー在庫の新しい行にする
+    sheet.getRange(i + 1, 7).setValue(current - count);
+    sheet.appendRow([
+      generateRandomID(),
+      row[1], row[2], row[3], row[4], row[5],
+      count,
+      row[7],   // H: ロットNo
+      "",       // I: 端材フラグ（定尺）
+      "",       // J: 手配番号なし
+      "未", "",
+      row[12] || "", // M: 元ID（受入ID）は引き継ぐだけ
+      row[13], row[14]
+    ]);
+    keepLotText_(sheet, 8, row[7]); // ロットNo（先頭の0が落ちないよう文字のまま）
+    ensureLengthFormat_(sheet);     // 長さはカンマ付き（2,000）
+    return { success: true, msg: `手配番号「${jobNum}」のうち${count}本を外しました（フリー在庫）。残り${current - count}本は「${jobNum}」のままです。` };
+  });
+}
+
+/**
  * 一括手配：複数行（定尺・端材混在可）に同一手配番号を付与
  */
 function allocateBulkStock(params) {
@@ -2314,9 +2567,10 @@ function getReceivedMaterialNameForJob(jobNum, vendorName, material, diameter) {
   const lastRow = vendorSheet.getLastRow();
   if (lastRow < 3) return { material: "", diameter: "" };
 
-  const values = vendorSheet.getRange(3, 1, lastRow - 2, 20).getValues(); // A:ID 〜 T:ロットNo
+  const vCols = vendorCols_(vendorSheet);
+  const values = readVendorRows_(vendorSheet); // A〜U列
   const match = values.find(v => sourceId && String(v[0] || "").trim() === sourceId)
-             || values.find(v => lotNo && vendorSheetLot_(v) === lotNo); // 受入IDで無ければロットNoで
+             || values.find(v => lotNo && vendorSheetLot_(v, vCols) === lotNo); // 受入IDで無ければロットNoで
   if (!match) return { material: "", diameter: "" };
 
   const foundMaterial = String(match[3] || "").trim();       // D列: 材質
@@ -2485,7 +2739,7 @@ function resolveShortageOnInbound(jobNum, allocatedCount) {
 
 /**
  * 直前に appendRow した行（最終行）のロットNo列を、文字のまま書き直す。
- * ロットNoは「連番4桁＋年2桁」（例：000127）で先頭が0になるため、appendRow だけだと数値の 127 になってしまう。
+ * ロットNoは「年2桁＋連番4桁」（例：260001）。数字だけの文字列は appendRow だと数値になるため、文字のまま書き直す。
  */
 function keepLotText_(sheet, col, lot) {
   const v = String(lot == null ? "" : lot);

@@ -67,6 +67,7 @@ function loadInboundPage() {
   const totalCountInput = document.getElementById('in-total-count');
   if (totalCountInput) totalCountInput.value = "";
   inboundBreakdown = [];
+  setBreakdownSubUi_([]);
   cancelBreakdownEdit();
   refreshBreakdownRemaining();
 
@@ -84,6 +85,10 @@ function loadInboundPage() {
   if (mill) mill.value = "";
   const remarkEl = document.getElementById('in-remark');
   if (remarkEl) remarkEl.value = "";
+  const chargeEl = document.getElementById('in-chargeno');
+  if (chargeEl) chargeEl.value = "";
+  const recvEl = document.getElementById('in-mill-received');
+  if (recvEl) recvEl.checked = false;
   const halfEl = document.getElementById('in-halfcut');
   if (halfEl) halfEl.checked = false;
 
@@ -332,12 +337,17 @@ async function onVendorChange(vendor) {
   const totalCountInput = document.getElementById('in-total-count');
   if (totalCountInput) totalCountInput.value = "";
   inboundBreakdown = [];
+  setBreakdownSubUi_([]);
   cancelBreakdownEdit();
   refreshBreakdownRemaining();
   const mill = document.getElementById('in-millsheet');
   if (mill) mill.value = "";
   const remarkEl = document.getElementById('in-remark');
   if (remarkEl) remarkEl.value = "";
+  const chargeEl = document.getElementById('in-chargeno');
+  if (chargeEl) chargeEl.value = "";
+  const recvEl = document.getElementById('in-mill-received');
+  if (recvEl) recvEl.checked = false;
   const halfEl = document.getElementById('in-halfcut');
   if (halfEl) halfEl.checked = false;
   const thicknessCheck = document.getElementById('in-thickness-check');
@@ -726,6 +736,7 @@ function resetInboundInputs(skipMasterRefresh) {
   document.getElementById('in-length').value = "";
   document.getElementById('in-total-count').value = "";
   inboundBreakdown = [];
+  setBreakdownSubUi_([]);
   cancelBreakdownEdit();
   refreshBreakdownRemaining();
 
@@ -741,6 +752,10 @@ function resetInboundInputs(skipMasterRefresh) {
   if (mill) mill.value = "";
   const remarkEl = document.getElementById('in-remark');
   if (remarkEl) remarkEl.value = "";
+  const chargeEl = document.getElementById('in-chargeno');
+  if (chargeEl) chargeEl.value = "";
+  const recvEl = document.getElementById('in-mill-received');
+  if (recvEl) recvEl.checked = false;
   const halfEl = document.getElementById('in-halfcut');
   if (halfEl) halfEl.checked = false;
   const noStockEl = document.getElementById('in-nostock');
@@ -873,6 +888,56 @@ function toHalfWidthRemark(str) {
 // 備考は自由入力なので、リスト表示（innerHTML）に入れる前に記号を無効化する
 function escapeRemarkHtml(str) {
   return String(str || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
+/**
+ * チャージNo入力：全角を半角にしたうえで、半角英数字とハイフン以外を除く（大文字・小文字は入力のまま）
+ */
+function handleChargeNoInput(el) {
+  el.value = el.value
+    .replace(/[０-９Ａ-Ｚａ-ｚ]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0))
+    .replace(/[－ー―−‐]/g, '-')
+    .replace(/[^0-9A-Za-z\-]/g, '');
+  validateForm();
+}
+
+// ─── 備考の候補：選んでいる受入業者の会社別シートにある過去の備考 ──────────
+let remarkCandidateCache = {}; // 受入業者 → 備考の一覧（新しい順）
+function loadRemarkCandidates(vendor, cb) {
+  if (!vendor) { cb([]); return; }
+  if (remarkCandidateCache[vendor]) { cb(remarkCandidateCache[vendor]); return; }
+  google.script.run
+    .withSuccessHandler(list => { remarkCandidateCache[vendor] = list || []; cb(remarkCandidateCache[vendor]); })
+    .withFailureHandler(() => cb([]))
+    .getVendorRemarks(vendor);
+}
+function showRemarkCandidates() {
+  const list = document.getElementById('remark-candidates-list');
+  const input = document.getElementById('in-remark');
+  const vSel = document.getElementById('in-vendor');
+  if (!list || !input || !vSel) return;
+  loadRemarkCandidates(vSel.value, cands => {
+    const q = input.value.trim().toLowerCase();
+    const hits = cands.filter(c => !q || (c.toLowerCase().indexOf(q) !== -1 && c.toLowerCase() !== q)).slice(0, 500);
+    if (hits.length === 0) { list.style.display = 'none'; return; }
+    list.innerHTML = hits.map(c =>
+      `<div data-t="${encodeURIComponent(c)}" style="padding:8px 12px; cursor:pointer; border-bottom:1px solid rgba(255,255,255,0.06);" onmousedown="pickRemarkCandidate(this)">${escapeRemarkHtml(c)}</div>`
+    ).join('');
+    list.style.display = '';
+  });
+}
+function pickRemarkCandidate(el) {
+  const input = document.getElementById('in-remark');
+  if (input) input.value = decodeURIComponent(el.getAttribute('data-t') || '');
+  const list = document.getElementById('remark-candidates-list');
+  if (list) list.style.display = 'none';
+  validateForm();
+}
+function hideRemarkCandidatesDelayed() {
+  setTimeout(() => {
+    const list = document.getElementById('remark-candidates-list');
+    if (list) list.style.display = 'none';
+  }, 150);
 }
 
 /**
@@ -1017,6 +1082,7 @@ function onNoStockChange() {
   const on = isNoStock();
   if (on) {
     inboundBreakdown = [];
+    setBreakdownSubUi_([]);
     cancelBreakdownEdit();
     renderBreakdownList();
     const half = document.getElementById('in-halfcut');
@@ -1167,7 +1233,9 @@ function onBreakdownJobNumInput(el) {
   v = v.replace(/[^0-9.\-]/g, '');
   el.value = v;
   refreshBreakdownAddButton();
+  renderBreakdownSubDraft();
   if (openShortagesCache) renderJobNumCandidates(openShortagesCache);
+  scheduleSameJobNote_();
 }
 
 /**
@@ -1180,6 +1248,231 @@ function refreshBreakdownAddButton() {
   const remaining = getBreakdownRemaining(breakdownEditIndex);
   const btn = document.getElementById('btn-breakdown-add');
   if (btn) btn.disabled = !(countVal > 0 && countVal <= remaining);
+  const jobEl = document.getElementById('breakdown-input-jobnum');
+  if (jobEl && !jobEl.value.trim()) clearSameJobNote_();
+}
+
+
+// =========================================================
+// 付随の手配番号（1本の材料から図面が数枚分とれるとき）
+//   代表の手配番号（例 12.1-1）を入れ、「付随番号あり」にチェックを入れると、続きの番号だけ（2、3…）を
+//   Enter で追加できる。付随番号は「共用手配」シートに記録される（サーバー側）。
+// =========================================================
+let breakdownSubDraft = []; // 入力中の付随番号（数字だけ、またはフル表記。追加するときにフル表記にそろえる）
+
+/** 代表の手配番号から「12.1-」の部分を取り出す。形式が合わなければ '' */
+function subPrefix_(jobNum) {
+  const m = /^(\d{1,2})\.(\d{1,2})-(\d+)$/.exec(String(jobNum || '').trim());
+  return m ? m[1] + '.' + m[2] + '-' : '';
+}
+
+/** 付随番号をフル表記（12.1-2）にそろえる。数字だけなら代表番号の「月.日-」を付ける。形式が合わなければ '' */
+function subFull_(sub, jobNum) {
+  const s = String(sub || '').trim();
+  if (!s) return '';
+  if (/^\d+$/.test(s)) { const pre = subPrefix_(jobNum); return pre ? pre + Number(s) : ''; }
+  return /^(\d{1,2})\.(\d{1,2})-(\d+)$/.test(s) ? s : '';
+}
+
+/** 表示用：「（付随 2・3）」。代表番号と同じ「月.日-」の付随は、続きの数字だけにする */
+function fmtSubs_(entry) {
+  const subs = (entry && entry.subs) || [];
+  if (subs.length === 0) return '';
+  const pre = subPrefix_(entry.jobNum);
+  return '　＋付随 ' + subs.map(x => (pre && String(x).indexOf(pre) === 0) ? String(x).slice(pre.length) : x).join('・');
+}
+
+function renderBreakdownSubDraft() {
+  const jobNum = (document.getElementById('breakdown-input-jobnum')?.value || '').trim();
+  const pre = subPrefix_(jobNum);
+  const preEl = document.getElementById('breakdown-sub-prefix');
+  if (preEl) preEl.textContent = pre || '（先に代表の手配番号を入れてください）';
+  const chips = document.getElementById('breakdown-sub-chips');
+  if (!chips) return;
+  chips.innerHTML = breakdownSubDraft.map((x, i) => {
+    const full = subFull_(x, jobNum) || x;
+    const label = (pre && full.indexOf(pre) === 0) ? full.slice(pre.length) : full;
+    return `<span style="display:inline-flex; align-items:center; gap:6px; padding:3px 6px 3px 10px; border-radius:14px; background:rgba(217,183,106,0.18); border:1px solid rgba(217,183,106,0.5); font-weight:bold;">${pre ? pre : ''}${label}<button type="button" onclick="removeBreakdownSubDraft(${i})" style="border:none; background:none; color:#e8766d; cursor:pointer; font-weight:bold; padding:0 4px;">×</button></span>`;
+  }).join('');
+}
+
+/** チェックと入力欄・チップをまとめて設定する（訂正モードに入る／出る時用）。subs が空なら閉じてチェックも外す */
+function setBreakdownSubUi_(subs) {
+  breakdownSubDraft = (subs || []).slice();
+  const chk = document.getElementById('breakdown-sub-check');
+  const wrap = document.getElementById('breakdown-sub-wrap');
+  const inp = document.getElementById('breakdown-sub-input');
+  if (chk) chk.checked = breakdownSubDraft.length > 0;
+  if (wrap) wrap.style.display = breakdownSubDraft.length > 0 ? '' : 'none';
+  if (inp) inp.value = '';
+  renderBreakdownSubDraft();
+}
+
+function onBreakdownSubCheck(el) {
+  const wrap = document.getElementById('breakdown-sub-wrap');
+  if (wrap) wrap.style.display = el.checked ? '' : 'none';
+  if (!el.checked) { breakdownSubDraft = []; const inp = document.getElementById('breakdown-sub-input'); if (inp) inp.value = ''; }
+  renderBreakdownSubDraft();
+  if (el.checked) document.getElementById('breakdown-sub-input')?.focus();
+}
+
+function onBreakdownSubInput(el) {
+  let v = el.value
+    .replace(/[０-９]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0))
+    .replace(/[．]/g, '.').replace(/[－ー―]/g, '-');
+  el.value = v.replace(/[^0-9.\-]/g, '');
+}
+
+function onBreakdownSubKey(ev) {
+  if (ev.key !== 'Enter' || ev.isComposing) return;
+  ev.preventDefault();
+  commitBreakdownSubInput_();
+}
+
+/** 入力欄の値を付随番号として足す。入れた値が不正なら false（入力欄は空でも true） */
+function commitBreakdownSubInput_() {
+  const inp = document.getElementById('breakdown-sub-input');
+  const v = inp ? inp.value.trim() : '';
+  if (!v) return true;
+  const jobNum = (document.getElementById('breakdown-input-jobnum')?.value || '').trim();
+  const full = subFull_(v, jobNum);
+  if (!full) {
+    alert(/^\d+$/.test(v)
+      ? '先に代表の手配番号を「月.日-枚目」の形式で入れてください（例: 12.1-1）。'
+      : '付随番号の形式が正しくありません（例: 2、または 12.1-2）。');
+    return false;
+  }
+  if (full === jobNum) { alert('付随番号が、代表の手配番号と同じです。'); return false; }
+  if (breakdownSubDraft.some(x => subFull_(x, jobNum) === full)) {
+    const hint = document.getElementById('breakdown-sub-dup');
+    if (hint) { hint.textContent = full + ' はすでに入っています（追加しません）'; hint.style.display = ''; setTimeout(() => { hint.style.display = 'none'; }, 2500); }
+  } else breakdownSubDraft.push(v);
+  inp.value = '';
+  renderBreakdownSubDraft();
+  return true;
+}
+
+function removeBreakdownSubDraft(i) {
+  breakdownSubDraft.splice(i, 1);
+  renderBreakdownSubDraft();
+}
+
+// =========================================================
+// 同じ手配番号の確認（在庫マスタ・受入リストにすでにあるか）
+//   ・手配番号を入れると、入力欄の下に出す（規格まで同じなら赤、規格が違うだけなら黄）
+//   ・「受入を確定する」「リストに追加」の時、規格まで同じものがあれば、キャンセルかOKの確認を出す
+//     （分納で同じ手配番号・同じ規格が複数回入ることがあるため、止めはしない）
+// =========================================================
+let sameJobNoteTimer = null;
+let sameJobNoteSeq = 0;
+
+function sameJobEsc_(v) {
+  return String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+
+function fmtSameJobRow_(r) {
+  return `${r.mat} φ${r.dia}×${r.len}${r.tol ? '　公差' + r.tol : ''}${r.thick ? '　厚' + r.thick : ''}　${r.cnt}本` + (r.lot ? `　ロット${r.lot}` : '');
+}
+
+/** 受入リストに積んである品目の中で、同じ手配番号のものを返す（規格が同じかも付ける）。skipIndex＝訂正中の品目は除く */
+function queueRowsForJob_(data, job, skipIndex) {
+  const out = [];
+  const half = (d) => (d.halfCut === true || d.halfCut === 'true') && Number(d.length) > 0 ? Number(d.length) / 2 : Number(d.length);
+  const key = (v) => String(v == null ? '' : v).trim().toLowerCase();
+  inboundQueue.forEach((it, i) => {
+    if (i === skipIndex || it.noStock) return;
+    if (!(it.breakdown || []).some(b => String(b.jobNum || '').trim() === job)) return;
+    const same = key(it.material) === key(data.material) && Number(String(it.diameter).replace('φ', '')) === Number(String(data.diameter).replace('φ', '')) &&
+                 half(it) === half(data) && key(it.tolerance) === key(data.tolerance) && key(it.thickness) === key(data.thickness);
+    out.push({ mat: it.material, dia: String(it.diameter).replace('φ', ''), len: half(it), tol: it.tolerance || '', thick: it.thickness || '',
+               cnt: (it.breakdown || []).filter(b => String(b.jobNum || '').trim() === job).reduce((a, b) => a + (Number(b.count) || 0), 0),
+               lot: it.predictedLot || '', same: same, src: `リスト #${i + 1}` });
+  });
+  return out;
+}
+
+/** サーバー（在庫マスタ）の結果とリストの結果をあわせる。 dups: [{job, rows:[{..., src, same}]}] */
+function mergeSameJob_(data, res, skipIndex) {
+  const map = {};
+  ((res && res.dups) || []).forEach(d => { map[d.job] = d.rows.map(r => Object.assign({ src: r.via ? r.via + ' の付随で使用中' : '使用中' }, r)); });
+  (data.breakdown || []).forEach(b => {
+    const job = String(b.jobNum || '').trim();
+    if (!job) return;
+    const q = queueRowsForJob_(data, job, skipIndex);
+    if (q.length) map[job] = (map[job] || []).concat(q);
+  });
+  return Object.keys(map).map(job => ({ job: job, rows: map[job], hasSame: map[job].some(r => r.same) }));
+}
+
+function renderSameJobHtml_(dups, forConfirmText) {
+  return dups.map(d => {
+    const head = d.hasSame
+      ? `<div style="font-weight:bold; color:#ffb3ac;">⛔ 同じ規格で、同じ手配番号 ${sameJobEsc_(d.job)} がすでにあります</div>`
+      : `<div style="font-weight:bold; color:#f3dc8a;">⚠ 同じ手配番号 ${sameJobEsc_(d.job)} がありますが、規格が違います</div>`;
+    const rows = d.rows.map(r => `<div style="margin-left:8px; color:${r.same ? '#ffb3ac' : '#c7cbd6'};">・${r.src.charAt(0)==='リ' ? '['+sameJobEsc_(r.src)+']' : sameJobEsc_(r.src)}：${sameJobEsc_(fmtSameJobRow_(r))}${r.same ? '　←同じ規格' : ''}</div>`).join('');
+    return `<div style="margin-bottom:8px;">${head}${rows}</div>`;
+  }).join('');
+}
+
+function clearSameJobNote_() {
+  sameJobNoteSeq++;
+  const box = document.getElementById('breakdown-jobdup-note');
+  if (box) { box.style.display = 'none'; box.innerHTML = ''; }
+}
+
+function scheduleSameJobNote_() {
+  clearTimeout(sameJobNoteTimer);
+  sameJobNoteTimer = setTimeout(refreshSameJobNote_, 700);
+}
+
+function refreshSameJobNote_() {
+  const el = document.getElementById('breakdown-input-jobnum');
+  const box = document.getElementById('breakdown-jobdup-note');
+  if (!el || !box) return;
+  const job = el.value.trim();
+  if (!job || !/^(\d{1,2})\.(\d{1,2})-(\d+)$/.test(job) || isNoStock()) { clearSameJobNote_(); return; }
+  const data = buildInboundFormData();
+  data.breakdown = [{ count: 1, jobNum: job }];
+  const seq = ++sameJobNoteSeq;
+  google.script.run
+    .withSuccessHandler(res => {
+      if (seq !== sameJobNoteSeq) return;
+      const dups = mergeSameJob_(data, res, queueEditIndex);
+      if (!dups.length) { box.style.display = 'none'; box.innerHTML = ''; return; }
+      const same = dups.some(d => d.hasSame);
+      box.style.cssText = `display:block; margin-top:10px; border-radius:8px; padding:10px 12px; font-size:0.85em; line-height:1.6; ` +
+        (same ? 'background:rgba(217,83,79,0.14); border:1px solid #e8766d;' : 'background:rgba(236,201,75,0.1); border:1px solid #ecc94b;');
+      box.innerHTML = renderSameJobHtml_(dups) + (same ? '<div style="color:#c7cbd6;">分納の入荷であれば、そのまま登録できます（登録する時に、もう一度確認します）。</div>' : '');
+    })
+    .withFailureHandler(() => { if (seq === sameJobNoteSeq) clearSameJobNote_(); })
+    .inbound_findSameJob(data);
+}
+
+/**
+ * 登録・リスト追加の前の確認。規格まで同じ手配番号があれば、キャンセルかOKを聞く。
+ * 調べられなかった時（通信の失敗など）は、確認を出さずに先へ進める。
+ * @returns {Promise<boolean>} true＝先へ進む
+ */
+function confirmSameJob_(data, skipIndex) {
+  return new Promise(resolve => {
+    if (data.noStock || !(data.breakdown || []).some(b => String(b.jobNum || '').trim())) { resolve(true); return; }
+    google.script.run
+      .withSuccessHandler(res => {
+        const dups = mergeSameJob_(data, res, skipIndex).filter(d => d.hasSame);
+        if (!dups.length) { resolve(true); return; }
+        const lines = ['⛔ 同じ規格で、同じ手配番号がすでにあります', ''];
+        dups.forEach(d => {
+          lines.push('手配番号 ' + d.job);
+          d.rows.forEach(r => lines.push(`　・${/^リスト/.test(r.src) ? '['+r.src+']' : r.src}：${fmtSameJobRow_(r)}${r.same ? '　←同じ規格' : ''}`));
+          lines.push('');
+        });
+        lines.push('分納の入荷であれば［OK］で続けます。');
+        lines.push('同じ入荷を二重に登録しようとしている場合は［キャンセル］してください。');
+        resolve(confirm(lines.join('\n')));
+      })
+      .withFailureHandler(() => resolve(true))
+      .inbound_findSameJob(data);
+  });
 }
 
 /**
@@ -1196,8 +1489,10 @@ function mergeBreakdownEntries(list) {
   (list || []).forEach(b => {
     const key = String(b.jobNum || '').trim();
     const found = out.find(x => String(x.jobNum || '').trim() === key);
-    if (found) found.count += Number(b.count) || 0;
-    else out.push({ count: Number(b.count) || 0, jobNum: key });
+    if (found) {
+      found.count += Number(b.count) || 0;
+      (b.subs || []).forEach(x => { if (!found.subs.includes(x)) found.subs.push(x); });
+    } else out.push({ count: Number(b.count) || 0, jobNum: key, subs: (b.subs || []).slice() });
   });
   return out;
 }
@@ -1207,15 +1502,26 @@ function addOrUpdateBreakdownEntry() {
   const jobNum = document.getElementById('breakdown-input-jobnum').value.trim();
   const remaining = getBreakdownRemaining(breakdownEditIndex);
   if (!(countVal > 0 && countVal <= remaining)) return;
+  // ★付随番号（入力欄に入れかけの分も含める）
+  let subs = [];
+  if (document.getElementById('breakdown-sub-check')?.checked) {
+    if (!commitBreakdownSubInput_()) return;
+    if (breakdownSubDraft.length > 0 && !subPrefix_(jobNum)) {
+      alert('付随番号を付けるには、先に代表の手配番号を「月.日-枚目」の形式で入れてください（例: 12.1-1）。');
+      return;
+    }
+    subs = breakdownSubDraft.map(x => subFull_(x, jobNum)).filter(x => x);
+    if (subs.includes(jobNum)) { alert('付随番号が、代表の手配番号と同じです。'); return; }
+  }
   if (jobNum && !/^(\d{1,2})\.(\d{1,2})-(\d+)$/.test(jobNum)) {
     alert('手配番号は「月.日-枚目」の形式で入力してください（例: 4.21-1）。\nフリー在庫として登録する場合は空欄にしてください。');
     return;
   }
 
   if (breakdownEditIndex !== null) {
-    inboundBreakdown[breakdownEditIndex] = { count: countVal, jobNum: jobNum };
+    inboundBreakdown[breakdownEditIndex] = { count: countVal, jobNum: jobNum, subs: subs };
   } else {
-    inboundBreakdown.push({ count: countVal, jobNum: jobNum });
+    inboundBreakdown.push({ count: countVal, jobNum: jobNum, subs: subs });
   }
   inboundBreakdown = mergeBreakdownEntries(inboundBreakdown); // 同じ手配番号（フリー含む）は1件にまとめる
   cancelBreakdownEdit(); // 入力欄のクリア・訂正モード解除（リスト再描画はrenderBreakdownList経由）
@@ -1233,6 +1539,7 @@ function editBreakdownEntry(idx) {
   breakdownEditIndex = idx;
   document.getElementById('breakdown-input-count').value = entry.count;
   document.getElementById('breakdown-input-jobnum').value = entry.jobNum;
+  setBreakdownSubUi_(entry.subs || []);
 
   const addBtn = document.getElementById('btn-breakdown-add');
   const cancelBtn = document.getElementById('btn-breakdown-cancel-edit');
@@ -1251,6 +1558,7 @@ function cancelBreakdownEdit() {
   breakdownEditIndex = null;
   document.getElementById('breakdown-input-count').value = '';
   document.getElementById('breakdown-input-jobnum').value = '';
+  setBreakdownSubUi_([]);
   const addBtn = document.getElementById('btn-breakdown-add');
   const cancelBtn = document.getElementById('btn-breakdown-cancel-edit');
   if (addBtn) addBtn.textContent = '＋ 内訳に追加';
@@ -1284,7 +1592,7 @@ function renderBreakdownList() {
   if (!container) return;
   container.innerHTML = inboundBreakdown.map((entry, idx) => {
     const isEditing = idx === breakdownEditIndex;
-    const jobLabel = entry.jobNum ? `手配番号：${entry.jobNum}` : 'フリー在庫';
+    const jobLabel = entry.jobNum ? `手配番号：${entry.jobNum}${fmtSubs_(entry)}` : 'フリー在庫';
     return `<div style="display:flex; justify-content:space-between; align-items:center; padding:8px 12px; background:rgba(255,255,255,0.05); border:1px solid ${isEditing ? '#d9b76a' : 'rgba(201,169,110,0.25)'}; border-radius:6px; margin-bottom:6px; font-size:0.9em; color:#e8e4d8;">
       <span>${idx + 1}. ${entry.count}本　<span style="color:#8a92a8;">[${jobLabel}]</span>${isEditing ? '　<b style="color:#d9b76a;">（訂正中）</b>' : ''}</span>
       <span>
@@ -1418,7 +1726,7 @@ function refreshInboundPreview() {
   if (listEl) {
     // ★「残りをフリー在庫として登録する」がチェックされていれば、確定時に自動追加される
     //   残り分もプレビューに反映する（buildInboundFormData()と同じ考え方）
-    let rows = inboundBreakdown.map(b => ({ count: b.count, jobNum: b.jobNum }));
+    let rows = inboundBreakdown.map(b => ({ count: b.count, jobNum: b.jobNum, subs: (b.subs || []).slice() }));
     const remainderCheck = document.getElementById('breakdown-remainder-free-check');
     const remaining = getBreakdownRemaining();
     if (remainderCheck && remainderCheck.checked && remaining > 0) {
@@ -1431,12 +1739,14 @@ function refreshInboundPreview() {
     listEl.innerHTML = rows.length === 0
       ? '<div style="color:#6a7180;">未入力</div>'
       : rows.map(r =>
-          `<div style="display:flex; justify-content:space-between; gap:10px;"><span>・${r.count}本</span><span>${r.jobNum ? '手配 ' + r.jobNum : 'フリー在庫'}</span></div>`
+          `<div style="display:flex; justify-content:space-between; gap:10px;"><span>・${r.count}本</span><span>${r.jobNum ? '手配 ' + r.jobNum + fmtSubs_(r) : 'フリー在庫'}</span></div>`
         ).join('');
   }
 
   setText('preview-millsheet', getVal('in-millsheet') || '未入力');
   setText('preview-remark', toHalfWidthRemark(getVal('in-remark')) || 'なし');
+  setText('preview-chargeno', getVal('in-chargeno') || 'なし');
+  setText('preview-mill-received', (document.getElementById('in-mill-received') || {}).checked ? '受領済' : '未受領');
 
   // 半切：在庫マスタに入る長さ・内訳の数え方を知らせる
   const halfOn = isHalfCut();
@@ -1531,9 +1841,16 @@ function updateLotPreview() {
  */
 function recalcQueueLotPreviews(baseLot) {
   let lot = baseLot;
+  // 保留（エラーで残った品目）は取り置いた番号のまま。新しい品目が同じ番号にならないよう、保留の最大の番号より後ろから振る
+  inboundQueue.forEach(item => {
+    if (item.held && item.predictedLot && /^\d{6}$/.test(item.predictedLot) && /^\d{6}$/.test(lot) && item.predictedLot >= lot) {
+      lot = incrementLotNumberString(item.predictedLot);
+    }
+  });
   inboundQueue.forEach(item => {
     // 在庫マスタに登録しない品目はロットを使わないので、番号を進めない
     if (item.noStock) { item.predictedLot = ''; return; }
+    if (item.held) return; // 保留の品目は取り置いた番号のまま
     item.predictedLot = lot;
     lot = incrementLotNumberString(lot);
   });
@@ -1544,17 +1861,17 @@ function recalcQueueLotPreviews(baseLot) {
 }
 
 /**
- * ロットNo文字列（例: "000126"＝4桁連番＋西暦下2桁）の連番部分だけを+1する。
+ * ロットNo文字列（例: "260001"＝西暦下2桁＋4桁連番）の連番部分だけを+1する。
  * まとめて登録キューへの追加時、実際にはまだ何も書き込まれていないためサーバーへ
  * 再取得しても同じ値が返ってくるだけなので、クライアント側だけで見た目上の予定値を進める。
  */
 function incrementLotNumberString(lotStr) {
   const s = String(lotStr || "");
-  const m = s.match(/^(\d{4})(\d{2})$/); // 連番4桁＋年2桁（例：000126）
+  const m = s.match(/^(\d{2})(\d{4})$/); // 年2桁＋連番4桁（例：260001）
   if (!m) return s; // 想定外の形式（"ERROR"等）はそのまま返す
-  const yearPart = m[2];
-  const nextNum = parseInt(m[1], 10) + 1;
-  return String(nextNum).padStart(4, '0') + yearPart;
+  const yearPart = m[1];
+  const nextNum = parseInt(m[2], 10) + 1;
+  return yearPart + String(nextNum).padStart(4, '0');
 }
 
 // ハイフン・長音符に見える文字の一覧（半角ハイフン本体＋全角ハイフン/長音符/水平線/
@@ -1698,7 +2015,7 @@ function buildInboundFormData() {
   // 内訳リスト：手配番号ごと／フリー在庫ごとに分けた本数の一覧。
   // 「残りをフリー在庫として登録する」がチェックされていれば、残り本数分をフリー在庫の
   // 内訳として自動的に追加する（内訳の合計が常に入荷総数と一致するようにする）。
-  let breakdown = inboundBreakdown.map(b => ({ count: b.count, jobNum: b.jobNum }));
+  let breakdown = inboundBreakdown.map(b => ({ count: b.count, jobNum: b.jobNum, subs: (b.subs || []).slice() }));
   const remainderCheck = document.getElementById('breakdown-remainder-free-check');
   const remaining = getBreakdownRemaining();
   if (remainderCheck && remainderCheck.checked && remaining > 0) {
@@ -1722,6 +2039,8 @@ function buildInboundFormData() {
     halfCut:   noStock ? false : isHalfCut(),
     noStock:   noStock,
     remark:    toHalfWidthRemark(document.getElementById('in-remark') ? document.getElementById('in-remark').value : ""),
+    chargeNo:  document.getElementById('in-chargeno') ? document.getElementById('in-chargeno').value.trim() : "",
+    received:  !!(document.getElementById('in-mill-received') && document.getElementById('in-mill-received').checked),
     breakdown: breakdown
   };
 }
@@ -1740,14 +2059,16 @@ function buildInboundConfirmSummary(data) {
   if (data.length) lines.push(`長さ：${fmtLen(data.length)}mm`);
   if (data.thickness) lines.push(`厚さ：${data.thickness}`);
   const total = (data.breakdown || []).reduce((s, b) => s + Number(b.count), 0);
+  if (data.chargeNo) lines.push(`チャージNo：${data.chargeNo}`);
   if (data.remark) lines.push(`備考：${data.remark}`);
+  if (data.millSheet || data.received) lines.push(`ミルシート：${data.millSheet || '（番号なし）'}${data.received ? '　受領済' : ''}`);
   if (data.halfCut) lines.push(`半切：在庫マスタには ${fmtLen(String(Number(data.length) / 2))}mm で登録（内訳は切った後の本数）`);
   lines.push(data.halfCut ? `入荷総数：納品書 ${total / 2}本（切った後 ${total}本）` : `入荷総数：${total}本`);
   if (data.noStock) {
     lines.push('🚫 在庫マスタには登録しません（会社別シートだけに記録。ロットなし）');
   } else {
     (data.breakdown || []).forEach(b => {
-      lines.push(`　・${b.count}本　→　${b.jobNum ? '手配番号:' + b.jobNum : 'フリー在庫'}`);
+      lines.push(`　・${b.count}本　→　${b.jobNum ? '手配番号:' + b.jobNum + fmtSubs_(b) : 'フリー在庫'}`);
     });
   }
   return lines.join('\n');
@@ -1777,11 +2098,20 @@ function showInboundToast(msg) {
  *   - 今回修正：データ組み立て（buildInboundFormData）・確認サマリー表示・
  *               成功時のトースト通知化・まとめて登録キューとの共通化を追加
  */
-function runInbound() {
+async function runInbound() {
   const btn = document.getElementById('btn-inbound');
   if (btn.disabled) return;
 
   const data = buildInboundFormData();
+
+  // 同じ規格・同じ手配番号がすでにあれば、先にキャンセルかOKを聞く（分納もありうるので止めはしない）
+  btn.disabled = true;
+  const btnText = btn.innerText;
+  btn.innerText = '確認中...';
+  const goOn = await confirmSameJob_(data, null);
+  btn.innerText = btnText;
+  btn.disabled = false;
+  if (!goOn) return;
 
   if (!confirm("以下の内容で受入登録を確定します。よろしいですか？\n\n" + buildInboundConfirmSummary(data))) return;
 
@@ -1798,6 +2128,7 @@ function runInbound() {
         //   innerTextまでは戻さないため、ここで明示的に戻す必要がある。
         btn.innerText = "受入を確定する";
         showInboundToast(res.msg);
+        delete remarkCandidateCache[data.vendor];
         resetInboundInputs();
         // 在庫マスタタブが開いていれば再描画
         if (typeof loadMasterList === 'function') loadMasterList();
@@ -1830,13 +2161,19 @@ let queueEditIndex = null;
  * （resetInboundInputs()は業者選択を維持したままリセットするため、
  *   連続で複数スペックを積むのに都合が良い）。
  */
-function addCurrentToInboundQueue() {
+async function addCurrentToInboundQueue() {
   const btn = document.getElementById('btn-inbound');
   if (btn.disabled) {
     alert('リストに追加する前に、必須項目を入力してください。');
     return;
   }
   const data = buildInboundFormData();
+  // 同じ規格・同じ手配番号がすでにあれば、先にキャンセルかOKを聞く
+  const addBtn = document.getElementById('btn-inbound-queue-add');
+  if (addBtn) addBtn.disabled = true;
+  const goOn = await confirmSameJob_(data, queueEditIndex);
+  if (addBtn) addBtn.disabled = false;
+  if (!goOn) return;
   // ★今画面に表示されている「今回発行されるロットNo」を、この品目の予定ロット番号として
   //   記録しておく（実際の確定はまとめて登録する時にサーバー側で在庫マスタを見て行われる）
   data.predictedLot = data.noStock ? '' : (currentLotPreview || '');
@@ -1926,13 +2263,17 @@ function editInboundQueueEntry(idx) {
   if (millInput) millInput.value = item.millSheet || '';
   const remarkInput = document.getElementById('in-remark');
   if (remarkInput) remarkInput.value = item.remark || '';
+  const chargeInput = document.getElementById('in-chargeno');
+  if (chargeInput) chargeInput.value = item.chargeNo || '';
+  const recvInput = document.getElementById('in-mill-received');
+  if (recvInput) recvInput.checked = !!item.received;
 
   const halfInput = document.getElementById('in-halfcut');
   if (halfInput) halfInput.checked = !!item.halfCut;
   const noStockInput = document.getElementById('in-nostock');
   if (noStockInput) noStockInput.checked = !!item.noStock;
   applyNoStockUi();
-  inboundBreakdown = item.noStock ? [] : (item.breakdown || []).map(b => ({ count: b.count, jobNum: b.jobNum }));
+  inboundBreakdown = item.noStock ? [] : (item.breakdown || []).map(b => ({ count: b.count, jobNum: b.jobNum, subs: (b.subs || []).slice() }));
   cancelBreakdownEdit();
   const totalCountInput = document.getElementById('in-total-count');
   if (totalCountInput) {
@@ -1972,6 +2313,7 @@ function updateInboundQueueEntry() {
   const data = buildInboundFormData();
   const noStockChanged = !!inboundQueue[editedIdx].noStock !== !!data.noStock;
   data.predictedLot = inboundQueue[editedIdx].predictedLot || '';
+  data.held = !!inboundQueue[editedIdx].held; // 保留の取り置き番号はそのまま（エラーの表示だけ消える）
   inboundQueue[editedIdx] = data;
   cancelInboundQueueEdit();
   showInboundToast(`リストの${editedIdx + 1}件目を更新しました。`);
@@ -2047,7 +2389,7 @@ function renderInboundQueueList() {
   container.innerHTML = inboundQueue.map((item, idx) => {
     const total = (item.breakdown || []).reduce((s, b) => s + Number(b.count), 0);
     const breakdownLabel = (item.breakdown || [])
-      .map(b => `${b.count}本[${b.jobNum ? '手配:' + b.jobNum : 'フリー'}]`)
+      .map(b => `${b.count}本[${b.jobNum ? '手配:' + b.jobNum + fmtSubs_(b) : 'フリー'}]`)
       .join('　');
     // ★入力時は"yyyy-MM-dd"形式（<input type="date">）のため、他の画面表示と揃えて"yyyy/MM/dd"に変換する
     const dateLabel = item.date ? String(item.date).replace(/-/g, '/') : '';
@@ -2057,6 +2399,7 @@ function renderInboundQueueList() {
     //   両方未入力の場合はitem.toleranceが空文字のままなので、ここでは何も表示しない（空白）。
     const tolLabel = item.tolerance ? displayTolerance(item.tolerance) : '';
     const isEditing = idx === queueEditIndex;
+    const isHeld = !!item.holdMsg; // 登録できず保留になっている品目
 
     // ★表示順：日付／材質／径／公差／長さ／本数／手配番号orフリー／ロット(予定) の1行表示
     const lineParts = [];
@@ -2072,19 +2415,25 @@ function renderInboundQueueList() {
     else if (breakdownLabel) lineParts.push(`<span style="color:#8a92a8;">[${breakdownLabel}]</span>`);
     // ★予定ロット番号は、追加・削除・日付変更などのたびにrecalcQueueLotPreviews()で
     //   その時点の最新値に振り直されるため、常に今の予定値を表す
-    if (item.predictedLot) lineParts.push(`<span style="color:#e8766d; font-weight:bold;">ロット(予定):${item.predictedLot}</span>`);
+    if (item.predictedLot) lineParts.push(`<span style="color:#e8766d; font-weight:bold;">ロット(予定):${item.predictedLot}${item.held ? '（取り置き）' : ''}</span>`);
+    if (isHeld) lineParts.unshift(`<span style="background:#d97706; color:#fff; border-radius:9px; padding:1px 8px; font-size:0.85em; font-weight:bold;">保留</span>`);
 
     return `<div style="display:flex; justify-content:space-between; align-items:center; padding:8px 12px; background:rgba(255,255,255,0.05); border:1px solid ${isEditing ? '#d9b76a' : 'rgba(201,169,110,0.25)'}; border-radius:6px; margin-bottom:6px; font-size:0.9em; color:#e8e4d8;">
-      <span>${idx + 1}. ${lineParts.join('　')}${isEditing ? '　<b style="color:#d9b76a;">（訂正中）</b>' : ''}</span>
+      <span>${idx + 1}. ${lineParts.join('　')}${isEditing ? '　<b style="color:#d9b76a;">（訂正中）</b>' : ''}${isHeld ? `<br><span style="color:#ffb86b; font-size:0.9em;">⚠ ${escapeRemarkHtml(String(item.holdMsg).replace(/^サーバーエラー:\s*/, ''))}</span>` : ''}</span>
       <span>
-        <button type="button" class="queue-action-btn queue-action-edit" onclick="editInboundQueueEntry(${idx})">訂正</button>
-        <button type="button" class="queue-action-btn queue-action-delete" onclick="removeFromInboundQueue(${idx})">削除</button>
+        <button type="button" class="queue-action-btn queue-action-edit" onclick="editInboundQueueEntry(${idx})">${isHeld ? '直す' : '訂正'}</button>
+        <button type="button" class="queue-action-btn queue-action-delete" onclick="removeFromInboundQueue(${idx})">${isHeld ? '破棄' : '削除'}</button>
       </span>
     </div>`;
   }).join('');
 
   if (submitWrap) submitWrap.style.display = '';
-  if (submitBtn) submitBtn.textContent = `リストの内容をまとめて登録する（${inboundQueue.length}件）`;
+  if (submitBtn) {
+    const heldN = inboundQueue.filter(i => i.holdMsg).length;
+    submitBtn.textContent = (heldN > 0 && heldN === inboundQueue.length)
+      ? `保留分を再登録する（${heldN}件）`
+      : `リストの内容をまとめて登録する（${inboundQueue.length}件）`;
+  }
 }
 
 /**
@@ -2149,30 +2498,38 @@ async function submitInboundQueue() {
   const unlockQ = opLock('tab-inbound', 'リストの受入を登録しています…');
 
   let successCount = 0;
-  const errors = [];
+  const remaining = []; // 登録できなかった品目（保留としてリストに残す）
 
   for (const item of inboundQueue) {
+    // 積んだ時点の予定ロットをそのまま使う（途中の1件がエラーでも、他の材料の番号はずれない）
+    const payload = Object.assign({}, item, { lot: item.noStock ? '' : (item.predictedLot || ''), lotHeld: !!item.held });
+    delete payload.holdMsg;
+    let failMsg = '';
     try {
-      const res = await inboundRunServerFunction('execInbound', item);
-      if (res && res.success) {
-        successCount++;
-      } else {
-        errors.push(`${item.material} φ${item.diameter}：${res ? res.msg : '登録に失敗しました'}`);
-      }
+      const res = await inboundRunServerFunction('execInbound', payload);
+      if (res && res.success) { successCount++; continue; }
+      failMsg = res ? String(res.msg || '') : '';
+      if (!failMsg) failMsg = '登録に失敗しました';
     } catch (err) {
-      errors.push(`${item.material} φ${item.diameter}：${err}`);
+      failMsg = String(err);
     }
+    item.holdMsg = failMsg;
+    if (!item.noStock && item.predictedLot) item.held = true; // 予定ロットを取り置く
+    remaining.push(item);
   }
 
-  inboundQueue = [];
+  inboundQueue = remaining; // 登録できたものはリストから消え、保留だけ残る
+  remarkCandidateCache = {}; // 備考の候補は作り直す
   renderInboundQueueList();
   if (submitBtn) submitBtn.disabled = false;
   unlockQ();
 
-  if (errors.length === 0) {
+  if (remaining.length === 0) {
     showInboundToast(`${successCount}件をまとめて登録しました。`);
   } else {
-    alert(`${successCount}件登録しました。\n以下はエラーで失敗しました：\n` + errors.join('\n'));
+    alert(`⚠ ${remaining.length}件が登録できず、保留になっています（登録済み ${successCount}件）\n\n`
+      + remaining.map(i => `・${i.material} φ${i.diameter}：${String(i.holdMsg).replace(/^サーバーエラー:\s*/, '')}`).join('\n')
+      + '\n\n保留の材料はリストに残っています。「直す」で直してから、もう一度登録してください。');
   }
 
   if (typeof loadMasterList === 'function') loadMasterList();
@@ -2180,7 +2537,7 @@ async function submitInboundQueue() {
   openShortagesCache = null;
 
   // ★実際に在庫マスタへの書き込みが発生したため、ここではクライアント側の予測ではなく
-  //   サーバーへ本当の「次のロットNo」を再取得し直す
+  //   サーバーへ本当の「次のロットNo」を再取得し直す（保留の取り置き番号は変えない）
   updateLotPreview();
 }
 
@@ -2265,7 +2622,7 @@ function hideJobNumCandidatesDelayed() {
 const INBOUND_FIELD_ORDER = [
   'in-date', 'in-vendor', 'in-material', 'in-material-new',
   'in-diameter', 'in-diameter-new', 'in-tol-min', 'in-tol-max', 'in-thickness',
-  'in-length', 'in-total-count', 'breakdown-input-count', 'breakdown-input-jobnum', 'in-millsheet', 'in-remark'
+  'in-length', 'in-total-count', 'breakdown-input-count', 'breakdown-input-jobnum', 'in-chargeno', 'in-remark', 'in-millsheet'
 ];
 
 /**

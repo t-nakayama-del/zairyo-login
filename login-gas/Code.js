@@ -724,9 +724,53 @@ var TANA = {
   FOLDER_PROP: 'TANA_FOLDER',
   FOLDER_ID: '1NJdabt1L5jI2z_TIObn9Ag_eFAXariB_',
   CLAIM_TTL: 180,
-  HEAD: ['入力ID', '行', '種別', 'キー', '材質', '径', '長さ', '公差', '厚さ', '本数', '手配番号', 'ロットNo', '入力者', '端末', '更新日時']
+  HEAD: ['入力ID', '行', '種別', 'キー', '材質', '径', '長さ', '公差', '厚さ', '本数', '手配番号', 'ロットNo', '入力者', '端末', '更新日時', '付随手配番号']
 };
-var TANA_COL = { id: 0, line: 1, kind: 2, key: 3, mat: 4, dia: 5, len: 6, tol: 7, thk: 8, count: 9, job: 10, lot: 11, name: 12, device: 13, at: 14 };
+var TANA_COL = { id: 0, line: 1, kind: 2, key: 3, mat: 4, dia: 5, len: 6, tol: 7, thk: 8, count: 9, job: 10, lot: 11, name: 12, device: 13, at: 14, subs: 15 };
+
+/*
+ * 付随の手配番号（共用手配）：1本の材料から図面が数枚分とれるとき、代表の手配番号（例 12.1-1）に付随番号（12.1-2、12.1-3）を付ける。
+ * 入力シートの「付随手配番号」列にカンマ区切りで持ち、棚卸しを確定するときに「共用手配」シート（A=代表 B=付随 C=登録日 D=登録者）へ書く。
+ * 材料入出庫システム側（JobGroup.gs）と同じシート・同じ決まり：付随番号は、ほかの番号とぶつかっても登録できる（確認は出さない）。
+ * 同じ代表に同じ付随番号は2つ入らない。
+ */
+var TANA_JOB_RE_ = /^(\d{1,2})\.(\d{1,2})-(\d+)$/;
+var TANA_GROUP_SHEET_ = '共用手配';
+
+/** 付随番号の入力（数字だけ、またはフル表記）を、代表番号をもとにフル表記にそろえる。形式が合わないものは捨てる */
+function tanaSubsClean_(rep, subs) {
+  var r = tanaHalf_(rep), out = [];
+  if (!TANA_JOB_RE_.test(r)) return out;
+  var m = TANA_JOB_RE_.exec(r);
+  (subs || []).forEach(function (x) {
+    var v = tanaHalf_(x).replace(/\s/g, '');
+    if (/^\d+$/.test(v)) v = m[1] + '.' + m[2] + '-' + Number(v);
+    if (!TANA_JOB_RE_.test(v) || v === r || out.indexOf(v) >= 0) return;
+    out.push(v);
+  });
+  return out;
+}
+
+/** 在庫マスタ・出庫中にいま手配番号（J列）として載っているものの集合 */
+function tanaGroupLive_(ss) {
+  var live = {};
+  ['在庫マスタ', '出庫中'].forEach(function (n) {
+    try {
+      var sh = ss.getSheetByName(n);
+      if (!sh || sh.getLastRow() < 2) return;
+      sh.getRange(2, 10, sh.getLastRow() - 1, 1).getValues().forEach(function (r) { var j = tanaHalf_(r[0]); if (j) live[j] = true; });
+    } catch (e) {}
+  });
+  return live;
+}
+
+/** 共用手配シートの全行（無ければ作らずに空）。[{row, rep, sub}] */
+function tanaGroupRows_(ss) {
+  var sh = ss.getSheetByName(TANA_GROUP_SHEET_);
+  if (!sh || sh.getLastRow() < 2) return [];
+  return sh.getRange(2, 1, sh.getLastRow() - 1, 2).getValues().map(function (r, i) { return { row: i + 2, rep: tanaHalf_(r[0]), sub: tanaHalf_(r[1]) }; })
+    .filter(function (x) { return x.rep && x.sub; });
+}
 
 function tanaNow_() { return Utilities.formatDate(new Date(), 'Asia/Tokyo', 'yyyy/MM/dd HH:mm'); }
 
@@ -929,7 +973,11 @@ function tanaInputSheet_(ss, name) {
 function tanaReadRows_(sh) {
   var last = sh.getLastRow();
   if (last < 2) return [];
-  return sh.getRange(2, 1, last - 1, TANA.HEAD.length).getDisplayValues();
+  // 前の形の入力シート（15列）にも対応：足りない列は空欄にそろえる
+  var w = Math.min(TANA.HEAD.length, sh.getMaxColumns());
+  var vals = sh.getRange(2, 1, last - 1, w).getDisplayValues();
+  if (w < TANA.HEAD.length) vals.forEach(function (r) { while (r.length < TANA.HEAD.length) r.push(''); });
+  return vals;
 }
 
 /**
@@ -1180,23 +1228,26 @@ function tanaSave_(user, deviceId, deviceLabel, items) {
       if (it.deleted) return;
       var kind = TANA_KIND_LABEL[it.kind] || '定尺';
       var matName = tanaMatName_(it.mat, aliasIdx);
-      var base = function (n, len, count, job, lot) {
+      var base = function (n, len, count, job, lot, subs) {
         return [id, String(n), kind, String(it.key || ''), matName, tanaHalf_(it.dia), tanaHalf_(len),
           fmtTolerance_(it.tol), tanaHalf_(it.thk), count === '' ? '' : String(count), tanaHalf_(job), tanaHalf_(lot),
-          user.name, deviceLabel || deviceId, at];
+          user.name, deviceLabel || deviceId, at, tanaHalf_(job) ? tanaSubsClean_(job, subs).join(',') : ''];
       };
       if (it.kind === 'off') {
-        (it.rows || []).forEach(function (r, i) { if (tanaHalf_(r.len)) add.push(base(i + 1, r.len, '', r.job, r.lot)); });
+        (it.rows || []).forEach(function (r, i) { if (tanaHalf_(r.len)) add.push(base(i + 1, r.len, '', r.job, r.lot, r.subs)); });
       } else {
         (it.lines || []).forEach(function (l, i) {
           var n = Math.floor(Number(l.count) || 0);
-          if (n > 0) add.push(base(i + 1, it.len, n, l.job, l.lot != null ? l.lot : it.lot)); // ロットNoは内訳の行ごと（前の形の入力は規格ごとの it.lot）
+          if (n > 0) add.push(base(i + 1, it.len, n, l.job, l.lot != null ? l.lot : it.lot, l.subs)); // ロットNoは内訳の行ごと（前の形の入力は規格ごとの it.lot）
         });
       }
     });
 
     var keep = rows.filter(function (r) { return !touched[r[TANA_COL.id]]; });
     var all = keep.concat(add);
+    // 前の形の入力シート（15列）は、列と見出しを足す（付随手配番号）
+    if (sh.getMaxColumns() < TANA.HEAD.length) sh.insertColumnsAfter(sh.getMaxColumns(), TANA.HEAD.length - sh.getMaxColumns());
+    if (!sh.getRange(1, TANA.HEAD.length).getValue()) sh.getRange(1, TANA.HEAD.length).setValue(TANA.HEAD[TANA.HEAD.length - 1]).setFontWeight('bold');
     var last = sh.getLastRow();
     if (last >= 2) sh.getRange(2, 1, last - 1, TANA.HEAD.length).clearContent();
     if (all.length) {
@@ -1208,22 +1259,66 @@ function tanaSave_(user, deviceId, deviceLabel, items) {
   });
 }
 
+
+/**
+ * 棚卸しの確定：付随番号を「共用手配」シートに書く（シートが無ければ作る）。
+ * b：tanaBuildStockRows_ の結果（定尺・端材。それぞれ job と subs を持つ）。
+ * 戻り値：{ added: 足した件数, skipped: [ぶつかって書けなかった付随番号の説明] }。失敗しても棚卸しの確定は止めない。
+ */
+function tanaGroupRegister_(ss, b, userName) {
+  var res = { added: 0, skipped: [] };
+  try {
+    var pairs = [], jobs = {};
+    b.std.concat(b.off).forEach(function (x) {
+      if (!x.job) return;
+      jobs[x.job] = true;
+      (x.subs || []).forEach(function (sub) { if (!pairs.some(function (p) { return p[0] === x.job && p[1] === sub; })) pairs.push([x.job, sub]); });
+    });
+    if (!pairs.length) return res;
+    var sh = ss.getSheetByName(TANA_GROUP_SHEET_);
+    if (!sh) {
+      sh = ss.insertSheet(TANA_GROUP_SHEET_);
+      sh.getRange(1, 1, 1, 4).setValues([['代表手配番号', '付随手配番号', '登録日', '登録者']]).setFontWeight('bold');
+      sh.getRange(1, 1, sh.getMaxRows(), 3).setNumberFormat('@');
+      sh.setFrozenRows(1);
+    }
+    var rows = tanaGroupRows_(ss);
+    var today = Utilities.formatDate(new Date(), 'Asia/Tokyo', 'yyyy/MM/dd');
+    var append = [];
+    // 付随番号は、ほかの手配番号・ほかの代表の付随と同じ番号でも登録する。同じ代表・同じ付随の組が、もう書いてあれば足さない
+    pairs.forEach(function (p) {
+      if (rows.some(function (x) { return x.rep === p[0] && x.sub === p[1]; })) return;
+      append.push([p[0], p[1], today, userName || '']);
+    });
+    if (append.length) {
+      sh.getRange(sh.getLastRow() + 1, 1, append.length, 4).setNumberFormat('@').setValues(append);
+      res.added = append.length;
+    }
+    CacheService.getScriptCache().remove('checkoutInitialData');
+  } catch (e) {
+    res.skipped.push('共用手配への記録に失敗しました：' + e);
+  }
+  return res;
+}
+
 /** 「棚卸し入力」から、在庫マスタに入る行を作る（定尺は同じ規格・手配番号・ロットNoをまとめる） */
 function tanaBuildStockRows_(rows) {
   var std = {}, order = [], off = [];
   // src：この行のもとになった入力（「確定」タブから消すときの目印。ID・行番号・入力した人・端末・本数）
   var srcOf = function (r) { return { id: r[TANA_COL.id], line: r[TANA_COL.line], count: Number(r[TANA_COL.count]) || 0, name: r[TANA_COL.name], device: r[TANA_COL.device] }; };
+  var subsOf = function (r) { return String(r[TANA_COL.subs] || '').split(',').map(function (x) { return tanaHalf_(x); }).filter(function (x) { return x; }); };
   rows.forEach(function (r) {
     if (r[TANA_COL.kind] === '端材') {
-      off.push({ mat: r[TANA_COL.mat], dia: r[TANA_COL.dia], len: r[TANA_COL.len], tol: r[TANA_COL.tol], thk: r[TANA_COL.thk], job: r[TANA_COL.job], lot: r[TANA_COL.lot], src: [srcOf(r)] });
+      off.push({ mat: r[TANA_COL.mat], dia: r[TANA_COL.dia], len: r[TANA_COL.len], tol: r[TANA_COL.tol], thk: r[TANA_COL.thk], job: r[TANA_COL.job], lot: r[TANA_COL.lot], subs: subsOf(r), src: [srcOf(r)] });
       return;
     }
     var k = [r[TANA_COL.mat], r[TANA_COL.dia], r[TANA_COL.len], r[TANA_COL.tol], r[TANA_COL.thk], r[TANA_COL.job], r[TANA_COL.lot]].join('|');
     if (!std[k]) {
       std[k] = { mat: r[TANA_COL.mat], dia: r[TANA_COL.dia], len: r[TANA_COL.len], tol: r[TANA_COL.tol], thk: r[TANA_COL.thk],
-        job: r[TANA_COL.job], lot: r[TANA_COL.lot], count: 0, src: [] };
+        job: r[TANA_COL.job], lot: r[TANA_COL.lot], count: 0, subs: [], src: [] };
       order.push(k);
     }
+    subsOf(r).forEach(function (x) { if (std[k].subs.indexOf(x) < 0) std[k].subs.push(x); });
     std[k].src.push(srcOf(r));
     std[k].count += Number(r[TANA_COL.count]) || 0;
   });
@@ -1298,7 +1393,7 @@ function tanaReceiptKey_(lot, mat, dia, tol) {
 
 /**
  * 受入IDを引き継ぐための表：「目印 → [受入ID, 受入名称, ミルシート番号]」。ロットNoが空の行は入れない。
- * 先に会社別シート（A=受入ID、D=受入名称、E=径、G=公差、R=ミルシート番号、T=ロットNo）から、足りない分を開始時コピーの在庫マスタから作る。
+ * 先に会社別シート（A=受入ID、D=受入名称、E=径、G=公差、ロットNo・ミルシート番号は1行目の見出しで列を調べる）から、足りない分を開始時コピーの在庫マスタから作る。
  * 同じ目印が複数あれば、先に見つかったもの（会社別シート優先）
  */
 function tanaReceiptMap_(copySheet) {
@@ -1316,9 +1411,16 @@ function tanaReceiptMap_(copySheet) {
     vs.getRange(2, 1, vs.getLastRow() - 1, 1).getValues().forEach(function (v) {
       var sh = ss.getSheetByName(String(v[0] || '').trim());
       if (!sh || sh.getLastRow() < 3) return;
-      sh.getRange(3, 1, sh.getLastRow() - 2, 20).getValues().forEach(function (r) {
+      // ロットNo・ミルシート番号の列は、会社別シートの1行目の見出しで調べる（列の入れ替え前でも後でも読める）
+      var lotCol = 20, millCol = 18;
+      var head = sh.getRange(1, 1, 1, Math.min(Math.max(sh.getLastColumn(), 1), sh.getMaxColumns())).getValues()[0]
+        .map(function (h) { return String(h == null ? '' : h).replace(/\s/g, ''); });
+      var iL = head.indexOf('ロットNo'), iM = head.indexOf('ミルシート番号');
+      if (iL >= 0 && iM >= 0) { lotCol = iL + 1; millCol = iM + 1; }
+      var w = Math.min(Math.max(lotCol, millCol, 20), sh.getMaxColumns());
+      sh.getRange(3, 1, sh.getLastRow() - 2, w).getValues().forEach(function (r) {
         if (!String(r[3] || '').trim()) return;
-        add(r[19], tanaMatName_(r[3], idx), r[4], r[6], r[0], r[3], r[17]);
+        add(r[lotCol - 1], tanaMatName_(r[3], idx), r[4], r[6], r[0], r[3], r[millCol - 1]);
       });
     });
   }
@@ -1444,6 +1546,7 @@ function tanaConfirmAdd_(user) {
     var after = s.afterName ? book.getSheetByName(s.afterName) : null;
     if (after) tanaAppendStock_(after, values);
     var newMats = tanaRegisterNewMats_(rows); // 新規タブの新しい材質 → 通称名シートB列
+    var groups = tanaGroupRegister_(SpreadsheetApp.openById(ZAIRYO_SPREADSHEET_ID), b, user.name); // 付随の手配番号 → 共用手配シート
     var total = b.std.reduce(function (a, x) { return a + x.count; }, 0);
     var rounds = (s.rounds || []).concat([{ round: s.round, at: tanaNow_(), by: user.name, rows: values.length, total: total, off: b.off.length, inputSheet: input.getName() }]);
     var done = {
@@ -1452,7 +1555,7 @@ function tanaConfirmAdd_(user) {
       archiveId: s.archiveId, archiveName: s.archiveName || '', archiveUrl: s.archiveUrl || '',
       firstConfirmedAt: s.firstConfirmedAt, firstConfirmedBy: s.firstConfirmedBy,
       confirmedAt: tanaNow_(), confirmedBy: user.name, inputSheet: input.getName(),
-      rows: values.length, total: total, off: b.off.length, members: s.members || {}, newMats: newMats
+      rows: values.length, total: total, off: b.off.length, members: s.members || {}, newMats: newMats, groups: groups
     };
     PropertiesService.getScriptProperties().setProperty(TANA.SESSION_PROP, JSON.stringify(done));
     tanaPendReset_();
@@ -1536,6 +1639,7 @@ function tanaConfirm_(user, deviceId) {
     stock.getRange(2, 1, n, 15).setValues(values);
     zLengthFormat_(stock, 4); // D列：長さはカンマ付き（2,000）
     var newMats = tanaRegisterNewMats_(rows); // 新規タブの新しい材質 → 通称名シートB列
+    var groups = tanaGroupRegister_(ss, b, user.name); // 付随の手配番号 → 共用手配シート
     if (lastRow > n + 1) stock.deleteRows(n + 2, lastRow - (n + 1)); // 前のデータの余った行を消す
 
     // 確定後の在庫マスタも保管ファイルにコピーしておく
@@ -1552,7 +1656,7 @@ function tanaConfirm_(user, deviceId) {
       archiveId: st.session.archiveId || '', archiveName: st.session.archiveName || '', archiveUrl: st.session.archiveUrl || '',
       confirmedAt: tanaNow_(), confirmedBy: user.name, inputSheet: name, rows: n,
       total: b.std.reduce(function (s, x) { return s + x.count; }, 0), off: b.off.length,
-      newMats: newMats,
+      newMats: newMats, groups: groups,
       ymd: ymd, members: (tanaSession_() || {}).members || {}, round: 0, rounds: [] // 追加入力（tanaReopen_）で使う
     };
     PropertiesService.getScriptProperties().setProperty(TANA.SESSION_PROP, JSON.stringify(done));

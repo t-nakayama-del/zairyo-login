@@ -311,16 +311,16 @@ function getLotCounterSheet_() {
  *   ・一致しない場合（年をまたいだ／currentLotが空欄）→ yearPart + "0001" から開始
  */
 function computeNextLotNumber_(currentLot, yearPart) {
-  // ロットNoは「連番4桁＋年2桁」（例：000126 ＝ 2026年の1番目、390126 ＝ 2026年の3901番目、000127 ＝ 2027年の1番目）
-  // ・基本は「最新ロットNo」に＋1（000127 の次は 000227）。年の部分は最新ロットNoのものを引き継ぐ
-  // ・入庫日の年が最新ロットNoの年より新しい（年が変わった）時だけ、連番を 0000 に戻して＋1 ＝ 0001＋新しい年（例：390126 → 000127）
-  // ・最新ロットNoが空・読めない時は 0001＋入庫日の年
-  const m = normalizeLotCounter_(currentLot).match(/^(\d{4})(\d{2})$/);
-  if (!m) return "0001" + yearPart;
-  const lastYear = m[2], lastSeq = parseInt(m[1], 10);
+  // ロットNoは「年2桁＋連番4桁」（例：260001 ＝ 2026年の1番目、263901 ＝ 2026年の3901番目、270001 ＝ 2027年の1番目）
+  // ・基本は「最新ロットNo」に＋1（260001 の次は 260002）。年の部分は最新ロットNoのものを引き継ぐ
+  // ・入庫日の年が最新ロットNoの年より新しい（年が変わった）時だけ、連番を 0000 に戻して＋1 ＝ 新しい年＋0001（例：263901 → 270001）
+  // ・最新ロットNoが空・読めない時は 入庫日の年＋0001
+  const m = normalizeLotCounter_(currentLot).match(/^(\d{2})(\d{4})$/);
+  if (!m) return yearPart + "0001";
+  const lastYear = m[1], lastSeq = parseInt(m[2], 10);
   const seq = (yearPart > lastYear) ? 0 : lastSeq; // 年が変わったら連番の初期値は 0000
   const year = (yearPart > lastYear) ? yearPart : lastYear;
-  return String(seq + 1).padStart(4, '0') + year;
+  return year + String(seq + 1).padStart(4, '0');
 }
 
 /**
@@ -344,8 +344,89 @@ function getNextLotPreview(dateStr) {
   const sheet = getLotCounterSheet_();
   const currentLot = sheet ? normalizeLotCounter_(sheet.getRange("A2").getValue()) : "";
   // ★年が変わった（最新ロットNoシートの年が今年と違う）時は、在庫マスタを調べずに 0001＋年 から始める。
-  //   旧方式（年2桁＋連番4桁）のロットが在庫マスタに残っているため、走査すると別の年のロットと取り違える
+  //   旧方式（連番4桁＋年2桁）のロットが在庫マスタに残っているため、走査すると別の年のロットと取り違える
   return computeNextLotNumber_(currentLot, yearPart);
+}
+
+/**
+ * シートの末尾に、複数行を1回の書き込みでまとめて書く（途中の行までしか書かれない、を無くすため）。
+ * textCols（1始まり）は先に「文字のまま」の書式にしてから書く（先頭の0が落ちたり、数式・日付になったりしないように）。
+ * 呼ぶ側で withWriteLock_ の中に入れること（末尾の行番号を読んでから書くまでに、他の人の書き込みが入らないように）。
+ * 書いた先頭の行番号を返す。
+ */
+function appendBlockAsText_(sheet, rows, textCols) {
+  const n = rows.length, width = rows[0].length;
+  const start = sheet.getLastRow() + 1;
+  const need = start + n - 1;
+  if (sheet.getMaxRows() < need) sheet.insertRowsAfter(sheet.getMaxRows(), need - sheet.getMaxRows());
+  if (sheet.getMaxColumns() < width) sheet.insertColumnsAfter(sheet.getMaxColumns(), width - sheet.getMaxColumns());
+  (textCols || []).forEach(c => { if (c <= width) sheet.getRange(start, c, n, 1).setNumberFormat('@'); });
+  sheet.getRange(start, 1, n, width).setValues(rows.map(r => r.map(v => (v === null || v === undefined) ? "" : v)));
+  return start;
+}
+
+/**
+ * 受入の書き込みに失敗した時の巻き戻し：newId（受入ID）の行を、在庫マスタ（M列＝元ID）と会社別シート（A列）から消す。
+ * 消せなかった場所の名前の一覧を返す（全部消せたら空）。
+ */
+function rollbackInbound_(vendorSheet, stockSheet, newId) {
+  const left = [];
+  try {
+    withWriteLock_(() => {
+      try {
+        const last = stockSheet.getLastRow();
+        if (last >= 2) {
+          const m = stockSheet.getRange(2, 13, last - 1, 1).getValues();
+          for (let i = m.length - 1; i >= 0; i--) if (String(m[i][0]) === String(newId)) stockSheet.deleteRow(i + 2);
+        }
+      } catch (e) { left.push("在庫マスタ"); Logger.log("巻き戻し(在庫マスタ)失敗: " + e); }
+      try {
+        const lastV = vendorSheet.getLastRow();
+        if (lastV >= 1) {
+          const ids = vendorSheet.getRange(1, 1, lastV, 1).getValues();
+          for (let i = ids.length - 1; i >= 1; i--) if (String(ids[i][0]) === String(newId)) vendorSheet.deleteRow(i + 1);
+        }
+      } catch (e) { left.push("会社別シート"); Logger.log("巻き戻し(会社別シート)失敗: " + e); }
+    });
+  } catch (e) {
+    Logger.log("巻き戻しのロック失敗: " + e);
+    return ["会社別シート", "在庫マスタ"];
+  }
+  return left;
+}
+
+/**
+ * 受入1件のロットNoを決める。
+ *   ・formData.lot（まとめて登録リストの予定ロット）が「最新ロットNo」より先の番号なら、その番号を使い、最新ロットNoをそこまで進める
+ *   ・保留の再登録（formData.lotHeld）で、その番号が在庫マスタにまだ無ければ、取り置いた番号をそのまま使う
+ *   ・それ以外（予定が古い＝他の端末で先に採番された）は、従来どおり新しく発行する
+ */
+function allocateInboundLot_(formData) {
+  const reserved = String(formData.lot || "").trim();
+  if (/^\d{6}$/.test(reserved)) {
+    const lock = LockService.getScriptLock();
+    lock.waitLock(30000);
+    try {
+      const sheet = getLotCounterSheet_();
+      if (!sheet) throw new Error(`「${LOT_COUNTER_SHEET_NAME}」シートが見つかりません。`);
+      const cur = normalizeLotCounter_(sheet.getRange("A2").getValue());
+      if (reserved > cur) {
+        sheet.getRange("A2").setNumberFormat('@').setValue(reserved);
+        return reserved;
+      }
+      if ((formData.lotHeld === true || formData.lotHeld === "true") && !lotExistsInStock_(reserved)) return reserved;
+    } finally {
+      lock.releaseLock();
+    }
+  }
+  return issueNextLotNumber(formData.date);
+}
+
+/** 在庫マスタのH列（ロットNo）にそのロットがあるか */
+function lotExistsInStock_(lot) {
+  const sh = getTargetSheet("在庫マスタ");
+  if (!sh || sh.getLastRow() < 2) return false;
+  return sh.getRange(2, 8, sh.getLastRow() - 1, 1).getValues().some(r => String(r[0] || "").trim() === String(lot));
 }
 
 /**
@@ -414,8 +495,9 @@ function getOrCreateVendorMaterialSheet(vendorName) {
  * 【材料マスタ（会社別シート）列構成】
  *   A=ID, B=受入業者, C=入庫日, D=材質, E=径, F=長さ, G=公差, H=厚さ,
  *   I=受入数, J=重量(kg), K=単価, L=本単価, M=金額(生), N=総額(最終),
- *   O=(空欄), P=本×単価チェック, Q=備考, R=ミルシート番号, S=完了フラグ,
- *   T=ロットNo（受入時に記載。2026-12-15 にO列から移した。過去分は手入力）
+ *   O=(空欄), P=本×単価チェック, Q=備考, R=ロットNo, S=完了フラグ,
+ *   T=ミルシート番号, U=ミルシート受領（「受領済」）
+ *   ※列の位置は1行目の見出しで調べる（vendorCols_）。入れ替え前のシートは R=ミルシート番号, T=ロットNo
  *
  * 【在庫マスタ列構成】（長さ・公差入替、厚さ列追加、M=元ID・N=受入名称・O=ミルシート番号 追加後）
  *   A=ID, B=材質, C=径, D=長さ, E=公差（統合）, F=厚さ, G=在庫数,
@@ -452,7 +534,9 @@ function execInbound(formData) {
     //   ここでは issueNextLotNumber() を使う（「最新ロットNo」シートへ確定値を書き込む）
     // ★在庫マスタに登録しない（個人使用の材料など）：ロットも発行せず、会社別シートにだけ記録する
     const noStock = formData.noStock === true || formData.noStock === "true";
-    const finalLot = noStock ? "" : issueNextLotNumber(formData.date);
+    // ★リストの「まとめて登録」では、積んだ時点の予定ロットNoを formData.lot で受け取り、そのまま使う
+    //   （途中の1件が登録できなくても、他の材料の番号がずれない）。普通の登録は formData.lot なし＝従来どおり発行する
+    const finalLot = noStock ? "" : allocateInboundLot_(formData);
     const cleanDia = String(formData.diameter || "").replace("φ", "").trim();
     // ★材質（受入名称）は文字の制限なし。英数字・記号・スペースは半角にそろえて登録する
     //   （カタカナ・漢字はそのまま。前後のスペースは消し、続いたスペースは1つに）。
@@ -492,12 +576,24 @@ function execInbound(formData) {
     const breakdown = [];
     // 手配番号が同じ内訳（フリー在庫どうしも）は1件にまとめて、在庫マスタに同じ手配番号の行が分かれて並ばないようにする
     (formData.breakdown || [])
-      .map(b => ({ count: Number(b.count) || 0, jobNum: String(b.jobNum || "").trim() }))
+      .map(b => ({
+        count: Number(b.count) || 0,
+        jobNum: String(b.jobNum || "").trim(),
+        // ★付随の手配番号（代表の手配番号があるときだけ）。数字だけ（"2"）でもフル表記（"12.1-2"）でもよい
+        subs: String(b.jobNum || "").trim() && Array.isArray(b.subs) ? b.subs.map(x => String(x == null ? "" : x).trim()).filter(x => x) : []
+      }))
       .filter(b => b.count > 0)
       .forEach(b => {
         const same = breakdown.find(x => x.jobNum === b.jobNum);
-        if (same) same.count += b.count; else breakdown.push(b);
+        if (same) { same.count += b.count; b.subs.forEach(x => { if (!same.subs.includes(x)) same.subs.push(x); }); }
+        else breakdown.push(b);
       });
+    // ★付随番号の確認は、何かを書き込む前にやる（付けられない番号があれば、ここで止めて何も登録しない）
+    let jobGroups = [];
+    if (!noStock && breakdown.some(b => b.jobNum && b.subs.length > 0)) {
+      const vg = jobGroupValidate_(breakdown.filter(b => b.jobNum).map(b => ({ rep: b.jobNum, subs: b.subs })));
+      jobGroups = vg; // 付随番号のある代表番号だけが入る
+    }
     const breakdownTotal = breakdown.reduce((sum, b) => sum + b.count, 0); // 内訳の合計本数
 
     // ★半切：納品書どおり（例 4000mm・2本）を会社別シートに、在庫マスタには半分の長さ（2000mm）・
@@ -511,86 +607,127 @@ function execInbound(formData) {
     }
     const stockLength = halfCut ? String(lengthNum / 2) : formData.length; // 在庫マスタの長さ
     const rawCount = halfCut ? breakdownTotal / 2 : breakdownTotal;        // 会社別シートに登録する合計受入数（納品書の本数）
-    const remarkText = (halfCut ? "半切" : "") + ((halfCut && toHalfWidthRemark(formData.remark)) ? " " : "") + toHalfWidthRemark(formData.remark);
+    // 備考列は「半切 h5-0231 備考」の順（ある項目だけ、スペース区切り。チャージNoは「チャージ:」を付けず、半角にした値のまま）
+    const chargeNo = toHalfWidthAlnum(String(formData.chargeNo || "")).replace(/[^A-Za-z0-9\-]/g, "").slice(0, 20);
+    const received = formData.received === true || formData.received === "true"; // ミルシート受領済み
+    const remarkText = [halfCut ? "半切" : "", chargeNo, toHalfWidthRemark(formData.remark)].filter(x => x).join(" ");
 
-    // ── 材料マスタ（会社別シート）への登録 ──────────────────────
-    // ★内訳が何件に分かれていても、1回の入荷として常に1行・1ロットだけ登録する。
-    mSheet.appendRow([
-      newId,                     // A: ID
-      formData.vendor,           // B: 受入業者
-      inboundDate,               // C: 入庫日
-      cleanMat,                  // D: 材質
-      cleanDia,                  // E: 径
-      formData.length,           // F: 長さ
-      tolerance,                 // G: 公差（統合 例:"0-0.04"）
-      formData.thickness || "",  // H: 厚さ（チェックOFF時は空欄）
-      rawCount,                  // I: 受入数（内訳の合計本数）
-      "",                        // J: 重量(kg)（金額登録時に記載）
-      "",                        // K: 単価（金額登録時に記載）
-      "",                        // L: 本単価（金額登録時に記載）
-      "",                        // M: 金額(生)（金額登録時に記載）
-      "",                        // N: 総額(最終)（金額登録時に記載）
-      "",                        // O: (空欄)
-      "",                        // P: 本×単価チェック（金額登録時に記載）
-      remarkText,                // Q: 備考（半切なら先頭に「半切」。全角英数字・記号・スペースは半角に）
-      formData.millSheet || "",  // R: ミルシート番号
-      "受入",                    // S: 完了フラグ
-      finalLot                   // T: ロットNo（在庫マスタH列と同じ番号。受入IDが無い行でもロットNoで受入元を辿れるようにする）
-    ]);
-    // ★材質名が数字だけ（例: 新規入力で"304"のように入力された場合）だと、setValue()は
-    //   「ユーザーがUIで入力したのと同じように」値を解釈するため、Sheetsが自動的に数値と
-    //   みなしてしまい、セルが右詰め表示になる（本来は文字列として左詰め表示であるべき）。
-    //   書き込み直後に書式を「プレーンテキスト」に固定したうえで値を再設定することで、
-    //   数値への自動変換を防ぎ、常に文字列として左詰め表示にする。
-    mSheet.getRange(mSheet.getLastRow(), 4).setNumberFormat('@').setValue(cleanMat); // D列: 材質
-    // ★備考（Q列）も文字のまま残す（"1-2" が日付に、"3.3" が数値に変わらないように）
-    if (remarkText) mSheet.getRange(mSheet.getLastRow(), 17).setNumberFormat('@').setValue(remarkText);
-    // ★公差（G列）・厚さ（H列）も文字のまま残す。"+0.03-0" のような公差が数式として計算されたり、
-    //   厚さ "2.0" が数値の 2 になったりしないようにする
-    mSheet.getRange(mSheet.getLastRow(), 7, 1, 2).setNumberFormat('@').setValues([[tolerance, formData.thickness || ""]]);
-    mSheet.getRange(mSheet.getLastRow(), 20).setNumberFormat('@').setValue(finalLot); // T列: ロットNo（文字のまま）
-    mSheet.getRange(mSheet.getLastRow(), 6).setNumberFormat('#,##0'); // F列: 長さはカンマ付き（2,000。今の行と同じ書式）
-
-    // ── 在庫マスタへの登録 ──────────────────────────────────
-    // ★B列（材質）は材料通称名シートで変換した統一名（stockMaterial）を登録し、
-    //   N列「受入名称」には受入時にそのまま登録した元の名称（cleanMat）を残す（B列とは別に保持）。
+    // ── 書き込み（会社別シート → 在庫マスタ）────────────────────
+    // ★途中までしか書かれない状態を残さないための手順：
+    //   1) 書く内容を先にすべて作る（ここまでは何も書かない）
+    //   2) ロックの中で、会社別シートに1行 → 読み戻して確認 → 在庫マスタの内訳行を1回でまとめて → 読み戻して確認
+    //   3) どこかで失敗・不一致なら、書いた分を消して元に戻す（巻き戻し）
+    //   4) 手配不足の解消・通称名の登録などの後始末は、書き込みが済んでから。ここの失敗は受入の失敗にしない（警告だけ）
     //
-    // 内訳の件数分だけ行を作る。全行が同じロットNo（finalLot）・同じ元ID（newId＝
-    // 会社別シートの受入行）・同じミルシート番号を共有するため、1回の入荷から生まれた
-    // 行であることを後から追跡できる（手配番号やフリー在庫に分かれていても同じ値になる）。
-    (noStock ? [] : breakdown).forEach(entry => {
-      sSheet.appendRow([
-        generateRandomID(),       // A列 : ID
-        stockMaterial,             // B列 : 材質（通称名）
-        cleanDia,                 // C列 : 径
-        stockLength,              // D列 : 長さ（半切のときは半分の長さ）
-        tolerance,                 // E列 : 公差（統合 例:"0-0.04"）
-        formData.thickness || "", // F列 : 厚さ
-        entry.count,              // G列 : 在庫数
-        finalLot,                 // H列 : ロットNo（材料マスタのfinalLotをコピー）
-        "",                       // I列 : 端材フラグ（受入時は空欄）
-        entry.jobNum,             // J列 : 手配番号（空欄＝フリー在庫）
-        "未",                     // K列 : ステータス
-        "",                       // L列 : 最終出庫者（出庫時に記載）
-        newId,                    // M列 : 元ID（会社別シートの受入行＝newIdを辿れるようにする）
-        cleanMat,                 // N列 : 受入名称（受入時の元の名称）
-        formData.millSheet || ""  // O列 : ミルシート番号（内訳行すべてで共通）
-      ]);
-      // ★会社別シートのD列と同じ理由（数字だけの材質名が数値扱いされて右詰め表示に
-      //   なってしまう）で、B列（材質）・N列（受入名称）も書式をプレーンテキストに固定する。
-      const sRow = sSheet.getLastRow();
-      sSheet.getRange(sRow, 2).setNumberFormat('@').setValue(stockMaterial);  // B列: 材質
-      sSheet.getRange(sRow, 14).setNumberFormat('@').setValue(cleanMat);      // N列: 受入名称
-      sSheet.getRange(sRow, 8).setNumberFormat('@').setValue(finalLot);       // H列: ロットNo（先頭の0が落ちないよう文字のまま。000127 が 127 にならないように）
-      sSheet.getRange(sRow, 5, 1, 2).setNumberFormat('@').setValues([[tolerance, formData.thickness || ""]]); // E列: 公差・F列: 厚さ（文字のまま）
+    // 在庫マスタの行は内訳の件数分。全行が同じロットNo（finalLot）・同じ元ID（newId＝会社別シートの受入行）・
+    // 同じミルシート番号を共有する。B列（材質）は通称名、N列「受入名称」には元の名称（cleanMat）を残す。
+    // ★ロットNo・ミルシート番号・受領の列の位置は、会社別シートの見出しで調べる（vendorCols_）
+    const mCols = vendorCols_(mSheet);
+    ensureRcptColumn_(mSheet, mCols); // U列（ミルシート受領）が無いシートは列と見出しを足す
+    const mWidth = Math.max(VENDOR_READ_COLS_, mCols.rcpt);
+    const vendorRow = new Array(mWidth).fill("");
+    vendorRow[0]  = newId;                    // A: ID
+    vendorRow[1]  = formData.vendor;          // B: 受入業者
+    vendorRow[2]  = inboundDate;              // C: 入庫日
+    vendorRow[3]  = cleanMat;                 // D: 材質
+    vendorRow[4]  = cleanDia;                 // E: 径
+    vendorRow[5]  = Number(formData.length);  // F: 長さ
+    vendorRow[6]  = tolerance;                // G: 公差（統合 例:"0-0.04"）
+    vendorRow[7]  = formData.thickness || ""; // H: 厚さ（チェックOFF時は空欄）
+    vendorRow[8]  = rawCount;                 // I: 受入数（内訳の合計本数）
+    vendorRow[16] = remarkText;               // Q: 備考（半切・チャージNoを含む。全角英数字・記号・スペースは半角に）
+    vendorRow[18] = "受入";                   // S: 完了フラグ
+    vendorRow[mCols.lot - 1]  = finalLot;                        // ロットNo（在庫マスタH列と同じ番号）
+    vendorRow[mCols.mill - 1] = formData.millSheet || "";        // ミルシート番号
+    vendorRow[mCols.rcpt - 1] = received ? VENDOR_RECEIVED_ : ""; // ミルシート受領（受領済）
+    const vendorTextCols = [4, 5, 7, 8, 17, mCols.lot, mCols.mill, mCols.rcpt]; // 文字のまま入れる列
 
+    const stockEntries = noStock ? [] : breakdown;
+    const stockRows = stockEntries.map(entry => [
+      generateRandomID(),        // A列 : ID
+      stockMaterial,             // B列 : 材質（通称名）
+      cleanDia,                  // C列 : 径
+      Number(stockLength),       // D列 : 長さ（半切のときは半分の長さ）
+      tolerance,                 // E列 : 公差
+      formData.thickness || "",  // F列 : 厚さ
+      entry.count,               // G列 : 在庫数
+      finalLot,                  // H列 : ロットNo
+      "",                        // I列 : 端材フラグ（受入時は空欄）
+      entry.jobNum,              // J列 : 手配番号（空欄＝フリー在庫）
+      "未",                      // K列 : ステータス
+      "",                        // L列 : 最終出庫者
+      newId,                     // M列 : 元ID
+      cleanMat,                  // N列 : 受入名称（受入時の元の名称）
+      formData.millSheet || ""   // O列 : ミルシート番号
+    ]);
+    const stockTextCols = [2, 5, 6, 8, 10, 13, 14, 15];
+    const stockTotal = stockEntries.reduce((sum, e) => sum + e.count, 0);
+
+    let writeStarted = false;
+    try {
+      withWriteLock_(() => {
+        writeStarted = true;
+        // 1) 会社別シートに1行 → 読み戻して確認
+        const vRow = appendBlockAsText_(mSheet, [vendorRow], vendorTextCols);
+        mSheet.getRange(vRow, 6).setNumberFormat('#,##0'); // F列: 長さはカンマ付き（2,000）
+        SpreadsheetApp.flush();
+        const vBack = mSheet.getRange(vRow, 1, 1, mWidth).getValues()[0];
+        if (String(vBack[0]) !== newId || String(vBack[mCols.lot - 1]) !== String(finalLot) ||
+            String(vBack[3]) !== cleanMat || Number(vBack[8]) !== rawCount) {
+          throw new Error("会社別シートに書いた内容を読み戻して確認したところ、一致しませんでした。");
+        }
+        // 2) 在庫マスタの内訳行を1回でまとめて → 読み戻して確認
+        if (stockRows.length > 0) {
+          const sRow = appendBlockAsText_(sSheet, stockRows, stockTextCols);
+          SpreadsheetApp.flush();
+          const sBack = sSheet.getRange(sRow, 1, stockRows.length, 15).getValues();
+          let backTotal = 0;
+          sBack.forEach(r => {
+            if (String(r[12]) !== newId || String(r[7]) !== String(finalLot)) throw new Error("在庫マスタに書いた内容を読み戻して確認したところ、一致しませんでした。");
+            backTotal += Number(r[6]) || 0;
+          });
+          if (backTotal !== stockTotal) throw new Error("在庫マスタの本数の合計が、書いたはずの数と一致しませんでした。");
+        }
+      });
+    } catch (we) {
+      // 3) 失敗：書いた分を消して元に戻す
+      Logger.log("execInbound書き込み失敗: " + we.toString() + "\n" + (we.stack || ""));
+      if (writeStarted) {
+        const left = rollbackInbound_(mSheet, sSheet, newId);
+        if (left.length > 0) {
+          throw new Error("書き込みに失敗し、元に戻す処理も一部失敗しました。前回の書き込みが残っている可能性があります。"
+            + "（" + left.join("・") + "／ロット " + (finalLot || "なし") + "）会社別シートと在庫マスタを確認してください。 原因：" + we);
+        }
+        throw new Error("書き込みに失敗したため、元に戻しました（何も登録されていません）。もう一度登録してください。 原因：" + we);
+      }
+      throw we;
+    }
+
+    // 4) 後始末（ここから先の失敗は、受入の失敗にしない。警告として知らせる）
+    const warnings = [];
+    stockEntries.forEach(entry => {
       // ★手配番号に対する未解消の不足があれば、その内訳の本数分だけ自動で充当する
       //   （照合は手配番号のみで行う。受入登録は手配番号が必須のため、これだけで十分に対応関係を特定できる）
-      if (entry.jobNum) {
-        resolveShortageOnInbound(entry.jobNum, entry.count);
-      }
+      if (!entry.jobNum) return;
+      try { resolveShortageOnInbound(entry.jobNum, entry.count); }
+      catch (e) { warnings.push("手配番号 " + entry.jobNum + " の手配不足の更新に失敗しました"); Logger.log("resolveShortageOnInbound失敗: " + e); }
     });
-    if (!noStock) ensureLengthFormat_(sSheet); // 在庫マスタの長さはカンマ付き（2,000）
+    // ★付随の手配番号を「共用手配」シートに記録し、付随番号の手配不足も解消する
+    if (jobGroups.length > 0) {
+      try {
+        const jgUser = String(formData.userName || formData.user || "");
+        const addedSubs = withWriteLock_(() => jobGroupWrite_(jobGroups, jgUser));
+        jobGroupClearCaches_();
+        jobGroups.forEach(g => {
+          const ent = stockEntries.find(e => e.jobNum === g.rep);
+          if (ent) jobGroupResolveShortage_(g.subs, ent.count).forEach(w => warnings.push(w));
+        });
+      } catch (e) {
+        warnings.push("付随番号の記録に失敗しました（在庫マスタの「付随を登録」から足してください）");
+        Logger.log("jobGroupWrite_失敗: " + e);
+      }
+    }
+    if (!noStock) { try { ensureLengthFormat_(sSheet); } catch (e) { Logger.log("ensureLengthFormat_失敗: " + e); } } // 在庫マスタの長さはカンマ付き（2,000）
 
     // ★新しい材質・径が今回の登録で追加された可能性があるため、該当するキャッシュを
     //   削除しておく（TTL満了を待たず、次回取得時から即座に反映されるようにするため）
@@ -599,13 +736,81 @@ function execInbound(formData) {
     cache.remove("inboundSelectors");
 
     // 通称名シートへの追加はロックの中で（同時に同じ新しい材料を受入しても二重にならないよう、ロックの中で調べ直す）
-    if (newAliasName) withWriteLock_(() => {
-      if (!aliasRegisteredKeys_().has(aliasKey_(newAliasName))) appendAliasRow_(aliasSheet, newAliasName, "");
-    });
-    return { success: true, msg: (noStock ? "受入登録完了（会社別シートのみ。在庫マスタ・ロットなし）" : "受入登録完了\nロット: " + finalLot) + (newAliasName ? "\n新しい材料のため、通称名シートのA列（受入名称）に「" + newAliasName + "」を追加しました。\n通称名はまだ未登録です。画面上部のお知らせから登録してください。" : ""), newAlias: newAliasName };
+    let aliasAdded = !!newAliasName;
+    if (newAliasName) {
+      try {
+        withWriteLock_(() => {
+          if (!aliasRegisteredKeys_().has(aliasKey_(newAliasName))) appendAliasRow_(aliasSheet, newAliasName, "");
+        });
+      } catch (e) {
+        aliasAdded = false;
+        warnings.push("通称名シートへの追加に失敗しました（「" + newAliasName + "」。後から通称名を登録してください）");
+        Logger.log("通称名の追加失敗: " + e);
+      }
+    }
+    return {
+      success: true,
+      msg: (noStock ? "受入登録完了（会社別シートのみ。在庫マスタ・ロットなし）" : "受入登録完了\nロット: " + finalLot)
+        + (aliasAdded ? "\n新しい材料のため、通称名シートのA列（受入名称）に「" + newAliasName + "」を追加しました。\n通称名はまだ未登録です。画面上部のお知らせから登録してください。" : "")
+        + (warnings.length ? "\n\n⚠ 受入は登録できましたが、次の後処理に失敗しました：\n・" + warnings.join("\n・") + "\n（お知らせ欄などを確認してください）" : ""),
+      newAlias: aliasAdded ? newAliasName : "",
+      warnings: warnings
+    };
   } catch (e) {
     // ★デバッグログ：例外発生時にスタックトレースも残す（原因調査用、上のformData受信値ログと合わせて確認する）
     Logger.log("execInboundエラー: " + e.toString() + "\n" + (e.stack || ""));
-    return { success: false, msg: "サーバーエラー: " + e.toString() };
+    const em = (e && e.message) ? String(e.message) : String(e);
+    // 書き込みの失敗（巻き戻し済み・巻き戻し失敗）は、そのまま分かりやすい文で返す
+    return { success: false, msg: em.indexOf("書き込みに失敗") === 0 ? em : "サーバーエラー: " + e.toString() };
   }
+}
+/**
+ * 受入画面：同じ手配番号の材料が、在庫マスタにすでにあるかを調べる（読むだけ。書き込みなし）。
+ * 内訳（formData.breakdown）の手配番号ごとに、在庫マスタのJ列が同じ行を返す。
+ * 規格（材質・径・長さ・公差・厚さ）まで同じ行は same=true。
+ *   ・材質は通称名にそろえて比べる（受入と同じ変換）。長さは、半切のときは半分の長さ（在庫マスタに載る長さ）で比べる。
+ * 分納の入荷もありうるので、ここでは止めない。画面側が「キャンセルかOK」の確認を出す材料にする。
+ * @returns {{dups: Array<{job:string, rows:Array}>, hasSame:boolean}}
+ */
+function inbound_findSameJob(formData) {
+  const out = { dups: [], hasSame: false };
+  if (!formData) return out;
+  if (formData.noStock === true || formData.noStock === "true") return out; // 在庫マスタに登録しないものは対象外
+  const jobs = [];
+  (formData.breakdown || []).forEach(b => {
+    const j = String(b && b.jobNum || "").trim();
+    if (j && jobs.indexOf(j) < 0) jobs.push(j);
+  });
+  if (!jobs.length) return out;
+
+  const sheet = getTargetSheet("在庫マスタ");
+  if (!sheet || sheet.getLastRow() < 2) return out;
+  const rows = sheet.getRange(2, 1, sheet.getLastRow() - 1, 10).getValues(); // A〜J
+
+  // 比べる規格（受入で在庫マスタに載る形にそろえる）
+  const cleanMat = toHalfMat_(formData.material);
+  let stockMat = cleanMat;
+  try { stockMat = aliasResolver_()(cleanMat) || cleanMat; } catch (e) { /* 通称名が引けなければそのまま */ }
+  const dia = Number(String(formData.diameter || "").replace("φ", "").trim());
+  const half = formData.halfCut === true || formData.halfCut === "true";
+  const len0 = Number(String(formData.length || "").replace(/,/g, "").trim());
+  const len = half && len0 > 0 ? len0 / 2 : len0;
+  const tol = String(formData.tolerance || "").trim();
+  const thick = String(formData.thickness || "").trim();
+  const s = v => String(v == null ? "" : v).trim();
+
+  jobs.forEach(job => {
+    const found = [];
+    rows.forEach(r => {
+      if (s(r[9]) !== job) return;
+      const same = aliasKey_(s(r[1])) === aliasKey_(stockMat) && Number(r[2]) === dia && Number(r[3]) === len &&
+                   s(r[4]) === tol && s(r[5]) === thick;
+      found.push({ mat: s(r[1]), dia: s(r[2]), len: s(r[3]), tol: s(r[4]), thick: s(r[5]), cnt: s(r[6]), lot: s(r[7]), same: same });
+    });
+    if (found.length) {
+      out.dups.push({ job: job, rows: found });
+      if (found.some(f => f.same)) out.hasSame = true;
+    }
+  });
+  return out;
 }

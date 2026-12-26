@@ -1,0 +1,90 @@
+<script>
+/**
+ * ロットNoを押した時のポップアップ（在庫マスタ・持ち出しログ）：
+ * そのロットのミルシート番号・受領済みか・チャージNoを見せる（読むだけ。直すのは「ミルシート登録」「訂正」）。
+ * 会社別シートを調べるので、表示まで数秒かかる（「読み込み中…」を出す）。
+ */
+let lotInfoSeq = 0;
+
+function lotInfoEsc_(v) {
+  return String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+
+function closeLotInfo() {
+  const el = document.getElementById('lotinfo-overlay');
+  if (el) el.remove();
+}
+
+/**
+ * @param {string} lot
+ * @param {Function} [onFilter] - 渡すと「このロットで絞り込む」ボタンを出す（持ち出しログ用）
+ */
+function showLotInfo(lot, onFilter) {
+  lot = String(lot || '').trim();
+  if (!lot) return;
+  closeLotInfo();
+  const seq = ++lotInfoSeq;
+  const ov = document.createElement('div');
+  ov.id = 'lotinfo-overlay';
+  ov.style.cssText = 'position:fixed; inset:0; background:rgba(0,0,0,0.55); z-index:9000; display:flex; align-items:center; justify-content:center; padding:16px;';
+  ov.innerHTML = `<div style="background:#1c2030; color:#e8e4d8; border:2px solid #c9a96e; border-radius:12px; padding:18px 22px; width:100%; max-width:380px; box-shadow:0 10px 30px rgba(0,0,0,0.6);">
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+      <b style="font-size:1.05em;">ロット ${lotInfoEsc_(lot)} のミルシート</b>
+      <span id="lotinfo-x" style="cursor:pointer; font-size:20px; padding:0 4px;">✕</span>
+    </div>
+    <div id="lotinfo-body" style="font-size:0.95em; line-height:1.9; min-height:60px; color:#8a92a8;">読み込み中…</div>
+    <div id="lotinfo-btns" style="margin-top:12px; text-align:right;"></div>
+  </div>`;
+  document.body.appendChild(ov);
+  ov.addEventListener('click', e => { if (e.target === ov || e.target.id === 'lotinfo-x') closeLotInfo(); });
+
+  const btns = ov.querySelector('#lotinfo-btns');
+  const mk = (label, primary, fn) => {
+    const b = document.createElement('button');
+    b.type = 'button'; b.textContent = label;
+    b.style.cssText = 'padding:7px 14px; margin-left:6px; border-radius:6px; cursor:pointer; font-weight:bold; border:1px solid #c9a96e; ' + (primary ? 'background:#c9a96e; color:#1a1d29;' : 'background:transparent; color:#c9a96e;');
+    b.onclick = fn; btns.appendChild(b);
+  };
+  if (typeof onFilter === 'function') mk('このロットで絞り込む', false, () => { closeLotInfo(); onFilter(lot); });
+  mk('ミルシート登録で直す', false, () => { closeLotInfo(); if (typeof openMillSheetForLot === 'function') openMillSheetForLot(lot); });
+  mk('閉じる', true, closeLotInfo);
+
+  const slowTimer = setTimeout(() => {
+    const b = document.getElementById('lotinfo-body');
+    if (seq === lotInfoSeq && b && b.textContent.indexOf('読み込み中') === 0) b.textContent = '読み込み中…（会社別シートを調べています。もう少しお待ちください）';
+  }, 6000);
+  google.script.run
+    .withSuccessHandler(list => {
+      clearTimeout(slowTimer);
+      if (seq !== lotInfoSeq) return; // 別のロットを押し直した
+      const body = document.getElementById('lotinfo-body');
+      if (!body) return;
+      if (!list || list.length === 0) { body.style.color = '#ffb86b'; body.textContent = '受入の記録がありません（記録なし返却など、会社別シートに無いロットです）。'; return; }
+      body.style.color = '#e8e4d8';
+      body.innerHTML = list.map(it => {
+        const recv = it.received
+          ? '<span style="background:#16a34a; color:#fff; border-radius:9px; padding:1px 10px; font-size:0.85em;">受領済</span>'
+          : '<span style="background:#d97706; color:#fff; border-radius:9px; padding:1px 10px; font-size:0.85em;">未受領</span>';
+        return `<div style="${list.length > 1 ? 'border-bottom:1px solid rgba(255,255,255,0.1); padding-bottom:6px; margin-bottom:6px;' : ''}">
+          受入業者：${lotInfoEsc_(it.vendor)}<br>
+          材質：${lotInfoEsc_(it.material)}　φ${lotInfoEsc_(it.diameter)}${it.length ? '×' + lotInfoEsc_(it.length) : ''}<br>
+          ミルシート番号：<b>${it.millSheet ? lotInfoEsc_(it.millSheet) : '（未登録）'}</b><br>
+          受領：${recv}<br>
+          チャージNo：${it.chargeNo ? lotInfoEsc_(it.chargeNo) : '—'}</div>`;
+      }).join('');
+    })
+    .withFailureHandler(err => {
+      clearTimeout(slowTimer);
+      if (seq !== lotInfoSeq) return;
+      const body = document.getElementById('lotinfo-body');
+      if (body) { body.style.color = '#ff8a80'; body.textContent = '読み込めませんでした：' + ((err && err.message) || err); }
+    })
+    .millsheet_getLotInfo(lot);
+}
+
+// 在庫マスタのロットNo（.lot-info-link）を押したら、ポップアップを出す
+document.addEventListener('click', function (e) {
+  const t = e.target && e.target.closest ? e.target.closest('.lot-info-link') : null;
+  if (t && t.dataset && t.dataset.lot) { e.stopPropagation(); showLotInfo(t.dataset.lot); }
+}, true);
+</script>

@@ -1,0 +1,275 @@
+<script>
+/**
+ * 訂正メニュー（view_correct.html／サーバー側は Correction.gs）
+ *  ・「訂正」を押すたびにパスワードを求める。他のメニューへ移ったら、パスワードは捨てる。
+ *  ・パスワードはこの画面のメモリにだけ置き、サーバーへ送って確認する（画面のソースには入れない）。
+ */
+let correctPw = '';
+let correctItems = [];
+let correctSel = null;      // 選んでいる受入（correctItems の1件）
+let correctLastFilters = {};
+
+function correctEsc_(v) {
+  return String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+function correctRun_(name, ...args) {
+  return new Promise((resolve, reject) => {
+    google.script.run.withSuccessHandler(resolve).withFailureHandler(reject)[name](...args);
+  });
+}
+function correctErr_(e) { return (e && e.message) ? e.message : String(e); }
+
+/** 他のメニューへ移った時：パスワードと画面の内容を捨てる（openTab から呼ぶ） */
+function resetCorrectState() {
+  correctPw = '';
+  correctItems = [];
+  correctSel = null;
+  const main = document.getElementById('correct-main');
+  if (main) main.style.display = 'none';
+  const gate = document.getElementById('correct-gate');
+  if (gate) gate.style.display = '';
+  const pw = document.getElementById('correct-pw');
+  if (pw) pw.value = '';
+}
+
+/** 「訂正」を開いた時：必ずパスワード画面から */
+function loadCorrectPage() {
+  resetCorrectState();
+  const msg = document.getElementById('correct-gate-msg');
+  if (msg) msg.textContent = '';
+  const res = document.getElementById('correct-results'); if (res) res.innerHTML = '';
+  const ed = document.getElementById('correct-edit'); if (ed) { ed.style.display = 'none'; ed.innerHTML = ''; }
+  const cnt = document.getElementById('correct-count'); if (cnt) cnt.textContent = '';
+  correctClearFilters();
+  setTimeout(() => { const pw = document.getElementById('correct-pw'); if (pw) pw.focus(); }, 50);
+}
+
+async function correctUnlock() {
+  const pwEl = document.getElementById('correct-pw');
+  const msg = document.getElementById('correct-gate-msg');
+  const btn = document.getElementById('btn-correct-open');
+  const pw = pwEl ? pwEl.value : '';
+  if (!pw) { msg.textContent = 'パスワードを入力してください。'; return; }
+  btn.disabled = true; msg.textContent = '確認しています…';
+  try {
+    const res = await correctRun_('correction_vendors', pw);
+    if (!res || !res.success) { msg.textContent = (res && res.msg) || 'パスワードが違います。'; pwEl.value = ''; pwEl.focus(); return; }
+    correctPw = pw;
+    pwEl.value = '';
+    msg.textContent = '';
+    const sel = document.getElementById('cf-vendor');
+    sel.innerHTML = '<option value="">すべて</option>' + (res.vendors || []).map(v => `<option value="${correctEsc_(v)}">${correctEsc_(v)}</option>`).join('');
+    document.getElementById('correct-gate').style.display = 'none';
+    document.getElementById('correct-main').style.display = '';
+  } catch (e) {
+    msg.textContent = 'エラー: ' + correctErr_(e);
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+function correctClearFilters() {
+  ['dateFrom', 'dateTo', 'vendor', 'material', 'diameter', 'length', 'tolerance', 'jobNum', 'lot', 'charge', 'mill', 'remark'].forEach(k => {
+    const el = document.getElementById('cf-' + k); if (el) el.value = '';
+  });
+}
+
+function correctFilters_() {
+  const f = {};
+  ['dateFrom', 'dateTo', 'vendor', 'material', 'diameter', 'length', 'tolerance', 'jobNum', 'lot', 'charge', 'mill', 'remark'].forEach(k => {
+    const el = document.getElementById('cf-' + k);
+    const v = el ? String(el.value || '').trim() : '';
+    if (v) f[k] = v;
+  });
+  return f;
+}
+
+async function correctSearch(keepKey) {
+  if (!correctPw) return;
+  const f = correctFilters_();
+  if (Object.keys(f).length === 0) { alert('探す条件を1つ以上入れてください。'); return; }
+  correctLastFilters = f;
+  const btn = document.getElementById('btn-correct-search');
+  const cnt = document.getElementById('correct-count');
+  btn.disabled = true; cnt.textContent = '探しています…';
+  try {
+    const res = await correctRun_('correction_search', correctPw, f);
+    if (!res || !res.success) { cnt.textContent = ''; alert((res && res.msg) || '探せませんでした。'); return; }
+    correctItems = res.items || [];
+    correctSel = null;
+    document.getElementById('correct-edit').style.display = 'none';
+    cnt.textContent = res.total + '件' + (res.total > correctItems.length ? '（先頭の' + correctItems.length + '件を表示。条件を足して絞ってください）' : '');
+    renderCorrectResults_();
+    if (keepKey) {
+      const i = correctItems.findIndex(x => x.key === keepKey);
+      if (i >= 0) correctPick(i);
+    }
+  } catch (e) {
+    cnt.textContent = '';
+    alert('エラー: ' + correctErr_(e));
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+function renderCorrectResults_() {
+  const box = document.getElementById('correct-results');
+  if (correctItems.length === 0) { box.innerHTML = '<p class="no-data">条件に合う材料が、在庫マスタにありません。</p>'; return; }
+  box.innerHTML = '<div style="font-weight:bold; margin-bottom:6px;"><span class="correct-step">2</span>直したい受入を選ぶ</div>' +
+    '<table class="price-table"><thead><tr><th></th><th>受入日</th><th>受入業者</th><th>材質</th><th>径×長さ</th><th>本数</th><th>手配番号</th><th>ロットNo</th><th>ミルシート</th></tr></thead><tbody>' +
+    correctItems.map((it, i) => {
+      const jobs = Array.from(new Set(it.stock.map(s => s.jobNum || 'フリー'))).join(' / ');
+      return `<tr id="correct-row-${i}" onclick="correctPick(${i})">` +
+        `<td>◯</td><td>${correctEsc_((it.date || '').replace(/-/g, '/'))}</td><td>${correctEsc_(it.vendor || '（記録なし）')}</td>` +
+        `<td style="font-weight:bold;">${correctEsc_(it.material)}</td><td>φ${correctEsc_(it.diameter)}×${(it.length || 0).toLocaleString()}</td>` +
+        `<td style="text-align:center;">${it.count}</td><td>${correctEsc_(jobs)}</td><td style="text-align:center;">${correctEsc_(it.lot)}</td><td>${correctEsc_(it.mill)}</td></tr>`;
+    }).join('') + '</tbody></table>';
+}
+
+function correctPick(i) {
+  const it = correctItems[i];
+  if (!it) return;
+  correctSel = it;
+  document.querySelectorAll('#correct-results tbody tr').forEach(tr => tr.classList.remove('sel'));
+  const row = document.getElementById('correct-row-' + i);
+  if (row) { row.classList.add('sel'); row.firstChild.textContent = '◉'; }
+  renderCorrectEdit_(it);
+}
+
+// 訂正できる項目（画面の入力欄 id と、サーバーへ送る名前）
+const CORRECT_FIELDS_ = [
+  { k: 'date', label: '受入日', type: 'date', vendorOnly: true },
+  { k: 'material', label: '材質（受入名称）', locked: true },
+  { k: 'diameter', label: '径', locked: true },
+  { k: 'length', label: '長さ', locked: true },
+  { k: 'tolerance', label: '公差', locked: true },
+  { k: 'thickness', label: '厚さ', locked: true },
+  { k: 'count', label: '本数（受入数）', locked: true },
+  { k: 'lot', label: 'ロットNo', locked: true },
+  { k: 'charge', label: 'チャージNo', vendorOnly: true },
+  { k: 'mill', label: 'ミルシート番号' },
+  { k: 'remark', label: '備考', vendorOnly: true, wide: true }
+];
+
+function correctCurVal_(it, k) {
+  if (k === 'length') return it.length ? String(it.length) : '';
+  if (k === 'count') return String(it.count);
+  return String(it[k] == null ? '' : it[k]);
+}
+
+function renderCorrectEdit_(it) {
+  const ed = document.getElementById('correct-edit');
+  let notes = '';
+  if (it.locked) notes += `<div style="background:rgba(245,158,11,0.14); border:1px solid #d97706; border-radius:8px; padding:8px 12px; font-size:0.88em; margin:8px 0; color:#fcd9a0;">⚠ ${correctEsc_(it.lockReason)}。材質・径・長さ・公差・厚さ・本数・ロットNoは直せません（手配番号・受入日・ミルシート番号・チャージNo・備考は直せます）。</div>`;
+  if (!it.hasVendor) notes += '<div style="font-size:0.85em; color:#8a92a8; margin:6px 0;">会社別シートに受入の記録が無い材料（棚卸しで作った材料など）です。受入日・チャージNo・備考は直せません。</div>';
+  const fieldHtml = CORRECT_FIELDS_.map(f => {
+    let disabled = (f.locked && it.locked) || (f.vendorOnly && !it.hasVendor);
+    let hint = '';
+    if (f.k === 'count' && it.stock.length > 1) { disabled = true; hint = '<div style="font-size:0.75em; color:#8a92a8;">内訳が複数あるため直せません</div>'; }
+    const val = correctCurVal_(it, f.k);
+    const shown = f.type === 'date' ? val : (f.k === 'length' ? (it.length ? Number(it.length).toLocaleString() : '') : val);
+    return `<div${f.wide ? ' style="grid-column:span 2;"' : ''}><label>${f.label}</label>` +
+      `<input type="${f.type || 'text'}" id="ce-${f.k}" class="price-input${disabled ? ' ro' : ''}" value="${correctEsc_(shown)}" data-orig="${correctEsc_(val)}"${disabled ? ' disabled' : ''} oninput="correctInput_('${f.k}')">${hint}</div>`;
+  }).join('');
+  const stockHtml = it.stock.map(s =>
+    `<div style="display:flex; gap:10px; align-items:center; margin:4px 0; flex-wrap:wrap;"><span style="min-width:200px; font-size:0.9em;">在庫マスタ ${s.count}本${s.offcut ? '（端材 ' + s.length + 'mm）' : ''}</span>` +
+    `<label style="font-size:0.8em; color:#b8bfd2;">手配番号</label><input type="text" id="ce-job-${correctEsc_(s.id)}" class="price-input" style="width:160px;" value="${correctEsc_(s.jobNum)}" data-orig="${correctEsc_(s.jobNum)}" placeholder="空欄＝フリー在庫" oninput="correctInput_('job')"></div>`
+  ).join('');
+  ed.innerHTML = `<div style="background:rgba(255,255,255,0.05); border-radius:8px; padding:14px 16px;">
+    <div style="font-weight:bold; margin-bottom:4px;"><span class="correct-step">3</span>直す（変えた項目だけ青くなります）</div>
+    <div style="font-size:0.85em; color:#8a92a8; margin-bottom:6px;">${correctEsc_(it.vendor || '（受入の記録なし）')}　ロット ${correctEsc_(it.lot)}　／受入ID・元IDなど個別のIDは直せません</div>
+    ${notes}
+    <div class="correct-grid">${fieldHtml}</div>
+    <div style="margin-top:12px; font-weight:bold; font-size:0.9em;">手配番号（在庫マスタの内訳ごと）</div>
+    ${stockHtml}
+    <div id="correct-diff" style="background:rgba(0,0,0,0.25); border-radius:6px; padding:8px 10px; margin-top:12px; font-size:0.88em; min-height:20px; color:#8a92a8;">変更はまだありません。</div>
+    <div style="margin-top:10px;"><button type="button" class="btn-blue" id="btn-correct-apply" onclick="correctApply()" disabled style="opacity:.5;">訂正する</button>
+    <button type="button" class="btn-blue" style="background:#5b6275;" onclick="correctCancel()">やめる</button></div>
+  </div>`;
+  ed.style.display = '';
+  if (ed.scrollIntoView) ed.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+}
+
+function correctCancel() {
+  correctSel = null;
+  document.getElementById('correct-edit').style.display = 'none';
+  document.querySelectorAll('#correct-results tbody tr').forEach(tr => { tr.classList.remove('sel'); if (tr.firstChild) tr.firstChild.textContent = '◯'; });
+}
+
+/** 入力に合わせて、全角→半角のそろえと、変更内容の確認を更新する */
+function correctInput_(k) {
+  const half = s => String(s).replace(/[０-９Ａ-Ｚａ-ｚ]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0));
+  const el = document.getElementById('ce-' + k);
+  if (el && k === 'charge') el.value = half(el.value).replace(/[－ー―−‐]/g, '-').replace(/[^0-9A-Za-z\-]/g, '');
+  if (el && k === 'lot') el.value = half(el.value).replace(/[^0-9A-Za-z]/g, '');
+  if (el && (k === 'mill')) el.value = half(el.value);
+  correctRefreshDiff_();
+}
+
+function correctCollect_() {
+  const it = correctSel;
+  const changes = {}, diffs = [];
+  CORRECT_FIELDS_.forEach(f => {
+    const el = document.getElementById('ce-' + f.k);
+    if (!el || el.disabled) return;
+    const orig = el.getAttribute('data-orig') || '';
+    let now = String(el.value || '').trim();
+    if (f.k === 'length' || f.k === 'count') now = now.replace(/,/g, '');
+    if (now !== orig) { changes[f.k] = now; diffs.push({ label: f.label, from: orig, to: now }); }
+  });
+  const jobNums = [];
+  (it ? it.stock : []).forEach(s => {
+    const el = document.getElementById('ce-job-' + s.id);
+    if (!el) return;
+    const now = String(el.value || '').trim();
+    if (now !== (el.getAttribute('data-orig') || '')) { jobNums.push({ id: s.id, jobNum: now }); diffs.push({ label: '手配番号（' + s.count + '本）', from: el.getAttribute('data-orig') || 'フリー', to: now || 'フリー' }); }
+  });
+  return { changes, jobNums, diffs };
+}
+
+function correctRefreshDiff_() {
+  const it = correctSel; if (!it) return;
+  // 変えた欄を青くする
+  CORRECT_FIELDS_.forEach(f => {
+    const el = document.getElementById('ce-' + f.k); if (!el || el.disabled) return;
+    let now = String(el.value || '').trim(); if (f.k === 'length' || f.k === 'count') now = now.replace(/,/g, '');
+    el.classList.toggle('chg', now !== (el.getAttribute('data-orig') || ''));
+  });
+  it.stock.forEach(s => {
+    const el = document.getElementById('ce-job-' + s.id); if (!el) return;
+    el.classList.toggle('chg', String(el.value || '').trim() !== (el.getAttribute('data-orig') || ''));
+  });
+  const c = correctCollect_();
+  const box = document.getElementById('correct-diff');
+  const btn = document.getElementById('btn-correct-apply');
+  if (c.diffs.length === 0) { box.innerHTML = '変更はまだありません。'; box.style.color = '#8a92a8'; btn.disabled = true; btn.style.opacity = '.5'; return; }
+  box.style.color = '#e8e4d8';
+  box.innerHTML = '<b>変更内容の確認</b><br>' + c.diffs.map(d =>
+    `${correctEsc_(d.label)}：<span style="text-decoration:line-through; color:#8a92a8;">${correctEsc_(d.from || '（空）')}</span> → <span style="color:#4da3ff; font-weight:bold;">${correctEsc_(d.to || '（空）')}</span>`).join('<br>');
+  btn.disabled = false; btn.style.opacity = '1';
+}
+
+async function correctApply() {
+  const it = correctSel; if (!it || !correctPw) return;
+  const c = correctCollect_();
+  if (c.diffs.length === 0) return;
+  const lotChanged = 'lot' in c.changes;
+  if (!confirm('次の内容で訂正します。よろしいですか？\n\n' + c.diffs.map(d => `${d.label}：${d.from || '（空）'} → ${d.to || '（空）'}`).join('\n') +
+      (lotChanged ? '\n\n※ロットNoは、ほかの受入と同じ番号になっていないか調べます。' : ''))) return;
+  const btn = document.getElementById('btn-correct-apply');
+  btn.disabled = true; btn.textContent = '訂正中…';
+  try {
+    const res = await correctRun_('correction_apply', correctPw, { key: it.key, changes: c.changes, jobNums: c.jobNums });
+    if (!res || !res.success) { alert((res && res.msg) || '訂正できませんでした。'); btn.disabled = false; btn.textContent = '訂正する'; return; }
+    alert(res.msg);
+    if (typeof loadMasterList === 'function') loadMasterList();
+    if (typeof loadGlobalNotices === 'function') loadGlobalNotices();
+    // 同じ条件で探し直す（ロットNoを直した時は、新しいロットNoで探す）
+    if (lotChanged) { const l = document.getElementById('cf-lot'); if (l && l.value) l.value = c.changes.lot; correctLastFilters.lot = c.changes.lot; }
+    correctSearch(it.key);
+  } catch (e) {
+    alert('エラー: ' + correctErr_(e));
+    btn.disabled = false; btn.textContent = '訂正する';
+  }
+}
+</script>

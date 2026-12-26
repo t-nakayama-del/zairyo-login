@@ -1,0 +1,63 @@
+<!-- 訂正メニュー：パスワード → 探す → 選ぶ → 直す（js_correct.html） -->
+<h3 class="page-title">訂正</h3>
+
+<!-- パスワード画面（「訂正」を開くたびに表示） -->
+<div id="correct-gate" style="max-width:360px; margin:40px auto; text-align:center;">
+  <div style="font-size:1.15em; font-weight:bold; color:#c9a96e; margin-bottom:6px;">🔒 訂正メニュー</div>
+  <div style="font-size:0.85em; color:#8a92a8; margin-bottom:14px;">管理用の画面です。パスワードを入力してください。</div>
+  <input type="password" id="correct-pw" autocomplete="off" class="price-input" style="width:100%; text-align:center; letter-spacing:6px; height:44px; font-size:1.1em;" onkeydown="if(event.key==='Enter'){correctUnlock();}">
+  <div id="correct-gate-msg" style="color:#ff8a80; font-size:0.9em; min-height:22px; margin-top:8px;"></div>
+  <button type="button" class="btn-blue" id="btn-correct-open" onclick="correctUnlock()" style="margin-top:6px;">開く</button>
+</div>
+
+<!-- 訂正画面 -->
+<div id="correct-main" style="display:none;">
+  <div style="background:rgba(245,158,11,0.14); border:1px solid #d97706; border-radius:8px; padding:8px 12px; font-size:0.88em; margin-bottom:12px; color:#fcd9a0;">
+    ⚠ <b>在庫マスタに残っている材料だけ</b>訂正できます（使い切り済みの材料は訂正できません）。金額は「金額登録」で直してください。
+  </div>
+
+  <!-- 1 探す -->
+  <div style="background:rgba(255,255,255,0.05); border-radius:8px; padding:14px 16px; margin-bottom:12px;">
+    <div style="font-weight:bold; margin-bottom:8px;"><span class="correct-step">1</span>探す（どれか1つ以上。組み合わせてもOK）</div>
+    <div class="correct-grid">
+      <div><label>受入日（から）</label><input type="date" id="cf-dateFrom" class="price-input"></div>
+      <div><label>受入日（まで）</label><input type="date" id="cf-dateTo" class="price-input"></div>
+      <div><label>受入業者</label><select id="cf-vendor" class="price-input"><option value="">すべて</option></select></div>
+      <div><label>材質</label><input type="text" id="cf-material" class="price-input"></div>
+      <div><label>径</label><input type="text" id="cf-diameter" class="price-input" inputmode="decimal"></div>
+      <div><label>長さ</label><input type="text" id="cf-length" class="price-input" inputmode="decimal"></div>
+      <div><label>公差</label><input type="text" id="cf-tolerance" class="price-input"></div>
+      <div><label>手配番号</label><input type="text" id="cf-jobNum" class="price-input"></div>
+      <div><label>ロットNo</label><input type="text" id="cf-lot" class="price-input"></div>
+      <div><label>チャージNo</label><input type="text" id="cf-charge" class="price-input"></div>
+      <div><label>ミルシート番号</label><input type="text" id="cf-mill" class="price-input"></div>
+      <div><label>備考（一部でも）</label><input type="text" id="cf-remark" class="price-input"></div>
+    </div>
+    <div style="margin-top:10px;">
+      <button type="button" class="btn-blue" id="btn-correct-search" onclick="correctSearch()">探す</button>
+      <button type="button" class="btn-blue" style="background:#5b6275;" onclick="correctClearFilters()">条件をクリア</button>
+      <span id="correct-count" style="font-size:0.85em; color:#8a92a8; margin-left:10px;"></span>
+    </div>
+  </div>
+
+  <!-- 2 選ぶ -->
+  <div id="correct-results" style="margin-bottom:12px;"></div>
+
+  <!-- 3 直す -->
+  <div id="correct-edit" style="display:none;"></div>
+</div>
+
+<style>
+  .correct-step { display:inline-block; background:#c9a96e; color:#1a1d29; font-weight:bold; border-radius:50%; width:22px; height:22px; text-align:center; line-height:22px; font-size:13px; margin-right:6px; }
+  /* ★css.htmlの「select, input { min-width: 200px }」が効くと、入力欄が列の幅（150px）より広くなり、隣の欄に重なっていた。
+       入力欄・欄の入れ物とも min-width:0 にして、列の幅いっぱいに収める。 */
+  .correct-grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(170px, 1fr)); gap:12px 14px; }
+  .correct-grid > div { min-width:0; }
+  .correct-grid label { display:block; font-size:0.8em; font-weight:bold; margin-bottom:3px; color:#b8bfd2; }
+  .correct-grid .price-input, .correct-grid select, .correct-grid input { width:100%; min-width:0; height:42px; box-sizing:border-box; }
+  .correct-grid .chg { border:2px solid #4da3ff; box-shadow:0 0 0 3px rgba(77,163,255,.2); }
+  .correct-grid .ro { opacity:.55; }
+  #correct-edit input.price-input, #correct-edit select.price-input { min-width:0; }
+  #correct-results tr.sel td { background:rgba(77,163,255,.18) !important; }
+  #correct-results tr { cursor:pointer; }
+</style>

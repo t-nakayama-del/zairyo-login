@@ -26,6 +26,11 @@ function loadInitialData(forceRefresh) {
         jobSel.innerHTML += `<option value="${j}" ${selected}>${j}</option>`;
       });
     }
+    // ★付随の手配番号（共用手配）も選べるようにする。選ぶと代表の手配番号の材料が出る
+    //   （選択肢の値は代表の手配番号。見出しだけ「付随番号（代表 の付随）」。同じ付随番号が複数の代表にあれば別々の項目で並ぶ）
+    (data.jobAliases || []).slice().sort((a, b) => String(a[0]).localeCompare(String(b[0]), 'ja', { numeric: true }) || String(a[1]).localeCompare(String(b[1]), 'ja', { numeric: true })).forEach(p => {
+      jobSel.innerHTML += `<option value="${p[1]}">${p[0]}（${p[1]} の付随）</option>`;
+    });
 
     // 名前プルダウンの生成
     nameSel.innerHTML = '<option value="">名前を選択</option>';
@@ -320,6 +325,63 @@ function toggleCheckoutButton() {
 }
 
 /**
+ * チェックした行のうち、専用在庫で「本数を残して」出庫するものを集める（端材・中断保管の再開・全部出庫は除く）。
+ */
+function collectPartialAllocated_(checkboxes) {
+  const out = [];
+  Array.from(checkboxes).forEach(cb => {
+    if (!cb.closest('#allocated-list')) return;
+    const idSuffix = cb.getAttribute('data-idx');
+    const inputEl = document.getElementById('input_' + idSuffix);
+    if (!inputEl || inputEl.type === 'hidden') return;       // 端材・中断保管の再開は本数が固定
+    const max = parseInt(inputEl.getAttribute('data-max'), 10) || 0;
+    const take = parseInt(inputEl.value, 10) || 0;
+    if (!(max > 0) || take < 1 || take >= max) return;       // 全部出庫は残りが無い
+    const tds = cb.closest('tr').cells;
+    out.push({ id: cb.value, material: tds[1].textContent.trim(), dia: tds[2].textContent.trim(), len: tds[3].textContent.trim(),
+               lot: tds[6].textContent.trim(), take: take, rest: max - take });
+  });
+  return out;
+}
+
+/**
+ * 残りの手配番号を「残す／外す」選ぶ画面。最初は「残す」。
+ * @returns {Promise<Object|null>} { 受入IDではなく在庫のid: true(外す) } ／ キャンセルは null
+ */
+function askRestJobNum_(rows, jobNumber) {
+  return new Promise(resolve => {
+    const esc = v => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    const ov = document.createElement('div');
+    ov.id = 'rest-jobnum-overlay';
+    ov.style.cssText = 'position:fixed; inset:0; background:rgba(0,0,0,0.6); display:flex; align-items:center; justify-content:center; z-index:10000; padding:12px;';
+    const optStyle = 'display:flex; gap:9px; align-items:flex-start; padding:8px 10px; border:1px solid rgba(201,169,110,0.25); border-radius:8px; margin-bottom:6px; cursor:pointer;';
+    const items = rows.map((r, i) => `
+      <div style="border:1px solid rgba(201,169,110,0.3); border-radius:8px; padding:10px 12px; margin-bottom:10px; background:rgba(255,255,255,0.03);">
+        <div style="font-weight:bold;">${esc(r.material)} φ${esc(r.dia)} × ${esc(r.len)}　<span style="font-weight:normal; color:#9aa3b8;">（ロット${esc(r.lot)}）</span></div>
+        <div style="font-size:12.5px; color:#b8bfd2; margin:2px 0 8px;">出庫 ${r.take}本　／　残り <b>${r.rest}本</b>（手配番号 ${esc(jobNumber)}）</div>
+        <label style="${optStyle}"><input type="radio" name="rest-${i}" value="keep" checked style="margin-top:3px; width:17px; height:17px;"><span><b style="display:block;">手配番号を残す</b><small style="color:#9aa3b8;">残り${r.rest}本は、このまま ${esc(jobNumber)} の専用在庫です。</small></span></label>
+        <label style="${optStyle}"><input type="radio" name="rest-${i}" value="free" style="margin-top:3px; width:17px; height:17px;"><span><b style="display:block;">手配番号を外す</b><small style="color:#9aa3b8;">残り${r.rest}本は、手配番号なしのフリー在庫になります。</small></span></label>
+      </div>`).join('');
+    ov.innerHTML = `<div style="background:#1c2030; color:#e8e4d8; border:2px solid #c9a96e; border-radius:12px; padding:18px 20px; max-width:560px; width:100%; max-height:92vh; overflow:auto;">
+      <h3 style="margin:0 0 6px; font-size:16px; color:#f0d9a0;">本数を残して出庫します：残りの手配番号は？</h3>
+      <div style="font-size:12px; color:#9aa3b8; margin-bottom:10px;">出庫する材料のうち、残りの本数がある材料だけ聞きます。</div>
+      ${items}
+      <div style="display:flex; gap:10px; justify-content:flex-end; margin-top:14px;">
+        <button type="button" id="rest-cancel" style="padding:9px 18px; border-radius:6px; border:0; background:#5b6275; color:#fff; font-weight:bold; cursor:pointer;">キャンセル</button>
+        <button type="button" id="rest-ok" style="padding:9px 18px; border-radius:6px; border:0; background:#2b6cb0; color:#fff; font-weight:bold; cursor:pointer;">この内容で出庫する</button>
+      </div></div>`;
+    document.body.appendChild(ov);
+    const close = (v) => { ov.remove(); resolve(v); };
+    ov.querySelector('#rest-cancel').onclick = () => close(null);
+    ov.querySelector('#rest-ok').onclick = () => {
+      const map = {};
+      rows.forEach((r, i) => { map[r.id] = ov.querySelector(`input[name="rest-${i}"]:checked`).value === 'free'; });
+      close(map);
+    };
+  });
+}
+
+/**
 * 出庫実行
 */
 async function runCheckOut() {
@@ -327,10 +389,19 @@ async function runCheckOut() {
   const nameSel = document.getElementById('name-select');
   const jobSel = document.getElementById('job-select');
   const userName = nameSel ? nameSel.value : "";
-  const jobNumber = jobSel ? jobSel.value : "";
+  const jobNumber = jobSel ? jobSel.value : ""; // 付随の項目を選んでも、値は代表の手配番号
 
   if(checkboxes.length === 0) return;
-  if(!confirm(`${checkboxes.length}件の出庫を実行しますか？`)) return;
+
+  // ★専用在庫を本数を残して出庫する材料があれば、残りの手配番号を「残す／外す」を材料ごとに選んでもらう
+  //   （この選択画面が確認を兼ねる）。残りが無い（全部出庫する）場合は、今までどおりの確認だけ。
+  const partialRows = collectPartialAllocated_(checkboxes);
+  let releaseMap = {};
+  if (partialRows.length > 0) {
+    const picked = await askRestJobNum_(partialRows, jobNumber);
+    if (!picked) return; // キャンセル
+    releaseMap = picked;
+  } else if(!confirm(`${checkboxes.length}件の出庫を実行しますか？`)) return;
 
   const btn = document.getElementById('btn-exec-checkout');
   if (btn) {
@@ -354,7 +425,7 @@ async function runCheckOut() {
         google.script.run
           .withSuccessHandler(resolve)
           .withFailureHandler(reject)
-          .execCheckOut(id, userName, outCount, jobNumber, batchId);
+          .execCheckOut(id, userName, outCount, jobNumber, batchId, releaseMap[id] === true);
       });
     }
 

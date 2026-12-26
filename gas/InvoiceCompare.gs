@@ -529,7 +529,7 @@ function inv_applyReorder(vendor, startDate, endDate, idOrder) {
     const a = curIds.slice().sort().join('|'), b = idOrder.slice().map(String).sort().join('|');
     if (a !== b) return { success: false, msg: 'シートの内容が変わっています。もう一度、読み込んでください。' };
 
-    const lastCol = Math.min(sheet.getLastColumn(), 20); // A〜T
+    const lastCol = Math.min(sheet.getLastColumn(), 21); // A〜U（U＝ミルシート受領）
     const slots = cur.map(function (r) { return r.row; }).sort(function (x, y) { return x - y; });
     const snap = {}; // ID → {v, f, nf, bg}
     cur.forEach(function (r) {

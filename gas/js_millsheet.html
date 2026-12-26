@@ -168,13 +168,14 @@ function renderMillSheetTable(data) {
 
  millSheetItemMeta = {};
  millSheetResults.forEach(item => {
-   millSheetItemMeta[item.id] = { vendor: item.vendor, millSheet: item.millSheet || '' };
+   millSheetItemMeta[item.id] = { vendor: item.vendor, millSheet: item.millSheet || '', received: !!item.received };
  });
 
  let html = `
    <div class="price-action-bar" style="display:flex; gap:10px; margin-bottom:12px; align-items:center;">
      <button class="btn-outline" onclick="millSheetBulkToggleChecks()" style="padding:8px 16px; border:1px solid #007bff; background:white; color:#007bff; border-radius:6px; cursor:pointer; font-weight:bold;">一括選択 / 解除</button>
      <button id="btn-millsheet-bulk-submit" disabled onclick="executeBulkMillSheet()" style="padding:8px 16px; border:none; border-radius:6px; background:#ced4da; color:#adb5bd; font-weight:bold; cursor:not-allowed;">選択分を一括登録</button>
+     <button id="btn-millsheet-bulk-recv" disabled onclick="executeBulkReceived()" style="padding:8px 16px; border:none; border-radius:6px; background:#ced4da; color:#adb5bd; font-weight:bold; cursor:not-allowed;">選択した行を「受領済」にする</button>
    </div>
  `;
 
@@ -187,6 +188,7 @@ function renderMillSheetTable(data) {
    '<th class="col-count">数量</th>' +
    '<th>ロットNo</th>' +
    '<th>ミルシート番号</th>' +
+   '<th>受領</th>' +
    '<th class="col-action">処理</th>' +
    '</tr></thead><tbody>' +
    millSheetResults.map(buildMillSheetRowHtml).join('') +
@@ -204,7 +206,7 @@ function appendMillSheetRows(newItems) {
  if (!tbody) { renderMillSheetTable(millSheetResults.concat(newItems)); return; }
 
  newItems.forEach(item => {
-   millSheetItemMeta[item.id] = { vendor: item.vendor, millSheet: item.millSheet || '' };
+   millSheetItemMeta[item.id] = { vendor: item.vendor, millSheet: item.millSheet || '', received: !!item.received };
  });
  millSheetResults = millSheetResults.concat(newItems);
 
@@ -232,8 +234,13 @@ function buildMillSheetRowHtml(item) {
              style="width:100%; text-align:left;"
              oninput="handleMillSheetInput('${item.id}')">
     </td>` +
+   `<td style="text-align:center;">
+      <label style="display:inline-flex; align-items:center; gap:4px; cursor:pointer; white-space:nowrap;">
+        <input type="checkbox" id="ms_recv_${item.id}" ${item.received ? 'checked' : ''} onchange="handleMillSheetInput('${item.id}')"> 受領済
+      </label>
+    </td>` +
    `<td>
-      <button class="btn-save ${item.millSheet ? 'active' : ''}" id="btn_ms_save_${item.id}" ${item.millSheet ? '' : 'disabled'} onclick="submitMillSheet('${item.id}')">登録</button>
+      <button class="btn-save" id="btn_ms_save_${item.id}" disabled onclick="submitMillSheet('${item.id}')">登録</button>
     </td>` +
    `</tr>`;
 }
@@ -244,6 +251,16 @@ function buildMillSheetRowHtml(item) {
 * （最終的な半角統一はサーバー側のmillsheet_updateMillSheetでも保証する）。
 * 入力内容に応じて保存ボタンの活性・非活性を切り替える。
 */
+/** その行が、読み込んだ時から変わっているか（番号を入れた／受領を入れ替えた） */
+function millSheetRowChanged_(id) {
+ const input = document.getElementById('millsheet_' + id);
+ const recv = document.getElementById('ms_recv_' + id);
+ const meta = millSheetItemMeta[id] || {};
+ const numChanged = !!input && input.value.trim() !== '' && input.value.trim() !== (meta.millSheet || '');
+ const recvChanged = !!recv && recv.checked !== !!meta.received;
+ return numChanged || recvChanged;
+}
+
 function handleMillSheetInput(id) {
  const input = document.getElementById('millsheet_' + id);
  if (input) {
@@ -251,7 +268,7 @@ function handleMillSheetInput(id) {
      .replace(/[０-９Ａ-Ｚａ-ｚ]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0));
  }
  const btn = document.getElementById('btn_ms_save_' + id);
- const canSave = input && input.value.trim() !== '';
+ const canSave = millSheetRowChanged_(id);
 
  if (btn) {
    btn.disabled = !canSave;
@@ -274,8 +291,11 @@ async function submitMillSheet(id) {
  btn.innerText = "登録中...";
 
  try {
+   const recvEl = document.getElementById('ms_recv_' + id);
    const res = await runServerFunction('millsheet_updateMillSheet', {
-     id: id, vendor: meta.vendor, millSheet: value
+     id: id, vendor: meta.vendor,
+     millSheet: (value !== '' && value !== (meta.millSheet || '')) ? value : undefined, // 番号を変えていない時は触らない
+     received: recvEl ? recvEl.checked : undefined
    });
 
    if (!res.success) {
@@ -285,7 +305,7 @@ async function submitMillSheet(id) {
      return;
    }
 
-   alert("ミルシート番号を登録しました。");
+   alert("ミルシートを登録しました。");
    loadMillSheetPage();
  } catch (err) {
    alert("エラー: " + err);
@@ -307,13 +327,18 @@ async function executeBulkMillSheet() {
    const input = document.getElementById('millsheet_' + id);
    const value = input ? input.value.trim() : '';
    const meta = millSheetItemMeta[id] || {};
-   if (value !== '') {
-     targets.push({ id: id, vendor: meta.vendor, millSheet: value });
+   if (millSheetRowChanged_(id)) {
+     const recvEl = document.getElementById('ms_recv_' + id);
+     targets.push({
+       id: id, vendor: meta.vendor,
+       millSheet: (value !== '' && value !== (meta.millSheet || '')) ? value : undefined,
+       received: recvEl ? recvEl.checked : undefined
+     });
    }
  });
 
  if (targets.length === 0) {
-   alert("登録する行にチェックを入れ、ミルシート番号を入力してください。");
+   alert("登録する行にチェックを入れ、ミルシート番号を入力するか、受領を入れてください。");
    return;
  }
  if (!confirm(targets.length + "件を一括登録します。よろしいですか？")) return;
@@ -326,7 +351,7 @@ async function executeBulkMillSheet() {
  for (const data of targets) {
    try {
      await runServerFunction('millsheet_updateMillSheet', {
-       id: data.id, vendor: data.vendor, millSheet: data.millSheet
+       id: data.id, vendor: data.vendor, millSheet: data.millSheet, received: data.received
      });
    } catch (err) {
      errorCount++;
@@ -336,6 +361,39 @@ async function executeBulkMillSheet() {
 
  alert(errorCount === 0 ? "一括登録が完了しました。" : `一括登録が完了しました（${errorCount}件はエラーのためスキップ）。`);
  loadMillSheetPage();
+}
+
+/**
+* 選んだ行を、ミルシート番号には触らずに「受領済」にする
+*/
+async function executeBulkReceived() {
+ const items = [];
+ document.querySelectorAll('.millsheet-check:checked').forEach(cb => {
+   const meta = millSheetItemMeta[cb.value] || {};
+   items.push({ id: cb.value, vendor: meta.vendor });
+ });
+ if (items.length === 0) return;
+ if (!confirm(items.length + "件を「受領済」にします。よろしいですか？")) return;
+ try {
+   const res = await runServerFunction('millsheet_setReceived', items, true);
+   alert(res && res.msg ? res.msg : "完了しました。");
+   loadMillSheetPage();
+ } catch (err) {
+   alert("エラー: " + err);
+ }
+}
+
+/**
+* 在庫マスタ・持ち出しログのロットNoのポップアップから：ミルシート登録画面を、そのロットだけ入れた状態で開く
+* （画面を開くたびに一覧は空に戻るので、前に入れていたロットは残らない）
+*/
+function openMillSheetForLot(lot) {
+ const l = String(lot || '').trim();
+ if (!l) return;
+ if (typeof openTab === 'function') openTab('tab-millsheet');
+ millSheetLotTags = [l];
+ renderMillSheetLotTags();
+ fetchMillSheetByLots();
 }
 
 /**
@@ -359,9 +417,17 @@ function millSheetToggleBulkButton() {
 
  let canSubmit = false;
  checkedBoxes.forEach(cb => {
-   const input = document.getElementById('millsheet_' + cb.value);
-   if (input && input.value.trim() !== '') canSubmit = true;
+   if (millSheetRowChanged_(cb.value)) canSubmit = true;
  });
+ // 「受領済にする」ボタン：選んだ行が1つでもあれば押せる
+ const recvBtn = document.getElementById('btn-millsheet-bulk-recv');
+ if (recvBtn) {
+   const any = checkedBoxes.length > 0;
+   recvBtn.disabled = !any;
+   recvBtn.style.background = any ? '#16a34a' : '#ced4da';
+   recvBtn.style.color = any ? 'white' : '#adb5bd';
+   recvBtn.style.cursor = any ? 'pointer' : 'not-allowed';
+ }
 
  if (canSubmit) {
    bulkBtn.classList.add('active');
