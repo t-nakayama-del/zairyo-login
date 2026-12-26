@@ -1146,6 +1146,107 @@ function getBreakdownRemaining(excludeIdx) {
   return getInboundNeededCount() - getBreakdownAllocated(excludeIdx);
 }
 
+// =========================================================
+// 内訳の色分け：手配番号ごとに色を決め、進捗バーと一覧の左端の線に使う（フリー在庫は灰色）
+// =========================================================
+const BREAKDOWN_PALETTE = ['#5aa9e6', '#e0a85a', '#4ca97a', '#b48cf0', '#e87aa0', '#4cc3c9', '#d6d65a', '#e8766d'];
+const BREAKDOWN_FREE_COLOR = '#8a92a8';
+let breakdownColorMap = {}; // 手配番号 → 色の番号（一覧にある間は変えない）
+
+/** いま内訳にある手配番号にだけ色の番号を割り当てる（使われていない番号のうち一番小さいものを新しい手配番号に） */
+function syncBreakdownColors_() {
+  const live = {};
+  inboundBreakdown.forEach(b => { if (b.jobNum) live[b.jobNum] = true; });
+  Object.keys(breakdownColorMap).forEach(j => { if (!live[j]) delete breakdownColorMap[j]; });
+  inboundBreakdown.forEach(b => {
+    if (b.jobNum && breakdownColorMap[b.jobNum] === undefined) breakdownColorMap[b.jobNum] = nextFreeColorIndex_();
+  });
+}
+function nextFreeColorIndex_() {
+  const used = Object.keys(breakdownColorMap).map(j => breakdownColorMap[j]);
+  for (let i = 0; i < 1000; i++) if (used.indexOf(i) < 0) return i;
+  return 0;
+}
+/** 手配番号の色。空欄（フリー在庫）は灰色。まだ一覧に無い手配番号は、次に割り当てられる色を返す */
+function breakdownJobColor_(jobNum) {
+  if (!jobNum) return BREAKDOWN_FREE_COLOR;
+  syncBreakdownColors_();
+  const idx = breakdownColorMap[jobNum] !== undefined ? breakdownColorMap[jobNum] : nextFreeColorIndex_();
+  return BREAKDOWN_PALETTE[idx % BREAKDOWN_PALETTE.length];
+}
+
+/** 進捗バー（手配番号ごとの色の区間＋入力中の本数の斜線区間）と色の凡例を描き直す */
+function renderBreakdownBar_() {
+  const bar = document.getElementById('breakdown-progress-bar');
+  if (!bar) return;
+  syncBreakdownColors_();
+  const total = getInboundNeededCount();
+  const pct = n => total > 0 ? Math.max(0, Math.min(100, n / total * 100)) : 0;
+  let html = '';
+  inboundBreakdown.forEach((b, i) => {
+    if (i === breakdownEditIndex) return; // 訂正中の行は、入力欄の本数で表示する
+    html += `<i title="${b.count}本" style="display:block; height:100%; width:${pct(b.count)}%; background:${breakdownJobColor_(b.jobNum)}; transition:width 0.15s;"></i>`;
+  });
+  const remaining = getBreakdownRemaining(breakdownEditIndex);
+  const n = parseInt((document.getElementById('breakdown-input-count') || {}).value, 10) || 0;
+  if (n > 0 && total > 0) {
+    const jobEl = document.getElementById('breakdown-input-jobnum');
+    const over = n > remaining;
+    const color = over ? '#e0645a' : breakdownJobColor_(jobEl ? jobEl.value.trim() : '');
+    html += `<i title="入力中 ${n}本" style="display:block; height:100%; width:${pct(Math.min(n, Math.max(0, remaining)))}%; background-color:${color}; background-image:repeating-linear-gradient(45deg, rgba(255,255,255,0.55) 0 4px, transparent 4px 8px); transition:width 0.15s;"></i>`;
+  }
+  bar.innerHTML = html;
+
+  const leg = document.getElementById('breakdown-legend');
+  if (leg) {
+    const dot = c => `<em style="display:inline-block; width:10px; height:10px; border-radius:3px; background:${c};"></em>`;
+    let lg = '';
+    inboundBreakdown.forEach(b => { if (b.jobNum) lg += `<span style="display:inline-flex; align-items:center; gap:5px;">${dot(breakdownJobColor_(b.jobNum))}${b.jobNum}</span>`; });
+    if (inboundBreakdown.some(b => !b.jobNum)) lg += `<span style="display:inline-flex; align-items:center; gap:5px;">${dot(BREAKDOWN_FREE_COLOR)}フリー在庫</span>`;
+    leg.innerHTML = lg;
+  }
+}
+
+// =========================================================
+// 内訳の本数「全数」：まだ内訳に入れていない残りの本数をそのまま入れる
+// =========================================================
+function setBreakdownAllCheck_(on) {
+  const chk = document.getElementById('breakdown-all-check');
+  if (chk) chk.checked = !!on;
+  applyBreakdownAllState_();
+}
+function applyBreakdownAllState_() {
+  const chk = document.getElementById('breakdown-all-check');
+  const on = !!(chk && chk.checked);
+  const input = document.getElementById('breakdown-input-count');
+  const box = document.getElementById('breakdown-count-box');
+  if (input) input.disabled = on;
+  if (box) {
+    box.style.opacity = on ? '0.6' : '';
+    box.querySelectorAll('button').forEach(b => { b.disabled = on; });
+  }
+}
+function onBreakdownAllCheck(el) {
+  const input = document.getElementById('breakdown-input-count');
+  if (el.checked) {
+    const remaining = getBreakdownRemaining(breakdownEditIndex);
+    if (remaining <= 0) { el.checked = false; return; }
+    if (input) input.value = remaining;
+  } else if (input) {
+    input.value = '';
+  }
+  applyBreakdownAllState_();
+  refreshBreakdownAddButton();
+}
+/** 全数チェック中に残りが変わったら、本数欄も合わせる。残りが0以下になったら自動で外す */
+function syncBreakdownAllCheck_(remaining) {
+  const chk = document.getElementById('breakdown-all-check');
+  if (!chk || !chk.checked) return;
+  const input = document.getElementById('breakdown-input-count');
+  if (remaining <= 0) { chk.checked = false; if (input) input.value = ''; applyBreakdownAllState_(); return; }
+  if (input) input.value = remaining;
+}
+
 /**
  * 「残り」表示・「残りをフリー在庫として登録する」チェックボックスの表示状態を更新する。
  * 残りが0以下になったら、そのチェックボックス欄自体を隠す（チェック状態も自動でOFFに戻す）。
@@ -1173,18 +1274,9 @@ function refreshBreakdownRemaining() {
   const emptyNote = document.getElementById('breakdown-empty-note');
   if (emptyNote) emptyNote.style.display = inboundBreakdown.length === 0 ? '' : 'none';
 
-  // ★内訳の合計が入荷総数に対してどこまで埋まったかを進捗バーで可視化する
-  //   （総数が未入力の間は0%のまま。残り0で埋まったら緑に変える）
-  const progressFill = document.getElementById('breakdown-progress-fill');
-  if (progressFill) {
-    const total = getInboundNeededCount();
-    const allocated = getBreakdownAllocated(breakdownEditIndex);
-    const pct = total > 0 ? Math.max(0, Math.min(100, (allocated / total) * 100)) : 0;
-    progressFill.style.width = pct + '%';
-    progressFill.style.background = remaining === 0 && total > 0
-      ? 'linear-gradient(90deg, #8fd19e, #4ca97a)'
-      : 'linear-gradient(90deg, #e0a85a, #d9b76a)';
-  }
+  // ★全数チェック中は、残りの本数を本数欄に入れ続ける（残りが0以下になったら自動で外す）
+  syncBreakdownAllCheck_(remaining);
+  renderBreakdownBar_();
 
   validateForm();
 }
@@ -1244,6 +1336,7 @@ function onBreakdownJobNumInput(el) {
  * 手配番号は空欄（フリー在庫）でもよいため必須にしない。
  */
 function refreshBreakdownAddButton() {
+  renderBreakdownBar_();
   const countVal = parseInt(document.getElementById('breakdown-input-count').value, 10) || 0;
   const remaining = getBreakdownRemaining(breakdownEditIndex);
   const btn = document.getElementById('btn-breakdown-add');
@@ -1556,6 +1649,7 @@ function editBreakdownEntry(idx) {
  */
 function cancelBreakdownEdit() {
   breakdownEditIndex = null;
+  setBreakdownAllCheck_(false);
   document.getElementById('breakdown-input-count').value = '';
   document.getElementById('breakdown-input-jobnum').value = '';
   setBreakdownSubUi_([]);
@@ -1593,7 +1687,7 @@ function renderBreakdownList() {
   container.innerHTML = inboundBreakdown.map((entry, idx) => {
     const isEditing = idx === breakdownEditIndex;
     const jobLabel = entry.jobNum ? `手配番号：${entry.jobNum}${fmtSubs_(entry)}` : 'フリー在庫';
-    return `<div style="display:flex; justify-content:space-between; align-items:center; padding:8px 12px; background:rgba(255,255,255,0.05); border:1px solid ${isEditing ? '#d9b76a' : 'rgba(201,169,110,0.25)'}; border-radius:6px; margin-bottom:6px; font-size:0.9em; color:#e8e4d8;">
+    return `<div style="display:flex; justify-content:space-between; align-items:center; padding:8px 12px; background:rgba(255,255,255,0.05); border:1px solid ${isEditing ? '#d9b76a' : 'rgba(201,169,110,0.25)'}; border-left:6px solid ${breakdownJobColor_(entry.jobNum)}; border-radius:6px; margin-bottom:6px; font-size:0.9em; color:#e8e4d8;">
       <span>${idx + 1}. ${entry.count}本　<span style="color:#8a92a8;">[${jobLabel}]</span>${isEditing ? '　<b style="color:#d9b76a;">（訂正中）</b>' : ''}</span>
       <span>
         <button type="button" onclick="editBreakdownEntry(${idx})" style="border:none; background:none; color:#d9b76a; cursor:pointer; font-weight:bold; margin-right:10px;">訂正</button>

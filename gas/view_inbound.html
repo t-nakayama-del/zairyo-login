@@ -173,17 +173,22 @@
 <div id="breakdown-body">
 
           <!-- 内訳合計の進捗バー（入荷総数に対して内訳がどこまで埋まったか） -->
-          <div style="height:10px; border-radius:6px; background:rgba(255,255,255,0.08); overflow:hidden; margin-bottom:16px;">
-            <div id="breakdown-progress-fill" style="height:100%; width:0%; background:linear-gradient(90deg, #e0a85a, #d9b76a); transition: width 0.2s ease, background 0.2s ease;"></div>
-          </div>
+          <!-- 手配番号ごとに色分けして区切る。入力中の本数は斜線つきの区間で表示（リアルタイム） -->
+          <div id="breakdown-progress-bar" style="display:flex; gap:2px; height:12px; border-radius:6px; background:rgba(255,255,255,0.08); overflow:hidden; margin-bottom:6px;"></div>
+          <div id="breakdown-legend" style="display:flex; gap:12px; flex-wrap:wrap; font-size:0.78em; color:#aab; margin-bottom:12px; min-height:16px;"></div>
 
           <div id="breakdown-list" style="margin-bottom: 10px;"></div>
           <p id="breakdown-empty-note" style="font-size: 0.85em; color: #8a92a8; margin: 0 0 10px 0;">まだ内訳がありません。下から追加してください。</p>
 
           <div style="display:flex; gap:12px; align-items:flex-end; flex-wrap:wrap; padding-top: 12px; border-top: 1px dashed rgba(201,169,110,0.25);">
             <div>
-              <label style="display:block; font-size:0.78em; font-weight:bold; margin-bottom:6px;">本数</label>
-              <div style="display:flex; align-items:center; gap:6px;">
+              <div style="display:flex; align-items:center; gap:22px; margin-bottom:6px; height:18px;">
+                <label style="font-size:0.78em; font-weight:bold;">本数</label>
+                <label style="display:flex; align-items:center; gap:6px; font-size:0.78em; font-weight:bold; color:#d9b76a; cursor:pointer;">
+                  <input type="checkbox" id="breakdown-all-check" onchange="onBreakdownAllCheck(this)" style="width:16px; height:16px; margin:0; cursor:pointer;">全数
+                </label>
+              </div>
+              <div id="breakdown-count-box" style="display:flex; align-items:center; gap:6px;">
                 <button type="button" onclick="changeBreakdownInputCount(-1)"
                         style="width:34px; height:34px; border:1px solid rgba(201,169,110,0.45); background:rgba(255,255,255,0.08); color:#e8e4d8; cursor:pointer; border-radius:6px; font-weight:bold; box-sizing:border-box;">－</button>
                 <input type="number" id="breakdown-input-count" placeholder="0" min="1"
